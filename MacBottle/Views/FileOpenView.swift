@@ -47,7 +47,7 @@ struct FileOpenView: View {
                 }
             }
             .frame(maxHeight: .infinity)
-            .formStyle(.grouped)
+            .appGroupedForm()
             .navigationTitle(String(format: String(localized: "run.title"), fileURL.lastPathComponent))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -60,7 +60,7 @@ struct FileOpenView: View {
                     Button("button.run") {
                         run()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .appPrimaryButton()
                     .keyboardShortcut(.defaultAction)
                     .disabled(selection == nil)
                 }

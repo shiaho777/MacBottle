@@ -39,6 +39,9 @@ struct RecipeSection: View {
         Section("recipe.section.header", isExpanded: $isExpanded) {
             Picker("recipe.section.attach", selection: recipeIDBinding) {
                 Text("recipe.section.none").tag(String?.none)
+                if let id = recipeIDBinding.wrappedValue, !recipes.contains(where: { $0.id == id }) {
+                    Text(verbatim: id).tag(Optional(id))
+                }
                 ForEach(recipes) { recipe in
                     Text(verbatim: "\(recipe.title)  ·  \(recipe.compatibility.localizedName)")
                         .tag(Optional(recipe.id))
@@ -48,6 +51,9 @@ struct RecipeSection: View {
             if let recipe = attachedRecipe {
                 RecipeHeaderView(recipe: recipe)
                 RecipeDetailRows(recipe: recipe)
+            } else if program.settings.recipeID != nil {
+                Label("recipe.section.missing", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.secondary)
             } else {
                 Text("recipe.section.help")
                     .font(.callout)
@@ -72,14 +78,14 @@ struct RecipeSection: View {
 
     private var recipeIDBinding: Binding<String?> {
         Binding(
-            get: { program.settings.recipeID },
+            get: { attachedRecipe?.id ?? program.settings.recipeID },
             set: { program.settings.recipeID = $0 }
         )
     }
 
     private var attachedRecipe: Recipe? {
         guard let id = program.settings.recipeID else { return nil }
-        return recipes.first { $0.id == id }
+        return recipes.first { $0.id == id } ?? RecipeStore.shared.recipe(id: id)
     }
 }
 
@@ -89,11 +95,10 @@ private struct RecipeDetailRows: View {
 
     var body: some View {
         LabeledContent("recipe.section.compatibility") {
-            Text(verbatim: recipe.compatibility.localizedName)
-                .foregroundStyle(color(for: recipe.compatibility))
+            CompatibilityBadge(tier: recipe.compatibility)
         }
         LabeledContent("recipe.section.renderer") {
-            Text(verbatim: recipe.renderer.rawValue)
+            RendererBadge(renderer: recipe.renderer)
         }
         LabeledContent("recipe.section.directx") {
             Text(verbatim: recipe.dxVersion.rawValue)
@@ -118,15 +123,6 @@ private struct RecipeDetailRows: View {
         }
     }
 
-    private func color(for tier: CompatibilityTier) -> Color {
-        switch tier {
-        case .platinum: return .blue
-        case .gold:     return .yellow
-        case .silver:   return .gray
-        case .bronze:   return .orange
-        case .broken:   return .red
-        }
-    }
 }
 
 /// Large header row with the recipe's title and cover art.
@@ -184,7 +180,7 @@ private struct RecipeHeaderView: View {
 
     private var fallbackGlyph: some View {
         ZStack {
-            Rectangle().fill(.quaternary)
+            Rectangle().fill(AppColor.tint)
             Image(systemName: "gamecontroller")
                 .font(.title2)
                 .foregroundStyle(.secondary)

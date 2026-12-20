@@ -19,157 +19,142 @@
 import SwiftUI
 import MacBottleKit
 
-enum KeySection {
-    case key, value
-}
-
-enum Focusable: Hashable {
-    case row(id: UUID, section: KeySection)
-}
-
-struct Key: Identifiable, Equatable, Hashable {
-    var id: UUID = UUID()
-    var key: String
+private struct EnvironmentRow: Identifiable {
+    let id = UUID()
+    var name: String
     var value: String
+    var savedName: String?
+}
+
+private enum EnvironmentField: Hashable {
+    case name(UUID)
+    case value(UUID)
 }
 
 struct EnvironmentArgView: View {
     @Bindable var program: Program
     @Binding var isExpanded: Bool
+    @State private var rows: [EnvironmentRow]
+    @FocusState private var focus: EnvironmentField?
 
-    @FocusState var focus: Focusable?
-    @State private var environmentKeys: [Key] = []
-    @State private var movedToIllegalKey = false
+    init(program: Program, isExpanded: Binding<Bool>) {
+        self.program = program
+        _isExpanded = isExpanded
+        _rows = State(initialValue: program.settings.environment.sorted { $0.key < $1.key }.map {
+            EnvironmentRow(name: $0.key, value: $0.value, savedName: $0.key)
+        })
+    }
 
     var body: some View {
-        Section(isExpanded: $isExpanded) {
-            List {
-                ForEach($environmentKeys) { $key in
-                    KeyItem(focus: _focus,
-                            environmentKeys: $environmentKeys,
-                            key: $key)
-                }
-            }
-            .alternatingRowBackgrounds(.enabled)
-            .onAppear {
-                let keys = program.settings.environment.map { (key: String, value: String) in
-                    return Key(key: key, value: value)
-                }
-                environmentKeys = keys.sorted(by: { $0.key < $1.key })
-            }
-            // Persist on every edit: onDisappear alone loses changes when
-            // the app quits or the view is torn down unexpectedly.
-            .onChange(of: environmentKeys) { _, keys in
-                program.settings.environment.removeAll()
-                for key in keys where !key.key.isEmpty {
-                    program.settings.environment[key.key] = key.value
-                }
-            }
-        } header: {
-            HStack {
-                Text("program.env").frame(maxWidth: .infinity, alignment: .leading)
-                    .multilineTextAlignment(.leading)
-                Button("environment.add", systemImage: "plus") {
-                    createNewKey()
-                }
-                .buttonStyle(.plain)
-                .labelStyle(.titleAndIcon)
-                .opacity(isExpanded ? 1 : 0)
-            }
-        }
-        .onChange(of: focus) { oldValue, newValue in
-            switch oldValue {
-            case .row(let id, let section):
-                if let key = environmentKeys.first(where: { $0.id == id }) {
-                    switch newValue {
-                    case .row(let newId, _):
-                        // Remove empty keys
-                        if key.key.isEmpty && newId != id {
-                            environmentKeys.removeAll(where: { $0.id == key.id })
-                            focus = nil
-                            return
-                        }
-                    case .none: break
+        Section("program.env", isExpanded: $isExpanded) {
+            if !rows.isEmpty {
+                Grid(alignment: .leading, horizontalSpacing: AppSpacing.small, verticalSpacing: AppSpacing.small) {
+                    GridRow {
+                        Text("environment.name")
+                        Text("environment.value")
                     }
-
-                    // A key with this value already exists, so its invalid
-                    if environmentKeys.contains(where: { $0.key == key.key && $0.id != key.id }) && !movedToIllegalKey {
-                        movedToIllegalKey = true
-                        focus = .row(id: key.id, section: .key)
-                        return
-                    }
-
-                    movedToIllegalKey = false
-
-                    if newValue == nil && section == .value {
-                        // Value has been submitted, move ot next row
-                        if var index = environmentKeys.firstIndex(where: { $0.id == id }) {
-                            index += 1
-                            if index >= environmentKeys.endIndex {
-                                index = 0
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    ForEach($rows) { $row in
+                        GridRow {
+                            TextField("environment.name", text: $row.name)
+                                .focused($focus, equals: .name(row.id))
+                                .onSubmit {
+                                    save(row)
+                                    if validationMessage(for: row) == nil { focus = .value(row.id) }
+                                }
+                            TextField("environment.value", text: $row.value)
+                                .focused($focus, equals: .value(row.id))
+                                .onChange(of: row.value) { save(row) }
+                            Button {
+                                remove(row)
+                            } label: {
+                                Label("environment.remove", systemImage: "minus.circle")
+                                    .labelStyle(.iconOnly)
                             }
-
-                            let nextKey = environmentKeys[index]
-                            focus = .row(id: nextKey.id, section: .key)
+                            .buttonStyle(.borderless)
+                            .tint(AppColor.ink)
+                            .help("environment.remove")
+                        }
+                        .font(.system(.body, design: .monospaced))
+                        if let problem = validationMessage(for: row) {
+                            GridRow {
+                                Label(problem, systemImage: "exclamationmark.circle")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .gridCellColumns(3)
+                                    .gridCellUnsizedAxes(.horizontal)
+                            }
                         }
                     }
                 }
-            case .none: break
+                .textFieldStyle(.roundedBorder)
+                .labelsHidden()
+                .multilineTextAlignment(.leading)
             }
+
+            Button("environment.add", systemImage: "plus", action: add)
+                .buttonStyle(.borderless)
+                .tint(AppColor.ink)
+        }
+        .onChange(of: focus) { previous, _ in
+            if case .name(let id) = previous, let row = rows.first(where: { $0.id == id }) {
+                save(row)
+            }
+        }
+        .onDisappear(perform: saveDrafts)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            saveDrafts()
         }
     }
 
-    func createNewKey() {
-        if let key = environmentKeys.first(where: { $0.key.isEmpty }) {
-            focus = .row(id: key.id, section: .key)
-            return
+    private func saveDrafts() {
+        for row in rows where row.savedName != row.name.trimmingCharacters(in: .whitespacesAndNewlines) {
+            save(row)
         }
-
-        let key = Key(key: "", value: "")
-        environmentKeys.append(key)
-        focus = .row(id: key.id, section: .key)
     }
-}
 
-struct KeyItem: View {
-    @FocusState var focus: Focusable?
-    @Binding var environmentKeys: [Key]
-    @Binding var key: Key
-    @State var hovered: Bool = false
+    private func validationMessage(for row: EnvironmentRow) -> LocalizedStringKey? {
+        let name = row.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty {
+            return row.savedName != nil || !row.value.isEmpty ? "environment.missingName" : nil
+        }
+        if name.contains("=") { return "environment.invalidName" }
+        if name != row.savedName && program.settings.environment[name] != nil {
+            return "environment.duplicateName"
+        }
+        return nil
+    }
 
-    var body: some View {
-        HStack {
-            TextField(String(), text: $key.key)
-                .textFieldStyle(.roundedBorder)
-                .labelsHidden()
-                .frame(maxHeight: .infinity)
-                .focused($focus, equals: .row(id: key.id, section: .key))
-                .onChange(of: key.key) {
-                    key.key = key.key.trimmingCharacters(in: .whitespacesAndNewlines)
-                }
-                .onSubmit {
-                    // Try to move on to value
-                    focus = .row(id: key.id, section: .value)
-                }
-            TextField(String(), text: $key.value)
-                .textFieldStyle(.roundedBorder)
-                .labelsHidden()
-                .frame(maxHeight: .infinity)
-                .focused($focus, equals: .row(id: key.id, section: .value))
-            Button {
-                environmentKeys.removeAll(where: { $0.id == key.id })
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .opacity(hovered ? 1 : 0)
-            .help("environment.remove")
-            .accessibilityLabel(Text("environment.remove"))
+    private func save(_ row: EnvironmentRow) {
+        let name = row.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, validationMessage(for: row) == nil,
+              let index = rows.firstIndex(where: { $0.id == row.id }) else { return }
+        var environment = program.settings.environment
+        if let previous = rows[index].savedName, previous != name {
+            environment.removeValue(forKey: previous)
         }
-        .padding(.vertical, 4)
-        .onHover { hover in
-            hovered = hover
+        environment[name] = row.value
+        rows[index].savedName = name
+        if environment != program.settings.environment {
+            program.settings.environment = environment
         }
+    }
+
+    private func add() {
+        if let empty = rows.first(where: { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+            focus = .name(empty.id)
+        } else {
+            let row = EnvironmentRow(name: "", value: "")
+            rows.append(row)
+            focus = .name(row.id)
+        }
+    }
+
+    private func remove(_ row: EnvironmentRow) {
+        if let savedName = row.savedName {
+            program.settings.environment.removeValue(forKey: savedName)
+        }
+        rows.removeAll { $0.id == row.id }
     }
 }

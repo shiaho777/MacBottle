@@ -44,18 +44,18 @@ struct EngineInstallView: View {
                     Image(systemName: "exclamationmark.triangle")
                         .resizable()
                         .frame(width: 80, height: 80)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(AppColor.symbol)
                 } else {
                     Image(systemName: "checkmark.circle")
                         .resizable()
                         .frame(width: 80, height: 80)
-                        .foregroundStyle(.green)
+                        .foregroundStyle(AppColor.symbol)
                 }
                 Spacer()
                 if let errorMessage {
                     Text(verbatim: errorMessage)
                         .font(.callout)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.primary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal)
                     Button("setup.retry") {

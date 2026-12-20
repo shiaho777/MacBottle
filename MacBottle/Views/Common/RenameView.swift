@@ -36,7 +36,7 @@ struct RenameView: View {
             Form {
                 TextField("rename.name", text: $name)
             }
-            .formStyle(.grouped)
+            .appGroupedForm()
             .navigationTitle(title)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -49,8 +49,9 @@ struct RenameView: View {
                     Button("rename.rename") {
                         submit()
                     }
+                    .appPrimaryButton()
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!isNameValid)
+                    .disabled(trimmedName.isEmpty)
                 }
             }
             .onSubmit {
@@ -61,12 +62,13 @@ struct RenameView: View {
         .frame(minWidth: ViewWidth.small)
     }
 
-    var isNameValid: Bool {
-        !name.isEmpty
+    private var trimmedName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func submit() {
-        renameAction(name)
+        guard !trimmedName.isEmpty else { return }
+        renameAction(trimmedName)
         dismiss()
     }
 }

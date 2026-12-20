@@ -223,18 +223,13 @@ struct CachedAsyncImage<Success: View, Placeholder: View, Failure: View>: View {
             }
         }
         .task(id: url) {
-            guard let url else {
-                didFail = true
-                return
-            }
             loaded = nil
-            didFail = false
-            if let data = await ImageCache.shared.data(for: url),
-               let image = NSImage(data: data) {
-                loaded = image
-            } else {
-                didFail = true
-            }
+            didFail = url == nil
+            guard let url else { return }
+            let data = await ImageCache.shared.data(for: url)
+            guard !Task.isCancelled else { return }
+            loaded = data.flatMap { NSImage(data: $0) }
+            didFail = loaded == nil
         }
     }
 }

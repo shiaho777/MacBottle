@@ -35,7 +35,9 @@ struct RecipeLibraryView: View {
     var resetToken: Int = 0
     var openBottle: (URL) -> Void = { _ in }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var recipes: [Recipe] = []
+    @State private var didLoad = false
     @State private var installedIDs: Set<String> = []
     @State private var installedGames: [InstalledGame] = []
     @State private var query: String = ""
@@ -79,7 +81,7 @@ struct RecipeLibraryView: View {
     }
 
     private let columns = [
-        GridItem(.adaptive(minimum: 240, maximum: 320), spacing: 18)
+        GridItem(.adaptive(minimum: 214), spacing: AppSpacing.grid)
     ]
 
     private var filterOptions: [LibraryFilter] {
@@ -95,49 +97,55 @@ struct RecipeLibraryView: View {
     }
 
     var body: some View {
-        content
-            .background(AppBackground())
-            .defaultScrollAnchor(.top)
-            .id(resetToken)
-            .navigationTitle("library.title")
-            .navigationSubtitle(Text(verbatim: statsLine))
-            .searchable(text: $query, placement: .toolbar, prompt: "library.search")
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        pickInstaller()
-                    } label: {
-                        Label("library.installExe", systemImage: "plus.app")
-                    }
-                    .help("library.installExe")
+        Group {
+            if !didLoad {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if recipes.isEmpty && installedGames.isEmpty {
+                emptyState
+            } else {
+                content
+            }
+        }
+        .background(AppBackground())
+        .defaultScrollAnchor(.top)
+        .id(resetToken)
+        .navigationTitle("library.title")
+        .navigationSubtitle(Text(verbatim: statsLine))
+        .searchable(text: $query, placement: .toolbar, prompt: "library.search")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    pickInstaller()
+                } label: {
+                    Label("library.installExe", systemImage: "plus.app")
                 }
+                .help("library.installExe")
             }
-            .overlay {
-                if recipes.isEmpty {
-                    emptyState
-                }
-            }
-            .task {
-                reload()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .macbottleRecipesChanged)) { _ in
-                reload()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .macbottleInstalledGamesChanged)) { _ in
-                reload()
-            }
-            .sheet(item: $selectedRecipe) { recipe in
-                GameDetailSheet(recipe: recipe)
-            }
-            .sheet(item: $installRequest) { request in
-                GameDetailSheet(recipe: request.recipe, installerURL: request.installerURL)
-            }
+        }
+        .task {
+            reload()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .macbottleRecipesChanged)) { _ in
+            reload()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .macbottleInstalledGamesChanged)) { _ in
+            reload()
+        }
+        .sheet(item: $selectedRecipe) { recipe in
+            GameDetailSheet(recipe: recipe)
+        }
+        .sheet(item: $installRequest) { request in
+            GameDetailSheet(recipe: request.recipe, installerURL: request.installerURL)
+        }
     }
 
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: MacBottleTheme.sectionSpacing) {
-                headerSection
+                if query.isEmpty && filter == .all {
+                    headerSection
+                }
                 libraryToolbar
                 resultsSection
             }
@@ -158,12 +166,15 @@ struct RecipeLibraryView: View {
 
     @ViewBuilder
     private var resultsSection: some View {
-        if filtered.isEmpty {
+        if filtered.isEmpty && filteredLocalGames.isEmpty {
             filteredEmptyState
         } else {
-            LazyVGrid(columns: columns, spacing: 18) {
+            LazyVGrid(columns: columns, spacing: AppSpacing.grid) {
                 ForEach(filtered) { recipe in
                     recipeCell(recipe)
+                }
+                ForEach(filteredLocalGames) { game in
+                    installationCard(game)
                 }
             }
         }
@@ -179,7 +190,7 @@ struct RecipeLibraryView: View {
             )
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(recipe.title))
+        .accessibilityValue(Text(verbatim: recipe.compatibility.localizedName + ", " + recipe.renderer.displayName))
         .contextMenu {
             Button("library.details", systemImage: "info.circle") {
                 selectedRecipe = recipe
@@ -197,21 +208,36 @@ struct RecipeLibraryView: View {
         }
     }
 
-    private var installedVisibleCount: Int {
-        recipes.filter { installedIDs.contains($0.id) }.count
+    private var localGames: [InstalledGame] {
+        let catalogIDs = Set(recipes.map(\.id))
+        return installedGames.filter { !catalogIDs.contains($0.recipeID) }
+    }
+
+    private var filteredLocalGames: [InstalledGame] {
+        guard filter == .all || filter == .installed else { return [] }
+        return localGames.filter { game in
+            query.isEmpty || installationName(game).localizedCaseInsensitiveContains(query)
+                || bottleName(for: game.bottleURL).localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    private func installationName(_ game: InstalledGame) -> String {
+        guard let path = game.mainExe, let name = path.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last else {
+            return bottleName(for: game.bottleURL)
+        }
+        return String(name)
     }
 
     private var statsLine: String {
         String(
             format: String(localized: "library.stats %lld %lld"),
-            recipes.count,
-            installedVisibleCount
+            recipes.count + localGames.count,
+            installedGames.count
         )
     }
 
     private var continueGames: [InstalledGame] {
         installedGames
-            .filter { game in recipes.contains(where: { $0.id == game.recipeID }) }
             .sorted { $0.installedAt > $1.installedAt }
             .prefix(4)
             .map { $0 }
@@ -228,21 +254,7 @@ struct RecipeLibraryView: View {
 
     private var welcomeCard: some View {
         HStack(spacing: 18) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color.accentColor.opacity(0.95), Color.accentColor.opacity(0.55)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                Image(systemName: "gamecontroller.fill")
-                    .font(.system(size: 28, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
-            .frame(width: 64, height: 64)
-            .shadow(color: Color.accentColor.opacity(0.28), radius: 12, y: 5)
+            AppIconTile(systemImage: "gamecontroller.fill", size: 56)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("library.welcome.title")
@@ -258,31 +270,17 @@ struct RecipeLibraryView: View {
             Button("library.installExe") {
                 pickInstaller()
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Color.accentColor)
+            .appPrimaryButton()
             .controlSize(.large)
         }
-        .padding(20)
-        .background {
-            RoundedRectangle(cornerRadius: MacBottleTheme.cardRadius, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [Color.accentColor.opacity(0.10), Color.clear],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: MacBottleTheme.cardRadius, style: .continuous)
-                .strokeBorder(Color.accentColor.opacity(0.18), lineWidth: 0.5)
-        }
+        .padding(AppSpacing.page)
+        .appCard()
     }
 
     private var continueSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("library.continue.title")
+                Text("library.recentInstallations")
                     .font(.headline)
                 Spacer()
                 Text(verbatim: "\(continueGames.count)")
@@ -294,17 +292,27 @@ struct RecipeLibraryView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     ForEach(continueGames) { game in
-                        if let recipe = recipes.first(where: { $0.id == game.recipeID }) {
-                            ContinuePlayingCard(
-                                recipe: recipe,
-                                bottleName: bottleName(for: game.bottleURL)
-                            ) {
-                                openBottle(game.bottleURL)
-                            }
-                        }
+                        installationCard(game)
+                            .frame(width: 300)
                     }
                 }
                 .padding(.vertical, 2)
+            }
+        }
+    }
+
+    private func installationCard(_ game: InstalledGame) -> some View {
+        let recipe = recipes.first { $0.id == game.recipeID }
+        return ContinuePlayingCard(
+            title: recipe?.title ?? installationName(game),
+            iconURL: recipe?.iconURL,
+            tier: recipe?.compatibility,
+            bottleName: bottleName(for: game.bottleURL)
+        ) {
+            if let recipe {
+                selectedRecipe = recipe
+            } else {
+                openBottle(game.bottleURL)
             }
         }
     }
@@ -317,30 +325,32 @@ struct RecipeLibraryView: View {
                 Spacer()
             }
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AppSpacing.small) {
                     ForEach(filterOptions, id: \.self) { option in
-                        AppFilterChip(
-                            title: option.title,
-                            isSelected: filter == option,
-                            count: count(for: option)
-                        ) {
-                            withAnimation(AppMotion.standard) {
+                        AppFilterChip(title: option.title, isSelected: filter == option, count: count(for: option)) {
+                            withAnimation(AppMotion.standard(reduceMotion: reduceMotion)) {
                                 filter = option
                             }
                         }
                     }
                 }
+                .fixedSize()
+
+                Picker("library.browse", selection: $filter) {
+                    ForEach(filterOptions, id: \.self) { option in
+                        (Text(option.title) + Text(verbatim: " (\(count(for: option)))")).tag(option)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
             }
         }
     }
 
     private var filteredEmptyState: some View {
         VStack(spacing: 14) {
-            Image(systemName: "line.3.horizontal.decrease.circle")
-                .font(.system(size: 38, weight: .light))
-                .foregroundStyle(.secondary)
-                .symbolRenderingMode(.hierarchical)
+            AppIconTile(systemImage: "line.3.horizontal.decrease.circle", size: 56)
             Text("library.empty.filtered.title")
                 .font(.title3.weight(.semibold))
             Text("library.empty.filtered.message")
@@ -348,7 +358,7 @@ struct RecipeLibraryView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Button("library.empty.filtered.reset") {
-                withAnimation(AppMotion.standard) {
+                withAnimation(AppMotion.standard(reduceMotion: reduceMotion)) {
                     filter = .all
                     query = ""
                 }
@@ -373,7 +383,11 @@ struct RecipeLibraryView: View {
     }
 
     private func count(for option: LibraryFilter) -> Int {
-        recipes.filter { option.matches($0, installedIDs: installedIDs) }.count
+        switch option {
+        case .all: return recipes.count + localGames.count
+        case .installed: return installedGames.count
+        case .tier: return recipes.filter { option.matches($0, installedIDs: installedIDs) }.count
+        }
     }
 
     private func bottleName(for url: URL) -> String {
@@ -416,34 +430,38 @@ struct RecipeLibraryView: View {
         _ = InstalledGameRegistry.shared.reconcileExistingBottles()
         installedGames = InstalledGameRegistry.shared.all()
         installedIDs = Set(installedGames.map(\.recipeID))
+        didLoad = true
     }
 }
 
 /// A wide, low card in the Continue-playing rail.
 private struct ContinuePlayingCard: View {
-    let recipe: Recipe
+    let title: String
+    let iconURL: URL?
+    let tier: CompatibilityTier?
     let bottleName: String
     let action: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 CachedAsyncImage(
-                    url: recipe.iconURL,
+                    url: iconURL,
                     success: { image in
                         image.resizable().scaledToFill()
                     },
                     placeholder: {
                         ZStack {
-                            Rectangle().fill(.quaternary)
+                            Rectangle().fill(AppColor.tint)
                             ProgressView().controlSize(.small)
                         }
                     },
                     failure: {
                         ZStack {
-                            Rectangle().fill(.quaternary)
+                            Rectangle().fill(AppColor.tint)
                             Image(systemName: "gamecontroller")
                                 .foregroundStyle(.secondary)
                         }
@@ -453,52 +471,43 @@ private struct ContinuePlayingCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: recipe.title)
+                    Text(verbatim: title)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                     Text(verbatim: bottleName)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                    CompatibilityBadge(tier: recipe.compatibility)
+                    if let tier {
+                        CompatibilityBadge(tier: tier)
+                    }
                 }
 
                 Spacer(minLength: 6)
 
-                Image(systemName: "play.fill")
+                Image(systemName: "chevron.forward")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppColor.symbol)
                     .frame(width: 30, height: 30)
-                    .background(Color.accentColor, in: Circle())
-                    .shadow(color: Color.accentColor.opacity(0.28), radius: 6, y: 2)
+                    .background(AppColor.tint, in: Circle())
             }
             .padding(10)
-            .frame(width: 310, alignment: .leading)
-            .background {
-                RoundedRectangle(cornerRadius: MacBottleTheme.compactRadius, style: .continuous)
-                    .fill(.background.secondary)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: MacBottleTheme.compactRadius, style: .continuous)
-                    .strokeBorder(.separator.opacity(0.4), lineWidth: 0.5)
-            }
-            .scaleEffect(hovering ? 1.012 : 1)
-            .shadow(color: .black.opacity(hovering ? 0.12 : 0), radius: hovering ? 10 : 0, y: hovering ? 4 : 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .appCard(highlighted: hovering)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .animation(AppMotion.standard, value: hovering)
-        .accessibilityLabel(Text(recipe.title))
-        .accessibilityHint(Text("library.continue.title"))
+        .animation(AppMotion.standard(reduceMotion: reduceMotion), value: hovering)
+        .accessibilityLabel(Text(title))
+        .accessibilityHint(Text("library.recentInstallations"))
     }
 }
 
-/// Single card in the library grid. Shows the cover art, title, platform
-/// id, and color-coded compatibility / renderer badges.
 private struct RecipeCard: View {
     let recipe: Recipe
     let installed: Bool
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
@@ -508,7 +517,7 @@ private struct RecipeCard: View {
                     if installed {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(.white, Color.green)
+                            .foregroundStyle(AppColor.onAccent, AppColor.accent)
                             .padding(8)
                             .shadow(color: .black.opacity(0.18), radius: 4, y: 1)
                     }
@@ -517,43 +526,21 @@ private struct RecipeCard: View {
             VStack(alignment: .leading, spacing: 7) {
                 Text(verbatim: recipe.title)
                     .font(.headline)
-                    .lineLimit(1)
+                    .lineLimit(2, reservesSpace: true)
+                    .help(recipe.title)
 
                 HStack(spacing: 6) {
                     CompatibilityBadge(tier: recipe.compatibility)
                     RendererBadge(renderer: recipe.renderer)
                     Spacer(minLength: 0)
                 }
-
-                Text(verbatim: recipe.id)
-                    .font(.caption2.monospaced())
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
             }
             .padding(12)
         }
-        .background {
-            RoundedRectangle(cornerRadius: MacBottleTheme.cardRadius, style: .continuous)
-                .fill(.background.secondary)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: MacBottleTheme.cardRadius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: MacBottleTheme.cardRadius, style: .continuous)
-                .strokeBorder(
-                    installed
-                        ? Color.green.opacity(0.35)
-                        : Color(nsColor: .separatorColor).opacity(0.42),
-                    lineWidth: 0.5
-                )
-        }
-        .scaleEffect(hovering ? 1.012 : 1)
-        .shadow(
-            color: .black.opacity(hovering ? 0.16 : 0.04),
-            radius: hovering ? 16 : 2,
-            y: hovering ? 7 : 1
-        )
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous))
+        .appCard(highlighted: hovering)
         .onHover { hovering = $0 }
-        .animation(AppMotion.standard, value: hovering)
+        .animation(AppMotion.standard(reduceMotion: reduceMotion), value: hovering)
     }
 
     private var coverArt: some View {
@@ -564,13 +551,13 @@ private struct RecipeCard: View {
             },
             placeholder: {
                 ZStack {
-                    Rectangle().fill(.quaternary)
+                    Rectangle().fill(AppColor.tint)
                     ProgressView().controlSize(.small)
                 }
             },
             failure: {
                 ZStack {
-                    Rectangle().fill(.quaternary)
+                    Rectangle().fill(AppColor.tint)
                     Image(systemName: "gamecontroller")
                         .font(.title)
                         .foregroundStyle(.secondary)
@@ -578,14 +565,6 @@ private struct RecipeCard: View {
             }
         )
         .aspectRatio(460.0 / 215.0, contentMode: .fit)
-        .overlay(alignment: .bottom) {
-            LinearGradient(
-                colors: [.clear, .black.opacity(0.16)],
-                startPoint: .center,
-                endPoint: .bottom
-            )
-            .allowsHitTesting(false)
-        }
         .clipShape(
             UnevenRoundedRectangle(
                 topLeadingRadius: MacBottleTheme.cardRadius,

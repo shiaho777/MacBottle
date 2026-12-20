@@ -224,7 +224,7 @@ struct ProgramLogsView: View {
                         Spacer(minLength: 0)
                         if program.hasRunning {
                             Circle()
-                                .fill(Color.accentColor)
+                                .fill(AppColor.symbol)
                                 .frame(width: 8, height: 8)
                         }
                     }
@@ -235,6 +235,7 @@ struct ProgramLogsView: View {
                 .scrollContentBackground(.hidden)
             }
         }
+        .background(AppColor.surface)
     }
 
     private func runList(showsProgramPicker: Bool) -> some View {
@@ -282,6 +283,7 @@ struct ProgramLogsView: View {
                 .scrollContentBackground(.hidden)
             }
         }
+        .background(AppColor.surface)
     }
 
     private func runRow(_ run: ProgramRunRecord) -> some View {
@@ -376,7 +378,7 @@ struct ProgramLogsView: View {
                     if run.status == .running {
                         Label("logs.liveOutput", systemImage: "dot.radiowaves.left.and.right")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.primary)
+                            .foregroundStyle(AppColor.ink)
                     }
                 } else {
                     Text("logs.detail.placeholder")

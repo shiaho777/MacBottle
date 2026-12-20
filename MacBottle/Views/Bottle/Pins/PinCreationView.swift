@@ -68,6 +68,7 @@ struct PinCreationView: View {
                         Button("pin.create") {
                             submit()
                         }
+                        .appPrimaryButton()
                         .keyboardShortcut(.defaultAction)
                         .disabled(!canSubmit)
                         .alert("pin.error.title", isPresented: $isDuplicate) {
@@ -124,7 +125,7 @@ struct PinCreationView: View {
                 TextField("pin.name", text: $newPinName)
             }
         }
-        .formStyle(.grouped)
+        .appGroupedForm()
     }
 
     private func submit() {

@@ -68,9 +68,11 @@ struct GameDetailSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
             }
+            .background(AppColor.canvas)
             Divider()
             footer
         }
+        .background(AppColor.surface)
         .frame(minWidth: 580, minHeight: 520)
         .onAppear { refreshInstalled() }
         .onReceive(NotificationCenter.default.publisher(for: .macbottleInstalledGamesChanged)) { _ in
@@ -96,11 +98,11 @@ struct GameDetailSheet: View {
                     image.resizable().scaledToFill()
                 },
                 placeholder: {
-                    ZStack { Rectangle().fill(Color.secondary.opacity(0.12)); ProgressView().controlSize(.small) }
+                    ZStack { Rectangle().fill(AppColor.tint); ProgressView().controlSize(.small) }
                 },
                 failure: {
                     ZStack {
-                        Rectangle().fill(Color.secondary.opacity(0.12))
+                        Rectangle().fill(AppColor.tint)
                         Image(systemName: "gamecontroller").font(.title)
                             .foregroundStyle(.secondary)
                     }
@@ -234,7 +236,7 @@ struct GameDetailSheet: View {
                 Button("game.detail.phase.installerContinue") {
                     installer.markInstallerFinished()
                 }
-                .buttonStyle(.borderedProminent)
+                .appPrimaryButton()
             }
         case .awaitingMainExe:
             VStack(alignment: .leading, spacing: 8) {
@@ -301,13 +303,13 @@ struct GameDetailSheet: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding().background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+        .appCard()
     }
 
     @ViewBuilder
     private func phaseRow(systemImage: String, text: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: systemImage).foregroundStyle(Color.accentColor)
+            Image(systemName: systemImage).foregroundStyle(AppColor.symbol)
             Text(verbatim: text)
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -335,7 +337,7 @@ struct GameDetailSheet: View {
                         Label("game.detail.play", systemImage: "play.fill")
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .appPrimaryButton()
                 .keyboardShortcut(.defaultAction)
                 .disabled(isRunning)
             } else {
@@ -354,7 +356,7 @@ struct GameDetailSheet: View {
                         Label(installButtonLabel, systemImage: "arrow.down.to.line")
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .appPrimaryButton()
                 .disabled(
                     installer.phase.isActive
                         || (!isTerminal && installer.phase != .idle)
@@ -526,7 +528,7 @@ struct GameDetailSheet: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding().background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+        .appCard()
     }
 
     private var canStartSteamInstall: Bool {

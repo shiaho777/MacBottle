@@ -19,16 +19,8 @@
 import SwiftUI
 import MacBottleKit
 
-/// Toolbar button that drives the recipe-sync workflow.
-///
-/// Owns the `RecipeSyncController` so a single sync lifecycle is shared
-/// across the entire main window, instead of being scoped to one bottle.
-/// The diff sheet is presented from this view so clicking the button
-/// either (a) opens the sheet immediately with a pending diff, or
-/// (b) runs a check and opens the sheet once results arrive.
 struct RecipeSyncToolbarButton: View {
-    @State private var controller = RecipeSyncController()
-    @State private var showUpToDate = false
+    let controller: RecipeSyncController
 
     var body: some View {
         Button {
@@ -39,25 +31,6 @@ struct RecipeSyncToolbarButton: View {
         }
         .accessibilityLabel(Text(helpText))
         .disabled(isBusy)
-        .sheet(item: $controller.pending) { pending in
-            RecipeSyncView(controller: controller, pending: pending)
-        }
-        .onChange(of: controller.phase) { _, newValue in
-            if newValue == .upToDate {
-                showUpToDate = true
-                // Auto-hide the "Up to date" tick after a moment so the
-                // toolbar returns to its resting state.
-                Task { [weak controller] in
-                    try? await Task.sleep(nanoseconds: 1_500_000_000)
-                    await MainActor.run {
-                        if controller?.phase == .upToDate {
-                            controller?.phase = .idle
-                        }
-                        showUpToDate = false
-                    }
-                }
-            }
-        }
     }
 
     @ViewBuilder
@@ -65,31 +38,62 @@ struct RecipeSyncToolbarButton: View {
         switch controller.phase {
         case .checking:
             ProgressView().controlSize(.small)
-        case .upToDate where showUpToDate:
+        case .upToDate:
             Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .foregroundStyle(AppColor.symbol)
         case .failed:
             Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
-                .foregroundStyle(.orange)
+                .foregroundStyle(AppColor.symbol)
         default:
             Image(systemName: "arrow.triangle.2.circlepath.circle")
         }
     }
 
     private var isBusy: Bool {
-        controller.phase == .checking
+        controller.phase == .checking || controller.phase == .applying
     }
 
     private var helpText: LocalizedStringKey {
         switch controller.phase {
         case .checking:
-            return "Checking for recipe updates…"
+            return "sync.check.checking"
         case .upToDate:
-            return "Recipes are up to date"
-        case .failed(let message):
-            return "Recipe check failed: \(message)"
+            return "sync.check.current"
+        case .failed:
+            return "sync.check.failed"
         default:
-            return "Sync recipes from GitHub"
+            return "sync.check.action"
         }
+    }
+}
+
+struct RecipeSyncPresentation: ViewModifier {
+    @Bindable var controller: RecipeSyncController
+    @State private var checkError: String?
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $controller.pending, onDismiss: controller.dismiss) { pending in
+                RecipeSyncView(controller: controller, pending: pending)
+            }
+            .alert("sync.check.failed", isPresented: Binding(
+                get: { checkError != nil },
+                set: { if !$0 { checkError = nil } }
+            )) {
+                Button("setup.retry") { controller.check() }
+                Button("sync.action.close", role: .cancel) {}
+            } message: {
+                Text(verbatim: checkError ?? "")
+            }
+            .onChange(of: controller.phase) { _, phase in
+                if case .failed(let message) = phase, controller.pending == nil {
+                    checkError = message
+                }
+            }
+            .task(id: controller.phase) {
+                guard controller.phase == .upToDate else { return }
+                try? await Task.sleep(for: .seconds(2))
+                if !Task.isCancelled { controller.phase = .idle }
+            }
     }
 }

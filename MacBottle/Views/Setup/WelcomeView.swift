@@ -76,7 +76,7 @@ struct WelcomeView: View {
                         showSetup = false
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .appPrimaryButton()
                 .keyboardShortcut(.defaultAction)
                 .disabled(rosettaInstalled == nil || engineInstalled == nil)
             }
@@ -96,7 +96,7 @@ struct WelcomeView: View {
         HStack(spacing: AppSpacing.medium) {
             if let installed {
                 Image(systemName: installed ? "checkmark.circle.fill" : "arrow.down.circle")
-                    .foregroundStyle(installed ? Color.accentColor : .secondary)
+                    .foregroundStyle(installed ? AppColor.symbol : .secondary)
                     .accessibilityHidden(true)
                 let format = installed ? String(localized: "setup.install.installed")
                     : String(localized: "setup.install.notInstalled")

@@ -51,7 +51,7 @@ struct EngineDownloadView: View {
                     } else {
                         if Rosetta2.isSupported {
                             Button("setup.engine.fallback", action: downloadFallback)
-                                .buttonStyle(.borderedProminent)
+                                .appPrimaryButton()
                                 .keyboardShortcut(.defaultAction)
                             Divider()
                         }

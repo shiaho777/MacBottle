@@ -16,10 +16,23 @@
 //  If not, see https://www.gnu.org/licenses/.
 //
 
-import Foundation
+import SwiftUI
 
 enum SidebarSelection: Hashable {
     case library
     case activity
     case bottle(URL)
+}
+
+struct SidebarSelectionStyle: ViewModifier {
+    let selected: Bool
+    @Environment(\.controlActiveState) private var activeState
+
+    func body(content: Content) -> some View {
+        if selected && activeState == .key {
+            content.foregroundStyle(AppColor.onAccent)
+        } else {
+            content
+        }
+    }
 }

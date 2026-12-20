@@ -21,29 +21,17 @@ import SwiftUI
 import MacBottleKit
 
 enum MacBottleTheme {
-    static let cardRadius: CGFloat = 14
-    static let compactRadius: CGFloat = 10
-    static let tileRadius: CGFloat = 12
+    static let cardRadius = AppRadius.medium
+    static let compactRadius = AppRadius.small
+    static let tileRadius = AppRadius.medium
 
-    static let pagePadding: CGFloat = 20
-    static let sectionSpacing: CGFloat = 18
-    static let gridSpacing: CGFloat = 14
-    static let contentSpacing: CGFloat = 12
+    static let pagePadding = AppSpacing.page
+    static let sectionSpacing = AppSpacing.section
+    static let gridSpacing = AppSpacing.grid
+    static let contentSpacing = AppSpacing.medium
     static let rowSpacing: CGFloat = 10
     static let tightSpacing: CGFloat = 6
 
-    static let heroIconSize: CGFloat = 64
-    static let rowIconSize: CGFloat = 40
-
-    static let hairline: CGFloat = 1
-    static let borderOpacity: Double = 0.35
-    static let tintFillOpacity: Double = 0.12
-    static let tintBorderOpacity: Double = 0.28
-    static let badgeFillOpacity: Double = 0.18
-
-    static var cardBackground: some ShapeStyle {
-        .background.secondary
-    }
     static func engineLabel(for engineID: String?) -> String {
         guard let engineID,
               let engine = WineEngineCatalog.engine(id: engineID) else {
@@ -57,37 +45,23 @@ enum MacBottleTheme {
         }
         return engine.displayName
     }
-
-    static func engineColor(for engineID: String?) -> Color {
-        guard let engineID else { return .secondary }
-        if engineID == WineEngineCatalog.d3dMetalIdentifier {
-            return .purple
-        }
-        if engineID == WineEngineCatalog.modernIdentifier {
-            return .blue
-        }
-        return .secondary
-    }
 }
 
 struct StatusPill: View {
     let title: String
-    var systemImage: String?
-    var color: Color = .accentColor
+    let systemImage: String
 
     var body: some View {
         HStack(spacing: 4) {
-            if let systemImage {
-                Image(systemName: systemImage)
-                    .font(.caption2.weight(.semibold))
-            }
+            Image(systemName: systemImage)
+                .foregroundStyle(AppColor.symbol)
             Text(verbatim: title)
-                .font(.caption.weight(.semibold))
         }
+        .font(.caption2.weight(.semibold))
         .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .foregroundStyle(color)
-        .background(color.opacity(MacBottleTheme.badgeFillOpacity), in: Capsule())
+        .padding(.vertical, 3)
+        .foregroundStyle(.primary)
+        .background(AppColor.tint, in: Capsule())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: title))
     }
@@ -102,10 +76,7 @@ struct EmptyStateCard: View {
 
     var body: some View {
         VStack(spacing: MacBottleTheme.gridSpacing) {
-            Image(systemName: systemImage)
-                .font(.system(size: 44, weight: .light))
-                .foregroundStyle(.secondary)
-                .symbolRenderingMode(.hierarchical)
+            AppIconTile(systemImage: systemImage, size: 56)
             Text(title)
                 .font(.title3.weight(.semibold))
             Text(message)
@@ -115,7 +86,7 @@ struct EmptyStateCard: View {
                 .frame(maxWidth: 380)
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .buttonStyle(.borderedProminent)
+                    .appPrimaryButton()
                     .controlSize(.large)
                     .padding(.top, 4)
             }
@@ -124,6 +95,7 @@ struct EmptyStateCard: View {
         .padding(32)
     }
 }
+
 struct SurfaceCard<Content: View>: View {
     var radius: CGFloat = MacBottleTheme.cardRadius
     var padding: CGFloat = MacBottleTheme.contentSpacing
@@ -132,14 +104,7 @@ struct SurfaceCard<Content: View>: View {
     var body: some View {
         content()
             .padding(padding)
-            .background {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(.background.secondary)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(.separator.opacity(MacBottleTheme.borderOpacity), lineWidth: MacBottleTheme.hairline)
-            }
+            .appCard(radius: radius)
     }
 }
 
@@ -152,33 +117,17 @@ struct BottleHeroHeader: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 20) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color.accentColor.opacity(0.95), Color.accentColor.opacity(0.58)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                Image(systemName: "shippingbox.fill")
-                    .font(.system(size: 32, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
-            .frame(width: 76, height: 76)
-            .shadow(color: Color.accentColor.opacity(0.30), radius: 14, y: 6)
-            .accessibilityHidden(true)
+            AppIconTile(systemImage: "shippingbox.fill", size: 64)
 
             VStack(alignment: .leading, spacing: 7) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(bottle.settings.name)
-                        .font(.system(.title, design: .rounded).weight(.bold))
+                        .font(.title2.weight(.bold))
                         .lineLimit(1)
                     if !bottle.isAvailable {
                         StatusPill(
                             title: String(localized: "bottle.unavailable.title"),
-                            systemImage: "exclamationmark.triangle.fill",
-                            color: .orange
+                            systemImage: "exclamationmark.triangle.fill"
                         )
                     }
                 }
@@ -196,16 +145,14 @@ struct BottleHeroHeader: View {
                 HStack(spacing: 6) {
                     StatusPill(
                         title: MacBottleTheme.engineLabel(for: engineID),
-                        systemImage: "cpu",
-                        color: MacBottleTheme.engineColor(for: engineID)
+                        systemImage: "cpu"
                     )
                     StatusPill(
                         title: bottle.settings.windowsVersion.pretty(),
-                        systemImage: "desktopcomputer",
-                        color: .secondary
+                        systemImage: "desktopcomputer"
                     )
                     if bottle.settings.dxvk {
-                        StatusPill(title: "DXVK", systemImage: "hare.fill", color: .green)
+                        StatusPill(title: "DXVK", systemImage: "hare.fill")
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -213,34 +160,9 @@ struct BottleHeroHeader: View {
 
             Spacer(minLength: 8)
         }
-        .padding(20)
-        .background {
-            ZStack(alignment: .topTrailing) {
-                RoundedRectangle(cornerRadius: MacBottleTheme.cardRadius, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color.accentColor.opacity(0.16),
-                                Color.accentColor.opacity(0.035)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                Image(systemName: "shippingbox.fill")
-                    .font(.system(size: 150, weight: .bold))
-                    .foregroundStyle(Color.accentColor.opacity(0.055))
-                    .offset(x: 34, y: -34)
-                    .accessibilityHidden(true)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: MacBottleTheme.cardRadius, style: .continuous))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: MacBottleTheme.cardRadius, style: .continuous)
-                .strokeBorder(Color.accentColor.opacity(0.16), lineWidth: 0.5)
-        }
+        .padding(AppSpacing.page)
+        .appCard()
     }
-
 }
 
 struct QuickActionTile: View {
@@ -253,7 +175,7 @@ struct QuickActionTile: View {
             HStack(spacing: MacBottleTheme.contentSpacing) {
                 Image(systemName: systemImage)
                     .font(.title3)
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(AppColor.symbol)
                     .frame(width: 28)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)

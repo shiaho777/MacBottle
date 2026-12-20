@@ -20,30 +20,34 @@ import SwiftUI
 import AppKit
 import MacBottleKit
 
+struct ProgramBrowserOptions {
+    var pane: ProgramsPane = .library
+    var filter: ProgramFilter = .all
+    var sort: ProgramSort = .pinnedFirst
+    var layout: ProgramLayout = .flat
+    var searchText = ""
+    var hideSystemNoise = true
+}
+
 struct ProgramsView: View {
     @Bindable var bottle: Bottle
     @Binding var path: NavigationPath
     var browsePrograms: () -> Void = {}
 
-    @State private var pane: ProgramsPane = .library
-    @State private var filter: ProgramFilter = .all
-    @State private var sort: ProgramSort = .pinnedFirst
-    @State private var layout: ProgramLayout = .flat
-    @State private var searchText = ""
+    @Binding var browser: ProgramBrowserOptions
     @State private var programs: [Program] = []
     @State private var blocklist: [URL] = []
     @State private var selectedPrograms = Set<Program.ID>()
     @State private var selectedBlockitems = Set<URL>()
     @State private var isRefreshing = false
-    @State private var hideSystemNoise = true
     @State private var expandedFolders: Set<String> = []
 
     private var query: ProgramListQuery {
         ProgramListQuery(
-            filter: filter,
-            sort: sort,
-            searchText: searchText,
-            hideSystemNoise: hideSystemNoise
+            filter: browser.filter,
+            sort: browser.sort,
+            searchText: browser.searchText,
+            hideSystemNoise: browser.hideSystemNoise
         )
     }
 
@@ -60,12 +64,12 @@ struct ProgramsView: View {
     }
 
     private var selectedProgramObjects: [Program] {
-        let pool = pane == .recent ? recentPrograms : filteredPrograms
+        let pool = browser.pane == .recent ? recentPrograms : filteredPrograms
         return pool.filter { selectedPrograms.contains($0.id) }
     }
 
     private var statsLine: String {
-        switch pane {
+        switch browser.pane {
         case .library:
             return String(
                 format: String(localized: "programs.stats.library %lld %lld %lld"),
@@ -84,7 +88,7 @@ struct ProgramsView: View {
         VStack(spacing: 0) {
             header
             Divider()
-            switch pane {
+            switch browser.pane {
             case .library:
                 libraryContent
             case .recent:
@@ -93,8 +97,8 @@ struct ProgramsView: View {
                 blocklistContent
             }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
-        .searchable(text: $searchText, prompt: "programs.search")
+        .background(AppColor.canvas)
+        .searchable(text: $browser.searchText, prompt: "programs.search")
         .toolbar { toolbarContent }
         .onAppear {
             reload(rescan: false)
@@ -116,7 +120,7 @@ struct ProgramsView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Picker("programs.pane.library", selection: $pane) {
+                Picker("programs.pane.library", selection: $browser.pane) {
                     ForEach(ProgramsPane.allCases) { item in
                         Text(item.title).tag(item)
                     }
@@ -132,18 +136,27 @@ struct ProgramsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            if pane == .library || pane == .recent {
+            if browser.pane == .library || browser.pane == .recent {
                 HStack(spacing: AppSpacing.small) {
-                    if pane == .library {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
+                    if browser.pane == .library {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: AppSpacing.small) {
                                 ForEach(ProgramFilter.allCases) { item in
-                                    FilterChip(title: item.title, isSelected: filter == item) {
-                                        filter = item
+                                    AppFilterChip(title: item.title, isSelected: browser.filter == item) {
+                                        browser.filter = item
                                     }
                                 }
                             }
+                            .fixedSize()
+                            Picker("programs.pane.library", selection: $browser.filter) {
+                                ForEach(ProgramFilter.allCases) { item in
+                                    Text(item.title).tag(item)
+                                }
+                            }
+                            .labelsHidden()
+                            .fixedSize()
                         }
+                        Spacer(minLength: 0)
                     } else {
                         Spacer()
                     }
@@ -155,6 +168,7 @@ struct ProgramsView: View {
                             .labelStyle(.iconOnly)
                     }
                     .buttonStyle(.borderless)
+                    .tint(AppColor.ink)
                     .help("bottle.bar.browsePrograms")
                     .accessibilityLabel(Text("bottle.bar.browsePrograms"))
 
@@ -168,16 +182,16 @@ struct ProgramsView: View {
 
     private var viewMenu: some View {
         Menu {
-            if pane == .library {
+            if browser.pane == .library {
                 Section("programs.layout.section") {
-                    Picker("programs.layout.flat", selection: $layout) {
+                    Picker("programs.layout.flat", selection: $browser.layout) {
                         ForEach(ProgramLayout.allCases) { item in
                             Label(item.title, systemImage: item.systemImage).tag(item)
                         }
                     }
                 }
                 Section("programs.sort.section") {
-                    Picker("programs.sort.name", selection: $sort) {
+                    Picker("programs.sort.name", selection: $browser.sort) {
                         ForEach(ProgramSort.allCases) { item in
                             Text(item.title).tag(item)
                         }
@@ -185,7 +199,7 @@ struct ProgramsView: View {
                 }
             }
             Section {
-                Toggle("programs.hideNoise", isOn: $hideSystemNoise)
+                Toggle("programs.hideNoise", isOn: $browser.hideSystemNoise)
                     .help("programs.hideNoise.help")
             }
         } label: {
@@ -200,17 +214,17 @@ struct ProgramsView: View {
 
     @ViewBuilder
     private var libraryContent: some View {
-        if filteredPrograms.isEmpty {
+        if filteredPrograms.isEmpty, !programs.isEmpty {
+            noMatchingPrograms
+        } else if filteredPrograms.isEmpty {
             EmptyStateCard(
-                systemImage: searchText.isEmpty ? "shippingbox" : "magnifyingglass",
-                title: searchText.isEmpty ? "programs.empty.title" : "programs.empty.search.title",
-                message: searchText.isEmpty
-                    ? "programs.empty.message"
-                    : "programs.empty.search.message",
-                actionTitle: searchText.isEmpty ? "bottle.bar.browsePrograms" : nil,
-                action: searchText.isEmpty ? browsePrograms : nil
+                systemImage: "shippingbox",
+                title: "programs.empty.title",
+                message: "programs.empty.message",
+                actionTitle: "bottle.bar.browsePrograms",
+                action: browsePrograms
             )
-        } else if layout == .folders {
+        } else if browser.layout == .folders {
             folderLibraryList
         } else {
             flatLibraryList(filteredPrograms)
@@ -219,7 +233,9 @@ struct ProgramsView: View {
 
     @ViewBuilder
     private var recentContent: some View {
-        if recentPrograms.isEmpty {
+        if recentPrograms.isEmpty, programs.contains(where: { $0.settings.lastLaunchedAt != nil }) {
+            noMatchingPrograms
+        } else if recentPrograms.isEmpty {
             EmptyStateCard(
                 systemImage: "clock.arrow.circlepath",
                 title: "programs.recent.empty.title",
@@ -236,7 +252,7 @@ struct ProgramsView: View {
                 ProgramLibraryRow(
                     program: program,
                     bottle: bottle,
-                    showRecentTime: showRecentTime || sort == .recent
+                    showRecentTime: showRecentTime || browser.sort == .recent
                 )
                 .tag(program.id)
                 .contentShape(Rectangle())
@@ -250,6 +266,7 @@ struct ProgramsView: View {
             }
         }
         .listStyle(.inset)
+        .scrollContentBackground(.hidden)
         .alternatingRowBackgrounds(.disabled)
     }
 
@@ -262,7 +279,7 @@ struct ProgramsView: View {
                             ProgramLibraryRow(
                                 program: program,
                                 bottle: bottle,
-                                showRecentTime: sort == .recent
+                                showRecentTime: browser.sort == .recent
                             )
                             .tag(program.id)
                             .contentShape(Rectangle())
@@ -310,6 +327,7 @@ struct ProgramsView: View {
             }
         }
         .listStyle(.inset)
+        .scrollContentBackground(.hidden)
         .alternatingRowBackgrounds(.disabled)
     }
 
@@ -321,12 +339,14 @@ struct ProgramsView: View {
                 title: "programs.blocklist.empty.title",
                 message: "programs.blocklist.empty.message"
             )
+        } else if filteredBlocklist.isEmpty {
+            noMatchingPrograms
         } else {
             List(selection: $selectedBlockitems) {
                 ForEach(filteredBlocklist, id: \.self) { url in
                     HStack(spacing: 12) {
                         Image(systemName: "hand.raised.fill")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(AppColor.symbol)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(url.lastPathComponent)
                                 .font(.body.weight(.medium))
@@ -341,6 +361,7 @@ struct ProgramsView: View {
                             removeFromBlocklist([url])
                         }
                         .buttonStyle(.borderless)
+                        .tint(AppColor.ink)
                     }
                     .tag(url)
                     .contextMenu {
@@ -353,18 +374,36 @@ struct ProgramsView: View {
                 }
             }
             .listStyle(.inset)
+            .scrollContentBackground(.hidden)
             .alternatingRowBackgrounds(.disabled)
+        }
+    }
+
+    private var noMatchingPrograms: some View {
+        EmptyStateCard(
+            systemImage: "magnifyingglass",
+            title: "programs.empty.search.title",
+            message: "programs.empty.search.message",
+            actionTitle: "library.empty.filtered.reset"
+        ) {
+            browser.searchText = ""
+            if browser.pane == .library {
+                browser.filter = .all
+            }
+            if browser.pane != .blocklist && (browser.pane == .recent ? recentPrograms : filteredPrograms).isEmpty {
+                browser.hideSystemNoise = false
+            }
         }
     }
 
     private var filteredBlocklist: [URL] {
         let items: [URL]
-        if searchText.isEmpty {
+        if browser.searchText.isEmpty {
             items = blocklist
         } else {
             items = blocklist.filter {
-                $0.lastPathComponent.localizedCaseInsensitiveContains(searchText)
-                    || $0.path(percentEncoded: false).localizedCaseInsensitiveContains(searchText)
+                $0.lastPathComponent.localizedCaseInsensitiveContains(browser.searchText)
+                    || $0.path(percentEncoded: false).localizedCaseInsensitiveContains(browser.searchText)
             }
         }
         return items.sorted {
@@ -375,7 +414,7 @@ struct ProgramsView: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
-            if pane == .blocklist {
+            if browser.pane == .blocklist {
                 Button {
                     removeFromBlocklist(Array(selectedBlockitems))
                 } label: {
@@ -393,7 +432,7 @@ struct ProgramsView: View {
             }
 
             Menu {
-                if pane != .blocklist {
+                if browser.pane != .blocklist {
                     Button("programs.pin", systemImage: "pin") {
                         togglePinSelected()
                     }
@@ -414,7 +453,7 @@ struct ProgramsView: View {
                     }
                     .disabled(selectedProgramObjects.isEmpty)
 
-                    if pane == .recent {
+                    if browser.pane == .recent {
                         Button("programs.clearHistory", systemImage: "clock.badge.xmark") {
                             clearRecentSelected()
                         }
@@ -422,7 +461,7 @@ struct ProgramsView: View {
                         .help("programs.clearHistory.help")
                     }
 
-                    if pane == .library, layout == .folders {
+                    if browser.pane == .library, browser.layout == .folders {
                         Divider()
                         Button("programs.expandAll", systemImage: "rectangle.expand.vertical") {
                             expandedFolders = Set(folderGroups.map(\.id))
@@ -452,7 +491,7 @@ struct ProgramsView: View {
     }
 
     private var currentList: [Program] {
-        switch pane {
+        switch browser.pane {
         case .library: return filteredPrograms
         case .recent: return recentPrograms
         case .blocklist: return []
@@ -581,29 +620,6 @@ struct ProgramsView: View {
 
 }
 
-private struct FilterChip: View {
-    let title: LocalizedStringKey
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
-                .background(
-                    Capsule().fill(isSelected ? Color.accentColor : Color(nsColor: .controlBackgroundColor))
-                )
-                .overlay {
-                    Capsule().strokeBorder(Color(nsColor: .separatorColor).opacity(0.35), lineWidth: 1)
-                }
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 private struct ProgramLibraryRow: View {
     @Bindable var program: Program
     @Bindable var bottle: Bottle
@@ -644,7 +660,7 @@ private struct ProgramLibraryRow: View {
                     if program.pinned {
                         Image(systemName: "pin.fill")
                             .font(.caption2)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(AppColor.symbol)
                     }
                 }
 
@@ -663,7 +679,7 @@ private struct ProgramLibraryRow: View {
                     if let recentText, showRecentTime {
                         Label(recentText, systemImage: "clock")
                             .font(.caption2)
-                            .foregroundStyle(.teal)
+                            .foregroundStyle(AppColor.symbol)
                     }
                     Label(folderName, systemImage: "folder")
                         .font(.caption2)
@@ -678,7 +694,7 @@ private struct ProgramLibraryRow: View {
                 program.pinned.toggle()
             } label: {
                 Image(systemName: program.pinned ? "pin.fill" : "pin")
-                    .foregroundStyle(program.pinned ? Color.orange : Color.secondary)
+                    .foregroundStyle(program.pinned ? AppColor.symbol : Color.secondary)
                     .frame(width: 26, height: 26)
             }
             .buttonStyle(.plain)
@@ -691,12 +707,12 @@ private struct ProgramLibraryRow: View {
             } label: {
                 Image(systemName: "play.fill")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(hovering ? Color.white : Color.accentColor)
+                    .foregroundStyle(hovering ? AppColor.onAccent : AppColor.symbol)
                     .frame(width: 28, height: 28)
                     .background(
                         hovering
-                            ? Color.accentColor
-                            : Color.accentColor.opacity(0.12),
+                            ? AppColor.accent
+                            : AppColor.tint,
                         in: Circle()
                     )
             }
@@ -708,7 +724,7 @@ private struct ProgramLibraryRow: View {
         .padding(.horizontal, 4)
         .background {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(hovering ? Color.accentColor.opacity(0.07) : Color.clear)
+                .fill(hovering ? AppColor.accent.opacity(0.07) : Color.clear)
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
@@ -729,9 +745,9 @@ private struct ProgramLibraryRow: View {
     private var iconView: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.accentColor.opacity(0.12))
+                .fill(AppColor.tint)
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Color.accentColor.opacity(0.22), lineWidth: 0.5)
+                .strokeBorder(AppColor.accent.opacity(0.22), lineWidth: 0.5)
             if let icon {
                 icon
                     .resizable()
@@ -740,7 +756,7 @@ private struct ProgramLibraryRow: View {
             } else {
                 Image(systemName: "app.fill")
                     .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(AppColor.symbol)
             }
         }
         .frame(width: 42, height: 42)

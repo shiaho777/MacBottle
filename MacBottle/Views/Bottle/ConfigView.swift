@@ -135,7 +135,7 @@ struct ConfigView: View {
                             if bottle.settings.avxEnabled {
                                 HStack(alignment: .firstTextBaseline) {
                                     Image(systemName: "exclamationmark.triangle.fill")
-                                        .symbolRenderingMode(.multicolor)
+                                        .foregroundStyle(AppColor.symbol)
                                         .font(.subheadline)
                                     Text("config.avx.warning")
                                         .fontWeight(.light)
@@ -183,7 +183,7 @@ struct ConfigView: View {
             Section("D3DMetal / GPTK") {
                 LabeledContent("config.status") {
                     Text(d3dMetalStatus.summary)
-                        .foregroundStyle(d3dMetalStatus.available ? .green : .secondary)
+                        .foregroundStyle(d3dMetalStatus.available ? AppColor.symbol : .secondary)
                 }
                 if d3dMetalStatus.linkedUnixModules {
                     Text("config.d3dmetal.bridgeOk")
@@ -255,7 +255,7 @@ struct ConfigView: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .appGroupedForm()
         .animation(.macBottleDefault, value: wineSectionExpanded)
         .animation(.macBottleDefault, value: dxvkSectionExpanded)
         .animation(.macBottleDefault, value: metalSectionExpanded)
@@ -405,6 +405,7 @@ struct DPIConfigSheetView: View {
                     dpiConfig = Int(stagedChanges)
                     presented = false
                 }
+                .appPrimaryButton()
                 .keyboardShortcut(.defaultAction)
             }
         }
@@ -440,7 +441,7 @@ struct SettingItemView<Content: View>: View {
                         .disabled(loadingState != .success)
                 case .failed:
                     Text("config.notAvailable")
-                        .font(.caption).foregroundStyle(.red)
+                        .font(.caption).foregroundStyle(.primary)
                         .multilineTextAlignment(.trailing)
                 }
             }.animation(.default, value: loadingState)

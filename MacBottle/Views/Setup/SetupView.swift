@@ -55,6 +55,7 @@ struct SetupView: View {
         }
         .padding()
         .frame(width: 560, height: 410)
+        .background(AppBackground())
         .interactiveDismissDisabled()
     }
 }

@@ -26,7 +26,7 @@ struct SettingsView: View {
     @AppStorage("killOnTerminate") var killOnTerminate = true
     @AppStorage("checkWhiskyWineUpdates") var checkEngineUpdates = true
     @AppStorage("defaultBottleLocation") var defaultBottleLocation = BottleData.defaultBottleDir
-    @AppStorage("appearanceMode") var appearanceMode = AppAppearance.system.rawValue
+    @AppStorage("appearanceMode") var appearanceMode = AppAppearance.defaultMode.rawValue
 
     @State private var selectedEngineID = WineEngineRegistry.shared.current.identifier
     @State private var engineBusy = false
@@ -35,8 +35,41 @@ struct SettingsView: View {
     @State private var engineDescriptions: [String: String] = [:]
     @State private var enginePackages: [EnginePackage] = []
     @State private var packageBusyID: String?
+    @State private var packageProgress: Double?
 
     var body: some View {
+        TabView {
+            generalSettings
+                .tabItem { Label("settings.general", systemImage: "gearshape") }
+            engineSettings
+                .tabItem { Label("settings.engine.section", systemImage: "cpu") }
+            Form {
+                AboutSection()
+                CommunitySection()
+            }
+            .tabItem { Label("settings.about.section", systemImage: "info.circle") }
+        }
+        .appGroupedForm()
+        .frame(minWidth: 560, idealWidth: 620, maxWidth: 800, minHeight: 420, idealHeight: 500)
+        .navigationTitle("settings.title")
+        .onReceive(NotificationCenter.default.publisher(for: WineEngineRegistry.engineDidChangeNotification)) { _ in
+            selectedEngineID = WineEngineRegistry.shared.current.identifier
+            refreshEngineDescriptions()
+        }
+        .onAppear {
+            selectedEngineID = WineEngineRegistry.shared.current.identifier
+            refreshEngineDescriptions()
+        }
+        .task {
+            let packages = await EnginePackageCatalog.load()
+            await MainActor.run {
+                enginePackages = packages
+                refreshEngineDescriptions()
+            }
+        }
+    }
+
+    private var generalSettings: some View {
         Form {
             Section("settings.appearance.section") {
                 Picker("settings.appearance", selection: $appearanceMode) {
@@ -65,7 +98,7 @@ struct SettingsView: View {
                     panel.canChooseDirectories = true
                     panel.allowsMultipleSelection = false
                     panel.canCreateDirectories = true
-                    panel.directoryURL = BottleData.containerDir
+                    panel.directoryURL = defaultBottleLocation
                     panel.begin { result in
                         if result == .OK, let url = panel.urls.first {
                             defaultBottleLocation = url
@@ -74,6 +107,15 @@ struct SettingsView: View {
                 }
             }
 
+            Section("settings.section.update") {
+                Toggle("settings.toggle.whisky.updates", isOn: $appUpdateChecks)
+                Toggle("settings.toggle.whiskywine.updates", isOn: $checkEngineUpdates)
+            }
+        }
+    }
+
+    private var engineSettings: some View {
+        Form {
             Section("settings.engine.section") {
                 Toggle("settings.engine.autoSelect", isOn: $autoSelectEngine)
                     .onChange(of: autoSelectEngine) { _, newValue in
@@ -82,15 +124,15 @@ struct SettingsView: View {
                 Text("settings.engine.autoSelect.help")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Picker("settings.engine.current", selection: $selectedEngineID) {
+                Picker("settings.engine.current", selection: Binding(
+                    get: { selectedEngineID },
+                    set: { switchEngine(to: $0, installIfNeeded: false) }
+                )) {
                     ForEach(WineEngineCatalog.allEngines().map(\.identifier), id: \.self) { id in
                         Text(engineDescriptions[id] ?? id).tag(id)
                     }
                 }
-                .disabled(engineBusy)
-                .onChange(of: selectedEngineID) { _, newValue in
-                    switchEngine(to: newValue, installIfNeeded: false)
-                }
+                .disabled(engineBusy || packageBusyID != nil)
 
                 Text("settings.engine.help")
                     .font(.caption)
@@ -103,22 +145,23 @@ struct SettingsView: View {
                     ForEach(enginePackages) { package in
                         HStack(alignment: .firstTextBaseline) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(verbatim: "\(package.displayName) · \(package.version)")
+                                Text(verbatim: package.displayName)
                                 Text(verbatim: package.capabilities.joined(separator: " · "))
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            if package.isInstalled {
+                            if packageBusyID == package.id {
+                                ProgressView(value: packageProgress)
+                                    .progressViewStyle(.linear)
+                                    .frame(width: 100)
+                                    .accessibilityLabel(Text("settings.engine.busy"))
+                            } else if package.isInstalled {
                                 Text("engineCatalog.installed")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             } else {
-                                Button(
-                                    packageBusyID == package.id
-                                        ? String(localized: "settings.engine.busy")
-                                        : String(localized: "settings.engine.package.install")
-                                ) {
+                                Button("settings.engine.package.install") {
                                     installEnginePackage(package)
                                 }
                                 .disabled(packageBusyID != nil || engineBusy)
@@ -141,7 +184,7 @@ struct SettingsView: View {
                     ) {
                         installD3DMetalEngine()
                     }
-                    .disabled(engineBusy)
+                    .disabled(engineBusy || packageBusyID != nil)
 
                     Button(
                         engineBusy
@@ -150,37 +193,13 @@ struct SettingsView: View {
                     ) {
                         importArm64Engine()
                     }
-                    .disabled(engineBusy)
+                    .disabled(engineBusy || packageBusyID != nil)
 
                     Button("settings.engine.refresh") {
                         refreshEngineDescriptions()
                     }
-                    .disabled(engineBusy)
+                    .disabled(engineBusy || packageBusyID != nil)
                 }
-            }
-
-            Section("settings.section.update") {
-                Toggle("settings.toggle.whisky.updates", isOn: $appUpdateChecks)
-                Toggle("settings.toggle.whiskywine.updates", isOn: $checkEngineUpdates)
-            }
-
-            AboutSection()
-
-            CommunitySection()
-        }
-        .formStyle(.grouped)
-        .defaultScrollAnchor(.top)
-        .frame(minWidth: 560, idealWidth: 620, minHeight: 560)
-        .navigationTitle("settings.title")
-        .onAppear {
-            selectedEngineID = WineEngineRegistry.shared.current.identifier
-            refreshEngineDescriptions()
-        }
-        .task {
-            let packages = await EnginePackageCatalog.load()
-            await MainActor.run {
-                enginePackages = packages
-                refreshEngineDescriptions()
             }
         }
     }
@@ -202,11 +221,18 @@ struct SettingsView: View {
     }
 
     private func installEnginePackage(_ package: EnginePackage) {
+        guard packageBusyID == nil, !engineBusy else { return }
+        packageProgress = nil
         packageBusyID = package.id
         engineMessage = nil
         Task.detached(priority: .userInitiated) {
             do {
-                let engine = try await EnginePackageInstaller.install(package)
+                let engine = try await EnginePackageInstaller.install(package) { progress in
+                    Task { @MainActor in
+                        guard packageBusyID == package.id else { return }
+                        packageProgress = progress.totalBytes > 0 ? min(1, max(0, progress.fraction)) : nil
+                    }
+                }
                 _ = try WineEngineRegistry.shared.select(
                     identifier: engine.identifier,
                     installIfNeeded: false
@@ -241,7 +267,7 @@ struct SettingsView: View {
     }
 
     private func switchEngine(to identifier: String, installIfNeeded: Bool) {
-        guard confirmEngineSwitch() else { return }
+        guard identifier != selectedEngineID, !engineBusy, packageBusyID == nil, confirmEngineSwitch() else { return }
         engineBusy = true
         engineMessage = nil
         Task.detached(priority: .userInitiated) {
@@ -319,7 +345,6 @@ struct SettingsView: View {
                         atPath: url.path(percentEncoded: false),
                         isDirectory: &isDirectory
                     ) && isDirectory.boolValue
-                    let isTarball = !isDir
                     if isDir {
                         try await EngineImportService.importFolder(
                             at: url,
@@ -363,6 +388,8 @@ enum AppAppearance: String, CaseIterable, Identifiable {
     case light
     case dark
 
+    static let defaultMode = AppAppearance.light
+
     var id: String { rawValue }
 
     var title: LocalizedStringKey {
@@ -376,13 +403,13 @@ enum AppAppearance: String, CaseIterable, Identifiable {
     @MainActor
     static func applyStored() {
         let rawValue = UserDefaults.standard.string(forKey: "appearanceMode")
-            ?? AppAppearance.system.rawValue
+            ?? AppAppearance.defaultMode.rawValue
         apply(rawValue: rawValue)
     }
 
     @MainActor
     static func apply(rawValue: String) {
-        switch AppAppearance(rawValue: rawValue) ?? .system {
+        switch AppAppearance(rawValue: rawValue) ?? defaultMode {
         case .system:
             NSApp.appearance = nil
         case .light:
