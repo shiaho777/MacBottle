@@ -144,13 +144,16 @@ the abstraction is that:
   CrossOver-derived binary distribution, which is useful if the project ever
   ships a pure upstream Wine variant with different licensing.
 
-`LaunchEnginePolicy` sits on top and decides which engine a given launch
-should use, in priority order: bottle-pinned engine → recipe `renderer` →
-PE import profile + runtime profile (`classic32` and friends) → bottle DXVK
-toggle → keep current engine. The decision is derived from real executable
-scans (`PEImportScanner`, `RuntimeLaunchOptimizer`), not from guesses, and
-auto-selected engines are applied for the launch only, with the user's
-saved selection restored afterwards.
+A program's explicit engine selection takes precedence over the bottle policy.
+For automatic launches, `LaunchEnginePolicy` uses the bottle pin, recipe,
+PE imports, runtime profile and bottle settings. The resolved engine follows
+the launch through provisioning, prewarming and process creation. The
+terminal command and exported shortcuts enter the same launch path through
+`MacBottleCmd run`. Each recorded file launch stores the configured runtime.
+A replay uses its recorded recipe and requires the recorded engine version.
+
+See the implementation plan, upstream comparisons, hardware results and probe
+instructions in [Runtime validation](RUNTIME_VALIDATION.md).
 
 `EngineInstaller` is preserved as a thin shim forwarding to
 `WineEngineRegistry.shared.current`, so every existing call site keeps
@@ -178,10 +181,11 @@ signed manifest entry plus an archive, not a new Swift subclass.
 | `moltenvk` | the game's own Vulkan renderer → `winevulkan` → MoltenVK → Metal |
 | `wined3d` | D3D → OpenGL → Metal via Wine's built-in translator |
 
-`dxmt` and `vkd3d` are opt-in payloads: the engine must contain
-`DXMT/x64/d3d11.dll` or `VKD3D/x64/d3d12.dll` before the launch pipeline
-activates them. When the payload is absent the launch falls back to the
-engine's default renderer instead of installing a broken override.
+The renderer deployment validates architecture-specific DLLs before enabling
+their overrides. Some DXVK packages use Wine's built-in DXGI. A prefix-local
+receipt identifies the engine, renderer and managed files. A journal retains
+the previous files through a switch and supports recovery after an interruption.
+The run log distinguishes a requested renderer from the configured path.
 
 macOS has no Apple-supplied Vulkan driver, so "native Vulkan" means
 MoltenVK, not a vendor ICD. `RendererEnvironment` applies conservative
@@ -260,61 +264,45 @@ aligned-image W^X flip-storm (issue #100).
 
 ### Java games and translation cost
 
-Java titles are the worst case for the x86_64 engine, and the cost is
-not in MacBottle's launch path:
+A Windows x86-64 JVM on Apple Silicon incurs translation overhead. Two programs launched from the same bottle can need very different heap sizes, collectors, native libraries and Java versions.
 
-- The benchmark suite measured a JVM-startup-shaped workload at
-  **0.06 s native ARM64 vs 2.17 s for an x86_64 JVM under Rosetta** —
-  roughly 36×. JIT compilation, class loading, and reflection are
-  exactly the code shapes Rosetta translates most expensively.
-- Steady-state execution of ARM64 PEs under the ARM64 engine shows
-  zero measurable overhead; the residual is the x86 translation, not
-  the wrapper.
+MacBottle supplies a 64 MiB initial heap when launching an unconfigured Java executable directly. JVM options in the environment, explicit tuning arguments and argument files take precedence. The JVM can expand its heap or direct buffers to meet demand. A Windows launcher that starts its own JVM controls that process. It inherits the user's environment. Measurements and compatibility probes are in the [benchmark notes](../scripts/benchmarks/README.md#java-footprint-and-dxvk-frame-pacing).
 
-`JavaGameTuner` reduces what the wrapper *can* control:
+### Native Java launch
 
-- `_JAVA_OPTIONS` is applied to **every** launch and inherited by child
-  JVMs. This matters because HMCL and other Minecraft launchers are
-  launch4j wrappers: their PE import table never names `jvm.dll`, so
-  name/import detection alone misses them and the game JVM used to run
-  with the ergonomic heap (6.4 GB on a 24 GB Mac).
-- The posture caps the heap at 2–4 GB, metaspace at 256 MB, code cache
-  at 128 MB, and direct memory at 256 MB, and starts `-Xms` at 1/8 of
-  the ceiling. Every flag parses on Java 8; `G1PeriodicGC*` is
-  deliberately absent because it only exists since JDK 12 and would
-  abort older runtimes.
-- A user-provided `_JAVA_OPTIONS` is preserved verbatim.
+A runnable JAR or a Windows wrapper with an appended JAR can use **Run with macOS Java** in program details. **Use macOS Java for normal launches** also applies that choice to pins, shortcuts and the CLI. Wine remains the default, including for games that depend on Windows DLLs.
 
-What the wrapper cannot fix: a Windows **x86_64** JVM still runs under
-Rosetta. Users who need the last order of magnitude should either run
-the game with a native macOS launcher/JVM, or run an **aarch64 Windows
-JDK** inside the ARM64 engine (the game's native libraries, e.g. LWJGL,
-must also have ARM64 Windows builds). Launcher memory settings
-(HMCL's own heap field) override `_JAVA_OPTIONS`, because command-line
-flags beat environment options.
+- Automatic JDK selection checks the entry class's bytecode version, then considers matching bundled LWJGL libraries, native architecture and JDK version. A pinned JDK is used until the user changes it. A missing pin produces a launch error.
+- MacBottle locates the embedded ZIP directory by reading the tail of the executable and validating the referenced headers. It streams the JAR to a temporary file and publishes it atomically. Later launches reuse the extraction while the source fingerprint matches.
+- The process starts in the program's directory with its saved arguments and environment. Child Java processes can locate the selected JDK through `JAVA_HOME` and `PATH`. Each launch has a separate log in `~/Library/Logs/<bundle>/NativeJava/` and propagates the Java process exit status. The launcher controls its own game data and native library selection.
 
-### Native Java launch (embedded-JAR path)
+For JARs whose entry class calls GLFW window initialization or starts a libGDX LWJGL3 application, the launcher passes the macOS first-thread option to that invocation. A desktop-toolkit entry point keeps its existing thread policy. MacBottle reads the main manifest section, its local JAR class path and LWJGL platform entries to report missing graphics libraries for the chosen JDK. Explicit library paths remain usable. Dynamic class loaders, launcher-spawned games and externally installed libraries can require manual configuration. An embedded JAR with a manifest class path runs from its original wrapper so Java resolves its relative dependencies from the correct directory.
 
-launch4j wrappers (HMCL and most Minecraft launchers) append a complete
-JAR to the EXE. The ZIP end-of-central-directory record is still at the
-end of the file, so `EmbeddedJarExtractor` can derive the exact start
-offset and extract the JAR without parsing PE resources.
+**Reclaim idle Java heap** is an opt-in setting per program. Native launches on HotSpot JDK 17 or newer can ask G1 to reclaim unused heap after periods without a collection. The profile keeps the existing 64 MiB initial heap and leaves the maximum heap to the JDK. The run log records when the profile is applied or when the runtime or explicit JVM settings take precedence.
 
-`ProgramView` detects such executables and offers **Run with macOS
-Java**:
+**Limit Java garbage collection workers** is an opt-in setting for native HotSpot 17 or newer on Macs with at least eight logical CPUs. It selects G1 with up to four parallel GC workers and one concurrent worker. Programs that allocate frequently can spend less CPU time on GC. The run log records whether MacBottle applied the limit. This setting can be combined with idle heap reclamation. Custom JVM options take precedence.
 
-- `MacJavaRuntimeLocator` finds the newest usable JDK under
-  `JAVA_HOME` and `/Library/Java/JavaVirtualMachines`.
-- `NativeJavaLauncher` extracts the JAR to
-  `Application Support/<bundle>/NativeJava/` and starts it with that
-  JDK, logging to `~/Library/Logs/<bundle>/NativeJava/`. The process is
-  registered with `BottleProcessRegistry`, so force-stop still works.
-- The JVM then produces native arm64 JIT code: no Rosetta. In a local
-  proof of concept, HMCL 3.16.3 started from its embedded JAR on the
-  system Corretto 21, with no translation layer.
-- This is opt-in and separate from the Wine launch path. The launcher's
-  own game-directory setting decides which files it manages; the files
-  stay inside the bottle.
+**Record Java GC pauses** uses HotSpot's unified logging for the JVM that MacBottle starts. The run details show pause count, total duration, and longest pause, even when the captured text reaches its size limit. Explicit logging configuration takes precedence. A program can add `endUnixMs=<epoch milliseconds>` to a line such as `frametime=48.2 ms` to let MacBottle align the slowest frame with GC timestamps. The comparison uses the time reported by the game. Timestamps inferred from pipe reads remain available for the existing frame timeline.
+
+**Cache Java classes for faster startup** records classes during a normal native Java launch. HotSpot 17–24 writes a dynamic AppCDS archive on exit. HotSpot 25 and later can produce an AOT cache in the same invocation. MacBottle keys the archive by the selected runtime, JVM options, executable and local manifest class path. It publishes a complete archive with its file metadata after a successful exit and keeps up to two versions per program in the macOS caches directory. A modified archive is rebuilt and Java's automatic sharing mode handles incompatible caches. Custom JVM settings take precedence.
+
+### Frame measurements
+
+Wine program launches and native Java launches sample explicit per-frame durations reported on stdout or stderr. For Windows EXEs that lose their standard handles under Wine's shell launcher, **Capture Windows program output** starts the EXE directly with its program directory as its working directory. This is a per-program diagnostic option. Each stream has its own bounded line buffer. Statistics continue after the 12 MiB text log fills and include the final unterminated line. Runs with at least 100 observations retain measurements even after a nonzero exit or a short session. The 90-second successful-session threshold belongs to the throughput observer.
+
+An Instruments Game Performance Overview recording can attach Metal **On Display** durations to a finished run. The importer groups observations by recording, PID and layer. The run record preserves any samples reported by the game, and the log view can switch between the two sources. Instruments timestamps use the beginning of the recording as their reference.
+
+Run details show the sample count, P95, P99, 1% low FPS, the exact longest sample, and frames over 33.3 ms. Percentiles and 1% low use a bounded histogram with 1,024 bins per doubling of frame time between 0.001 ms and 1,000,000 ms. Time windows start at 30 seconds and merge on long sessions to keep at most 240. Times are measured when MacBottle receives output. Buffered game output can arrive later than presentation. Games that do not report frame intervals have no frame statistics.
+
+### DXVK frame pacing and state caches
+
+The per-program DXVK frame limit defaults to the game's own settings. MacBottle passes an explicit cap through both the DXVK environment and the D3D9/DXGI configuration for older builds. Existing `DXVK_CONFIG_FILE`, a game's `dxvk.conf`, and explicit rate settings take precedence. Other rendering backends retain their own pacing. The measured CPU cost varies with the selected rate and renderer.
+
+The DXVK frame queue setting offers limits of one, two, or three frames. New programs default to **Use game settings**, which leaves the queue policy to the game and DXVK. Existing profiles without a saved queue setting retain the previous one-frame limit. Generated files distinguish each queue limit, frame rate and compilation mode. A custom DXVK configuration takes precedence.
+
+MacBottle defaults to synchronous shader compilation for bottles without a saved preference and preserves explicitly saved preferences. A program can choose synchronous or asynchronous compilation ahead of recipe, environment and bottle defaults. A custom DXVK configuration file takes precedence. Managed configuration expresses the choice in both the DXVK configuration and its environment, so legacy DXVK forks can honor synchronous mode even when their built-in game profile enables async.
+
+For DXVK builds that use state caches, a writable directory inside the bottle is keyed by the engine build and the program's path inside that bottle. Moving the bottle keeps that identity. When a runtime snapshot is available, the cache directory also reflects the game build, operating system, chip, GPU, graphics backend and runtime components. MacBottle seeds the directory from its previous cache location or from an existing game-side cache on first use. A user-defined cache directory or disabled cache takes precedence.
 
 ## Launch experience layer
 
