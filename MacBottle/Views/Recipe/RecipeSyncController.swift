@@ -200,7 +200,7 @@ final class RecipeSyncController {
         }
     }
 
-    private static func errorMessage(_ error: Error) -> String {
+    private nonisolated static func errorMessage(_ error: Error) -> String {
         guard let remote = error as? RemoteRecipeError else { return error.localizedDescription }
         switch remote {
         case .indexUnreachable(let cause), .recipeUnreachable(_, let cause):
