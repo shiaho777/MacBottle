@@ -20,6 +20,13 @@ import XCTest
 @testable import MacBottleKit
 
 final class BottleSettingsTests: XCTestCase {
+    func testDXVKDefaultsToSynchronousAndKeepsSavedAsyncPreference() throws {
+        XCTAssertFalse(BottleSettings().dxvkAsync)
+        let decoder = JSONDecoder()
+        XCTAssertFalse(try decoder.decode(BottleDXVKConfig.self, from: Data("{}".utf8)).dxvkAsync)
+        XCTAssertTrue(try decoder.decode(BottleDXVKConfig.self, from: Data(#"{"dxvkAsync":true}"#.utf8)).dxvkAsync)
+    }
+
     private var workDir: URL!
     private var metadataURL: URL!
 

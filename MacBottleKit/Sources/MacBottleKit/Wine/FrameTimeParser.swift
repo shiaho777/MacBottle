@@ -18,58 +18,75 @@
 
 import Foundation
 
-/// Extracts real frame timings from whatever the run already logged.
-///
-/// There is no portable Metal/D3DMetal hook that gives a Wine process'
-/// frame cadence. HUDs that print to stdout/stderr (`FPS: 60`,
-/// `frametime 12.4 ms`) and games that log their own timings are the
-/// only honest source. When nothing is present the parser returns an
-/// empty array and the observer reports no evidence instead of guessing.
 public enum FrameTimeParser {
-    public struct Stats: Codable, Sendable, Equatable {
+    public struct Window: Codable, Sendable, Hashable {
+        public let startSeconds: Int
+        public internal(set) var sampleCount: Int
+        public internal(set) var slowFrameCount: Int
+        public internal(set) var maximumMilliseconds: Double
+    }
+
+    public struct Stats: Codable, Sendable, Hashable {
         public let sampleCount: Int
         public let averageMilliseconds: Double
         public let p50Milliseconds: Double
         public let p95Milliseconds: Double
         public let onePercentLowFPS: Double
 
+        public internal(set) var p99Milliseconds: Double?
+        public internal(set) var maximumMilliseconds: Double?
+        public internal(set) var slowFrameCount: Int?
+        public internal(set) var worstFrameOffsetSeconds: Double?
+        public internal(set) var source: String?
+        public internal(set) var measuredSeconds: Double?
+        public internal(set) var targetFPS: Int?
+        public internal(set) var overBudgetCount: Int?
+
+        public var longFramesPerMinute: Double? {
+            guard let measuredSeconds, measuredSeconds > 0, let overBudgetCount else { return nil }
+            return Double(overBudgetCount) * 60 / measuredSeconds
+        }
+
+        public internal(set) var windowSeconds: Int?
+        public internal(set) var windows: [Window]?
+
         public var averageFPS: Double {
             averageMilliseconds > 0 ? 1_000 / averageMilliseconds : 0
         }
     }
 
-    private static let fpsRegex = try? NSRegularExpression(
-        pattern: #"(?i)\bfps\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)"#
-    )
     private static let frameTimeRegex = try? NSRegularExpression(
-        pattern: #"(?i)\b(?:frame\s*time|frametime)\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)\s*ms"#
+        pattern: #"(?i)\bframe(?:\s*time)?\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)\s*ms\b"#
     )
-    private static let millisecondsRegex = try? NSRegularExpression(
-        pattern: #"(?i)\b([0-9]+(?:\.[0-9]+)?)\s*ms\b"#
+
+    private static let aggregateRegex = try? NSRegularExpression(
+        pattern: #"(?i)\b(?:avg|average|mean|median|min|max|percentile|p\d{2,3})\b"#
     )
 
     public static func parse(_ text: String) -> [Double] {
         var samples: [Double] = []
-        for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
-            let line = String(line)
-            if let milliseconds = firstDouble(in: line, regex: frameTimeRegex) {
-                append(milliseconds, to: &samples)
-                continue
+        for line in text.split(separator: "\n") {
+            let text = String(line)
+            if let duration = sample(in: text) {
+                samples.append(duration)
+                if samples.count == 10_000 { break }
             }
-            if let milliseconds = firstDouble(in: line, regex: millisecondsRegex) {
-                append(milliseconds, to: &samples)
-                continue
-            }
-            if let fps = firstDouble(in: line, regex: fpsRegex), fps > 0 {
-                append(1_000 / fps, to: &samples)
-            }
-            if samples.count >= 10_000 { break }
         }
         return samples
     }
 
+    static func sample(in text: String) -> Double? {
+        guard text.range(of: "frame", options: .caseInsensitive) != nil else { return nil }
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        guard aggregateRegex?.firstMatch(in: text, range: range) == nil,
+              let duration = firstDouble(in: text, regex: frameTimeRegex), duration.isFinite, duration > 0 else {
+            return nil
+        }
+        return duration
+    }
+
     public static func stats(_ samples: [Double]) -> Stats? {
-        guard !samples.isEmpty else { return nil }
+        guard samples.count >= 100, samples.allSatisfy({ $0.isFinite && $0 > 0 }) else { return nil }
         let sorted = samples.sorted()
         let average = sorted.reduce(0, +) / Double(sorted.count)
         let p50 = percentile(sorted, 0.50)
@@ -107,8 +124,449 @@ public enum FrameTimeParser {
         return Double(text[valueRange])
     }
 
-    private static func append(_ value: Double, to samples: inout [Double]) {
-        guard value.isFinite, value >= 0.5, value <= 1_000 else { return }
-        samples.append(value)
+}
+
+public final class FrameTimeRecorder: Sendable {
+    private struct Bucket {
+        var count = 0
+        var total = 0.0
+        var mean: Double { total / Double(count) }
+    }
+
+    fileprivate struct Distribution {
+        private var buckets: [Int: Bucket] = [:]
+        var count = 0
+        var total = 0.0
+        var maximum = 0.0
+        var worstOffset = 0.0
+        var slowCount = 0
+        var targetFPS = 60
+        var overBudgetCount = 0
+        var windowSeconds = 30
+        var windows: [Int: FrameTimeParser.Window] = [:]
+
+        mutating func updateWindow(duration: Double, offset: Double) {
+            let seconds = Int(offset)
+            while seconds / windowSeconds >= 240 {
+                windowSeconds *= 2
+                var merged: [Int: FrameTimeParser.Window] = [:]
+                for window in windows.values {
+                    let start = window.startSeconds / windowSeconds * windowSeconds
+                    var group = merged[start] ?? .init(startSeconds: start, sampleCount: 0, slowFrameCount: 0,
+                                                       maximumMilliseconds: 0)
+                    group.sampleCount += window.sampleCount
+                    group.slowFrameCount += window.slowFrameCount
+                    group.maximumMilliseconds = max(group.maximumMilliseconds, window.maximumMilliseconds)
+                    merged[start] = group
+                }
+                windows = merged
+            }
+            let start = seconds / windowSeconds * windowSeconds
+            var window = windows[start] ?? .init(startSeconds: start, sampleCount: 0, slowFrameCount: 0,
+                                                 maximumMilliseconds: 0)
+            window.sampleCount += 1
+            if duration > 33.3 { window.slowFrameCount += 1 }
+            window.maximumMilliseconds = max(window.maximumMilliseconds, duration)
+            windows[start] = window
+        }
+
+        mutating func add(_ duration: Double, offset: Double) {
+            guard duration.isFinite, duration > 0 else { return }
+            let key = Int((log2(min(max(duration, 0.001), 1_000_000)) * 1024).rounded())
+            buckets[key, default: Bucket()].count += 1
+            buckets[key, default: Bucket()].total += duration
+            updateWindow(duration: duration, offset: offset)
+            count += 1
+            total += duration
+            if duration > 33.3 { slowCount += 1 }
+            if duration > 2_000 / Double(targetFPS) { overBudgetCount += 1 }
+            if duration > maximum {
+                maximum = duration
+                worstOffset = offset
+            }
+        }
+
+        func stats(source: String) -> FrameTimeParser.Stats? {
+            guard count >= 100 else { return nil }
+            let sorted = buckets.sorted { $0.key < $1.key }.map(\.value)
+            func percentile(_ fraction: Double) -> Double {
+                let rank = Int(ceil(Double(count) * fraction))
+                var cumulative = 0
+                for bucket in sorted {
+                    cumulative += bucket.count
+                    if cumulative >= rank { return bucket.mean }
+                }
+                return maximum
+            }
+            let slowest = max(1, count / 100)
+            var remaining = slowest
+            var tail = 0.0
+            for bucket in sorted.reversed() {
+                let take = min(remaining, bucket.count)
+                tail += Double(take) * bucket.mean
+                remaining -= take
+                if remaining == 0 { break }
+            }
+            return .init(sampleCount: count, averageMilliseconds: total / Double(count),
+                         p50Milliseconds: percentile(0.50), p95Milliseconds: percentile(0.95),
+                         onePercentLowFPS: 1_000 * Double(slowest) / tail, p99Milliseconds: percentile(0.99),
+                         maximumMilliseconds: maximum, slowFrameCount: slowCount,
+                         worstFrameOffsetSeconds: worstOffset, source: source, measuredSeconds: total / 1_000,
+                         targetFPS: targetFPS, overBudgetCount: overBudgetCount, windowSeconds: windowSeconds,
+                         windows: windows.values.sorted { $0.startSeconds < $1.startSeconds })
+        }
+    }
+
+    private struct Lines {
+        var partial = Data()
+        var skipping = false
+
+        mutating func consume(_ data: Data, line: (UnsafeRawBufferPointer) -> Void) {
+            data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+                guard let base = bytes.baseAddress else { return }
+                var start = 0
+                while start < bytes.count {
+                    let newline = memchr(base + start, 10, bytes.count - start)
+                    let end = newline.map { base.distance(to: $0) } ?? bytes.count
+                    if !skipping {
+                        if partial.count + end - start > 65_536 {
+                            partial.removeAll(keepingCapacity: true)
+                            skipping = true
+                        } else if partial.isEmpty, newline != nil {
+                            line(UnsafeRawBufferPointer(rebasing: bytes[start..<end]))
+                        } else {
+                            partial.append(contentsOf: bytes[start..<end])
+                            if newline != nil {
+                                partial.withUnsafeBytes(line)
+                                partial.removeAll(keepingCapacity: true)
+                            }
+                        }
+                    }
+                    guard newline != nil else { break }
+                    skipping = false
+                    start = end + 1
+                }
+            }
+        }
+    }
+
+    private struct State {
+        var output = Lines()
+        var error = Lines()
+        var game = Distribution()
+        var javaGC: JavaGCPauseRecorder?
+    }
+
+    private let state = LockedBox(State())
+    private let started = ProcessInfo.processInfo.systemUptime
+    private static let pauseMarker = Data(" Pause ".utf8)
+
+    init(targetFPS: Int = 60) {
+        if (1...360).contains(targetFPS) { state.withLock { $0.game.targetFPS = targetFPS } }
+    }
+
+    private static func containsFrame(_ line: UnsafeRawBufferPointer) -> Bool {
+        guard line.count >= 8 else { return false }
+        for offset in 0...(line.count - 5) where line[offset] | 32 == 102 {
+            if line[offset + 1] | 32 == 114, line[offset + 2] | 32 == 97,
+               line[offset + 3] | 32 == 109, line[offset + 4] | 32 == 101 { return true }
+        }
+        return false
+    }
+
+    func recordJavaGCPauses(startedAt: Date) {
+        state.withLock { $0.javaGC = JavaGCPauseRecorder(startedAt: startedAt) }
+    }
+
+    func append(_ data: Data, standardError: Bool, elapsed: Double? = nil) {
+        let offset = elapsed ?? (ProcessInfo.processInfo.systemUptime - started)
+        state.withLock { state in
+            func consume(_ data: UnsafeRawBufferPointer) {
+                if standardError, state.javaGC != nil, data.first == 91,
+                   Data(data).range(of: Self.pauseMarker) != nil,
+                   let text = String(bytes: data, encoding: .utf8), state.javaGC?.recordPause(text) == true {
+                    return
+                }
+                guard Self.containsFrame(data) else { return }
+                if let text = String(bytes: data, encoding: .utf8), let duration = FrameTimeParser.sample(in: text) {
+                    state.game.add(duration, offset: offset)
+                    state.javaGC?.recordFrame(text, duration: duration)
+                }
+            }
+            if standardError {
+                state.error.consume(data, line: consume)
+            } else {
+                state.output.consume(data, line: consume)
+            }
+        }
+    }
+
+    func finish() -> FrameTimeParser.Stats? {
+        for stderr in [false, true] { append(Data([10]), standardError: stderr) }
+        return state.withLock { $0.game.stats(source: "program") }
+    }
+
+    var javaGCPauses: JavaGCPauseStats? {
+        state.withLock { $0.javaGC?.summary }
+    }
+}
+
+public struct JavaGCPauseStats: Codable, Hashable, Sendable {
+    public struct FrameOverlap: Codable, Hashable, Sendable {
+        public let frameMilliseconds: Double
+        public let offsetSeconds: Double
+        public let overlapMilliseconds: Double
+    }
+
+    public internal(set) var pauseCount = 0
+    public internal(set) var totalMilliseconds = 0.0
+    public internal(set) var longestMilliseconds = 0.0
+    public internal(set) var slowestFrame: FrameOverlap?
+}
+
+struct JavaGCPauseRecorder {
+    private struct Interval {
+        let end: Double
+        let duration: Double
+        var start: Double { end - duration }
+    }
+
+    private static let pauseLine = try? NSRegularExpression(
+        pattern: #"^\[(\d{13})ms\]\[info *\]\[gc(?:,phases)? *\] GC\(\d+\) "#
+            + #"(?:[YO]: )?Pause .*? (\d+(?:\.\d+)?)ms\s*$"#
+    )
+    private static let frameEnd = try? NSRegularExpression(pattern: #"\bendUnixMs=(\d{13})\b"#)
+    private static let intervalLimit = 8_192
+    private let startTime: Double
+    private var stats = JavaGCPauseStats()
+    private var intervals: [Interval] = []
+    private var untrackedStart: Double?
+    private var longestFrameDuration = 33.3
+    private var longestFrame: Interval?
+
+    init(startedAt: Date) {
+        startTime = startedAt.timeIntervalSince1970 * 1_000
+    }
+
+    mutating func recordPause(_ line: String) -> Bool {
+        guard let match = Self.pauseLine?.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+              let time = Range(match.range(at: 1), in: line), let end = Double(line[time]), end >= startTime,
+              let length = Range(match.range(at: 2), in: line), let duration = Double(line[length]),
+              end - duration + 1 >= startTime else { return false }
+        stats.pauseCount += 1
+        stats.totalMilliseconds += duration
+        stats.longestMilliseconds = max(stats.longestMilliseconds, duration)
+        if duration > 1 {
+            let interval = Interval(end: end, duration: duration)
+            if intervals.count < Self.intervalLimit {
+                intervals.append(interval)
+            } else {
+                untrackedStart = min(untrackedStart ?? interval.start, interval.start)
+            }
+        }
+        return true
+    }
+
+    mutating func recordFrame(_ line: String, duration: Double) {
+        guard duration > longestFrameDuration else { return }
+        longestFrameDuration = duration
+        longestFrame = nil
+        guard let match = Self.frameEnd?.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+              let time = Range(match.range(at: 1), in: line), let end = Double(line[time]),
+              end - duration + 1 >= startTime, end <= Date().timeIntervalSince1970 * 1_000 else { return }
+        longestFrame = Interval(end: end, duration: duration)
+    }
+
+    var summary: JavaGCPauseStats {
+        var result = stats
+        if let frame = longestFrame, frame.end < (untrackedStart ?? Double.infinity) {
+            let matches = intervals.filter { min(frame.end, $0.end) - max(frame.start, $0.start) > 1 }
+            var overlap = 0.0
+            var coveredUntil = frame.start
+            for pause in matches.sorted(by: { $0.start < $1.start }) {
+                let end = min(frame.end, pause.end)
+                overlap += max(0, end - max(pause.start, coveredUntil))
+                coveredUntil = max(end, coveredUntil)
+            }
+            result.slowestFrame = .init(frameMilliseconds: frame.duration,
+                                        offsetSeconds: (frame.end - startTime) / 1_000,
+                                        overlapMilliseconds: overlap)
+        }
+        return result
+    }
+}
+
+public enum MetalFrameTrace {
+    public struct Layer: Codable, Hashable, Identifiable, Sendable {
+        public let traceRun: Int
+        public let processID: Int32
+        public let processName: String
+        public let layerID: UInt64
+        public let stats: FrameTimeParser.Stats
+
+        public var id: String { "\(traceRun)/\(processID)/\(layerID)" }
+    }
+
+    public static let intervalSchema = "metal-perf-overview-layer-per-frame-interval-metric"
+
+    public static func load(_ url: URL, targetFPS: Int = 60) async throws -> [Layer] {
+        if url.pathExtension.lowercased() != "trace" { return try parse(url, targetFPS: targetFPS) }
+
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: "MacBottle-Metal-" + UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let xml = directory.appending(path: "frames.xml")
+        let result = try await ProcessRunner.run(
+            executable: URL(filePath: "/usr/bin/xcrun"),
+            arguments: ["xctrace", "export", "--input", url.path, "--xpath",
+                        "/trace-toc/run/data/table[@schema='\(intervalSchema)']", "--output", xml.path],
+            timeout: .seconds(60)
+        )
+        guard result.isSuccess else {
+            throw traceError(String(localized: "runtime.metalTraceExportError", defaultValue:
+                "Could not export the trace. Install Xcode Instruments or import its Game Performance Overview XML."))
+        }
+        return try parse(xml, targetFPS: targetFPS)
+    }
+
+    static func parse(_ url: URL, targetFPS: Int = 60) throws -> [Layer] {
+        let info = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+        guard info.isRegularFile == true, let size = info.fileSize, size <= 128 * 1024 * 1024,
+              let stream = InputStream(url: url) else { throw CocoaError(.fileReadTooLarge) }
+        let parser = XMLParser(stream: stream)
+        let reader = MetalFrameXMLReader()
+        reader.targetFPS = (1...360).contains(targetFPS) ? targetFPS : 60
+        parser.shouldResolveExternalEntities = false
+        parser.delegate = reader
+        guard parser.parse() else { throw parser.parserError ?? CocoaError(.fileReadCorruptFile) }
+        let layers = reader.layers
+        guard !layers.isEmpty else {
+            throw traceError(String(localized: "runtime.metalTraceNoFrames",
+                                    defaultValue: "The trace has no Metal layer with at least 100 On Display samples."))
+        }
+        return layers
+    }
+
+    private static func traceError(_ message: String) -> CocoaError {
+        CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+}
+
+private final class MetalFrameXMLReader: NSObject, XMLParserDelegate {
+    private enum Column: String {
+        case start = "start-time"
+        case duration
+        case metric = "metal-performance-overview-layer-per-frame-interval-metric-name"
+        case process
+        case name = "process-name"
+        case layer = "uint64"
+    }
+
+    private struct LayerKey: Hashable {
+        let traceRun: Int
+        let processID: Int32
+        let layerID: UInt64
+    }
+
+    private struct LayerData {
+        let name: String
+        var lastStart: UInt64?
+        var distribution = FrameTimeRecorder.Distribution()
+    }
+
+    var targetFPS = 60
+    private var traceRun = 0
+    private var nodeCount = 0
+    private var matchesSchema = false
+    private var depth = 0
+    private var rowDepth: Int?
+    private var fields: [Column: String] = [:]
+    private var references: [String: String] = [:]
+    private var layerData: [LayerKey: LayerData] = [:]
+    private var column: Column?
+    private var id: String?
+    private var pidID: String?
+    private var raw = ""
+    private var readsText = false
+
+    var layers: [MetalFrameTrace.Layer] {
+        layerData.compactMap { key, data in
+            guard let stats = data.distribution.stats(source: "metalTrace") else { return nil }
+            return MetalFrameTrace.Layer(traceRun: key.traceRun, processID: key.processID, processName: data.name,
+                                         layerID: key.layerID, stats: stats)
+        }.sorted {
+            if $0.stats.sampleCount != $1.stats.sampleCount { return $0.stats.sampleCount > $1.stats.sampleCount }
+            return ($0.traceRun, $0.processID, $0.layerID) < ($1.traceRun, $1.processID, $1.layerID)
+        }
+    }
+
+    func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?,
+                attributes: [String: String]) {
+        depth += 1
+        if depth > 32 { parser.abortParsing() }
+        if depth == 2, name == "node" {
+            nodeCount += 1
+            let run = attributes["xpath"]?.components(separatedBy: "/run[").dropFirst().first
+            traceRun = run?.split(separator: "]").first.flatMap { Int($0) } ?? nodeCount
+            references.removeAll(keepingCapacity: true)
+            matchesSchema = false
+        } else if depth == 3, name == "schema" {
+            matchesSchema = attributes["name"] == MetalFrameTrace.intervalSchema
+        } else if depth == 3, name == "row", matchesSchema {
+            rowDepth = depth
+            fields.removeAll(keepingCapacity: true)
+        } else if let rowDepth, depth == rowDepth + 1, let field = Column(rawValue: name) {
+            column = field
+            id = attributes["id"]
+            raw = attributes["ref"].flatMap { references[$0] } ?? ""
+            readsText = field != .process && attributes["ref"] == nil
+        } else if let rowDepth, depth == rowDepth + 2, column == .process, name == "pid" {
+            pidID = attributes["id"]
+            raw = attributes["ref"].flatMap { references[$0] } ?? ""
+            readsText = attributes["ref"] == nil
+        }
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters string: String) {
+        if readsText, raw.utf8.count < 512 { raw += string.prefix(512) }
+    }
+
+    func parser(_ parser: XMLParser, foundInternalEntityDeclarationWithName name: String, value: String?) {
+        parser.abortParsing()
+    }
+
+    func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
+        defer { depth -= 1 }
+        guard let rowDepth else { return }
+        if depth == rowDepth + 1, let column {
+            let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            fields[column] = value
+            if let id { references[id] = value }
+            readsText = false
+            self.column = nil
+        } else if depth == rowDepth + 2, column == .process, name == "pid" {
+            if let pidID { references[pidID] = raw.trimmingCharacters(in: .whitespacesAndNewlines) }
+            pidID = nil
+            readsText = false
+        } else if depth == rowDepth {
+            if references.count > 800_000 || layerData.count > 256 { parser.abortParsing() }
+            addDisplayInterval()
+            self.rowDepth = nil
+        }
+    }
+
+    private func addDisplayInterval() {
+        guard fields[.metric] == "On Display", let process = fields[.process].flatMap(Int32.init), process > 0,
+              let layer = fields[.layer].flatMap(UInt64.init), let start = fields[.start].flatMap(UInt64.init),
+              let duration = fields[.duration].flatMap(UInt64.init), duration > 0 else { return }
+        let key = LayerKey(traceRun: traceRun, processID: process, layerID: layer)
+        var data = layerData.removeValue(forKey: key) ?? LayerData(name: fields[.name] ?? "")
+        if start != data.lastStart {
+            data.distribution.targetFPS = targetFPS
+            data.distribution.add(Double(duration) / 1_000_000, offset: Double(start) / 1_000_000_000)
+            data.lastStart = start
+        }
+        layerData[key] = data
     }
 }

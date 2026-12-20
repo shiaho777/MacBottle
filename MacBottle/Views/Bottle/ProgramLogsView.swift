@@ -19,34 +19,70 @@
 import SwiftUI
 import AppKit
 import MacBottleKit
+import UniformTypeIdentifiers
 
 struct ProgramLogsView: View {
     @Bindable var bottle: Bottle
+    var programURL: URL?
     @State private var store = ProgramRunLogStore.shared
     @State private var selectedProgramKey: String?
-    @State private var selectedRunID: UUID?
     @State private var selectedRunIDs: Set<UUID> = []
     @State private var sort: ProgramRunLogSort = .newest
     @State private var detailText: String = ""
     @State private var isLoadingDetail = false
     @State private var detailToken = UUID()
+    @State private var previewRunID: UUID?
     @State private var autoScroll = true
     @State private var verboseWineDebug = ProgramRunLogStore.verboseWineDebugEnabled
     @State private var programsCache: [ProgramRunProgramSummary] = []
     @State private var runsCache: [ProgramRunRecord] = []
-    @State private var showDeleteConfirm = false
+    @State private var removal: LogRemoval?
+    @State private var isLoadingMetalTrace = false
+    @State private var useMetalFrames = true
+    @State private var showingRuntime = false
+    @State private var comparingRuns = false
+    @State private var metalTraceSelection: MetalTraceSelection?
+
+    private struct MetalTraceSelection: Identifiable {
+        let run: ProgramRunRecord
+        let layers: [MetalFrameTrace.Layer]
+
+        var id: UUID { run.id }
+    }
+
+    private enum LogRemoval {
+        case runs([ProgramRunRecord])
+        case program(String)
+        case bottle
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .runs: "logs.delete.confirm"
+            case .program: "logs.confirm.program"
+            case .bottle: "logs.confirm.bottle"
+            }
+        }
+    }
 
     private var selectedRun: ProgramRunRecord? {
-        if let selectedRunID,
-           let run = runsCache.first(where: { $0.id == selectedRunID }) {
-            return run
-        }
-        return runsCache.first
+        runsCache.first { selectedRunIDs.contains($0.id) }
+    }
+
+    private var hasPreview: Bool {
+        selectedRun != nil && previewRunID == selectedRun?.id && !detailText.isEmpty
     }
 
     var body: some View {
         GeometryReader { proxy in
-            if proxy.size.width < 800 {
+            if runsCache.isEmpty && (programURL != nil || programsCache.isEmpty) {
+                emptyState(title: "logs.empty.programs.title", subtitle: "logs.empty.programs.subtitle")
+            } else if proxy.size.width < 620 {
+                VSplitView {
+                    runList(showsProgramPicker: programURL == nil)
+                        .frame(minHeight: 90, idealHeight: 150, maxHeight: 220)
+                    logDetail.frame(minHeight: 130)
+                }
+            } else if programURL != nil || proxy.size.width < 820 {
                 compactLayout
             } else {
                 regularLayout
@@ -56,8 +92,6 @@ struct ProgramLogsView: View {
         .onAppear {
             store.reconcileStaleRunningRuns(for: bottle)
             reloadCaches()
-            focusLatestActivity()
-            refreshDetail()
         }
         .task(id: bottle.url) {
             var lastSeenRevision = store.revision
@@ -81,36 +115,23 @@ struct ProgramLogsView: View {
             }
         }
         .confirmationDialog(
-            "logs.delete.confirm",
-            isPresented: $showDeleteConfirm,
-            titleVisibility: .visible
-        ) {
-            Button("logs.delete.confirm.action", role: .destructive) {
-                deleteSelected()
-            }
-        } message: {
+            removal?.title ?? "logs.delete.confirm",
+            isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }),
+            titleVisibility: .visible,
+            presenting: removal
+        ) { target in
+            Button("logs.delete.confirm.action", role: .destructive) { delete(target) }
+            Button("sync.action.cancel", role: .cancel) {}
+        } message: { _ in
             Text("logs.delete.confirm.message")
         }
-        .onChange(of: store.revision) { _, _ in
-            reloadCaches()
-            if selectedProgramKey == nil || !programsCache.contains(where: { $0.programKey == selectedProgramKey }) {
-                focusLatestActivity()
-            }
-            refreshDetail()
-        }
-        .onChange(of: selectedProgramKey) { _, _ in
-            reloadRunsOnly()
-            selectedRunID = runsCache.first?.id
-            selectedRunIDs = selectedRunID.map { [$0] } ?? []
-            refreshDetail()
-        }
-        .onChange(of: selectedRunID) { _, _ in
-            refreshDetail()
-        }
-        .onChange(of: sort) { _, _ in
+        .onChange(of: store.revision) {
             reloadCaches()
             refreshDetail()
         }
+        .onChange(of: selectedRun?.id) { refreshDetail() }
+        .onChange(of: sort) { reloadCaches() }
+        .sheet(item: $metalTraceSelection, content: chooseMetalLayer)
     }
 
     private var regularLayout: some View {
@@ -128,7 +149,7 @@ struct ProgramLogsView: View {
 
     private var compactLayout: some View {
         HSplitView {
-            runList(showsProgramPicker: true)
+            runList(showsProgramPicker: programURL == nil)
                 .frame(minWidth: 230, idealWidth: 260, maxWidth: 300)
 
             logDetail
@@ -139,54 +160,33 @@ struct ProgramLogsView: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItemGroup {
-            Picker("logs.sort", selection: $sort) {
-                ForEach(ProgramRunLogSort.allCases) { item in
-                    Text(item.title).tag(item)
-                }
-            }
-            .pickerStyle(.menu)
-            .frame(width: 120)
-
-            Button("logs.export", systemImage: "square.and.arrow.down") {
-                exportSelected()
-            }
-            .disabled(selectedRun == nil)
-
-            Button("logs.copy", systemImage: "doc.on.doc") {
-                copySelected()
-            }
-            .disabled(detailText.isEmpty)
-
             Menu {
-                Button("logs.delete", systemImage: "trash", role: .destructive) {
-                    showDeleteConfirm = true
-                }
-                .disabled(selectedRunIDs.isEmpty && selectedRun == nil)
-
-                Divider()
-
-                Button("logs.clean.program", role: .destructive) {
-                    if let selectedProgramKey {
-                        store.clearProgram(bottle: bottle, programKey: selectedProgramKey)
-                        self.selectedRunID = nil
-                        selectedRunIDs = []
-                        detailText = ""
-                        reloadCaches()
+                Picker("logs.sort", selection: $sort) {
+                    ForEach(ProgramRunLogSort.allCases) { item in
+                        Text(item.title).tag(item)
                     }
                 }
-                .disabled(selectedProgramKey == nil)
+                Divider()
+                Button("logs.export", systemImage: "square.and.arrow.down", action: exportSelected)
+                    .disabled(selectedRun == nil)
+                Button("logs.copy", systemImage: "doc.on.doc", action: copySelected)
+                    .disabled(!hasPreview)
+                Divider()
+                Button("logs.delete", systemImage: "trash", role: .destructive) {
+                    removal = .runs(runsCache.filter { selectedRunIDs.contains($0.id) })
+                }
+                .disabled(selectedRunIDs.isEmpty)
 
-                Button("logs.clean.bottle", role: .destructive) {
-                    store.clearBottle(bottle)
-                    selectedProgramKey = nil
-                    selectedRunID = nil
-                    selectedRunIDs = []
-                    detailText = ""
-                    reloadCaches()
+                Button("logs.clean.program", role: .destructive) {
+                    if let selectedProgramKey { removal = .program(selectedProgramKey) }
+                }
+                .disabled(runsCache.isEmpty)
+                if programURL == nil {
+                    Button("logs.clean.bottle", role: .destructive) { removal = .bottle }
+                        .disabled(programsCache.isEmpty)
                 }
 
                 Divider()
-
                 Toggle("logs.verbose", isOn: $verboseWineDebug)
                     .help("logs.verbose.cost")
                     .onChange(of: verboseWineDebug) { _, newValue in
@@ -212,7 +212,7 @@ struct ProgramLogsView: View {
                     subtitle: "logs.empty.programs.subtitle"
                 )
             } else {
-                List(programsCache, selection: $selectedProgramKey) { program in
+                List(programsCache, selection: programSelection) { program in
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(program.programName)
@@ -224,7 +224,7 @@ struct ProgramLogsView: View {
                         Spacer(minLength: 0)
                         if program.hasRunning {
                             Circle()
-                                .fill(.green)
+                                .fill(Color.accentColor)
                                 .frame(width: 8, height: 8)
                         }
                     }
@@ -232,15 +232,15 @@ struct ProgramLogsView: View {
                     .padding(.vertical, 2)
                 }
                 .listStyle(.sidebar)
+                .scrollContentBackground(.hidden)
             }
         }
-        .background(Color(nsColor: .controlBackgroundColor))
     }
 
     private func runList(showsProgramPicker: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if showsProgramPicker, !programsCache.isEmpty {
-                Picker("logs.sidebar.programs", selection: $selectedProgramKey) {
+                Picker("logs.sidebar.programs", selection: programSelection) {
                     ForEach(programsCache, id: \.programKey) { program in
                         Text(program.programName).tag(Optional(program.programKey))
                     }
@@ -254,7 +254,13 @@ struct ProgramLogsView: View {
                 Text("logs.section.runs")
                     .font(.headline)
                 Spacer()
-                if !selectedRunIDs.isEmpty {
+                if selectedRunIDs.count == 2 {
+                    Button("runtime.compare") { comparingRuns = true }
+                        .popover(isPresented: $comparingRuns) {
+                            FrameComparison(runs: runsCache.filter { selectedRunIDs.contains($0.id) }
+                                .sorted { $0.startedAt < $1.startedAt })
+                        }
+                } else if !selectedRunIDs.isEmpty {
                     Text("programs.selected \(selectedRunIDs.count)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -270,16 +276,12 @@ struct ProgramLogsView: View {
                         runRow(run)
                             .tag(run.id)
                             .contentShape(Rectangle())
-                            .onTapGesture {
-                                selectedRunID = run.id
-                                selectedRunIDs = [run.id]
-                            }
                     }
                 }
                 .listStyle(.inset)
+                .scrollContentBackground(.hidden)
             }
         }
-        .background(Color(nsColor: .controlBackgroundColor))
     }
 
     private func runRow(_ run: ProgramRunRecord) -> some View {
@@ -287,15 +289,14 @@ struct ProgramLogsView: View {
             HStack {
                 Text(run.startedAt.formatted(date: .abbreviated, time: .standard))
                     .font(.body.weight(.medium))
+                    .lineLimit(1)
                 Spacer()
-                Text(run.statusLabel)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(statusColor(run.status))
+                StatusPill(title: run.statusLabel, systemImage: statusSymbol(run.status))
             }
             HStack {
                 Text(durationText(run))
                 if let code = run.exitCode {
-                    Text("programs.exitCode \(code)")
+                    Text("programs.exitCode \(Int(code))")
                 }
                 if run.byteCount > 0 {
                     Text(ByteCountFormatter.string(fromByteCount: Int64(run.byteCount), countStyle: .file))
@@ -312,6 +313,60 @@ struct ProgramLogsView: View {
             HStack(spacing: 10) {
                 if let run = selectedRun {
                     VStack(alignment: .leading, spacing: 2) {
+                        let layer = useMetalFrames || run.frameStats == nil ? run.metalFrameTrace : nil
+                        if let stats = layer?.stats ?? run.frameStats {
+                            if let layer {
+                                Text(String(format: String(localized: "runtime.metalFramesSource %@ %d"),
+                                            layer.processName, layer.processID))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text(String(format: String(localized: "runtime.frames %lld %.1f %.1f"),
+                                        stats.sampleCount, stats.p95Milliseconds, stats.onePercentLowFPS))
+                                .font(.caption.monospacedDigit())
+                            if let p99 = stats.p99Milliseconds, let slow = stats.slowFrameCount {
+                                Text(String(format: String(localized: "runtime.frameTail %.1f %lld"), p99, slow))
+                                    .font(.caption.monospacedDigit())
+                            }
+                            if let rate = stats.longFramesPerMinute, let target = stats.targetFPS {
+                                Text(String(format: String(localized: "runtime.longFrames %lld %.2f"), target, rate))
+                                    .font(.caption.monospacedDigit())
+                            }
+                            if let worst = stats.maximumMilliseconds, let offset = stats.worstFrameOffsetSeconds {
+                                Text(String(format: String(localized: "runtime.frameWorst %.1f %@"), worst,
+                                            Duration.seconds(offset).formatted(.time(pattern: .minuteSecond))))
+                                    .font(.caption.monospacedDigit())
+                            }
+                            if let windows = stats.windows, windows.contains(where: { $0.slowFrameCount > 0 }) {
+                                Menu("runtime.frameWindows") {
+                                    ForEach(windows.filter { $0.slowFrameCount > 0 }, id: \.startSeconds) { window in
+                                        let start = Duration.seconds(window.startSeconds)
+                                            .formatted(.time(pattern: .minuteSecond))
+                                        Text(String(format: String(localized: "runtime.frameWindow %@ %lld %.1f"),
+                                                    start, window.slowFrameCount, window.maximumMilliseconds))
+                                    }
+                                }
+                                .font(.caption)
+                                .fixedSize()
+                            }
+                        } else if run.endedAt != nil {
+                            Text("runtime.noFrameSamples")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        if let pauses = run.javaGCPauses {
+                            Text(String(format: String(localized: "runtime.javaGCPauses %lld %.1f %.1f"),
+                                        pauses.pauseCount, pauses.totalMilliseconds, pauses.longestMilliseconds))
+                                .font(.caption.monospacedDigit())
+                            if let slowest = pauses.slowestFrame {
+                                let time = Duration.seconds(slowest.offsetSeconds)
+                                    .formatted(.time(pattern: .minuteSecond))
+                                Text(String(format: String(localized: "runtime.javaGCFrame %.1f %@ %.1f"),
+                                            slowest.frameMilliseconds, time, slowest.overlapMilliseconds))
+                                    .font(.caption.monospacedDigit())
+                                    .help(Text("runtime.javaGCFrame.help"))
+                            }
+                        }
                         Text(run.programName)
                             .font(.headline)
                         Text(run.startedAt.formatted(date: .complete, time: .standard))
@@ -321,44 +376,60 @@ struct ProgramLogsView: View {
                     if run.status == .running {
                         Label("logs.liveOutput", systemImage: "dot.radiowaves.left.and.right")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.green)
+                            .foregroundStyle(Color.primary)
                     }
                 } else {
                     Text("logs.detail.placeholder")
                         .font(.headline)
                 }
                 Spacer()
-                if isLoadingDetail {
+                if isLoadingDetail || isLoadingMetalTrace {
                     ProgressView()
                         .controlSize(.small)
                 }
-                Toggle("logs.followTail", isOn: $autoScroll)
-                    .toggleStyle(.checkbox)
-                    .font(.caption)
-                if selectedRun?.status == .running {
-                    Button("logs.forceStop", role: .destructive) {
-                        BottleForceStop.forceStop(bottle: bottle, reason: "run-log")
-                        store.reconcileStaleRunningRuns(for: bottle)
-                        reloadCaches()
-                        refreshDetail()
+                if let run = selectedRun {
+                    if run.runtime?.snapshot != nil {
+                        Button("runtime.evidence", systemImage: "info.circle") { showingRuntime = true }
+                            .labelStyle(.iconOnly)
+                            .popover(isPresented: $showingRuntime) { RuntimeDetails(run: run) }
                     }
+                    Menu {
+                        Toggle("logs.followTail", isOn: $autoScroll)
+                        Button("programs.showInFinder", systemImage: "folder", action: revealSelected)
+                        if run.status != .running {
+                            Button("runtime.importMetalTrace", systemImage: "waveform.path", action: importMetalTrace)
+                                .disabled(isLoadingMetalTrace)
+                        }
+                        if run.frameStats != nil && run.metalFrameTrace != nil {
+                            Toggle("runtime.showMetalFrames", isOn: $useMetalFrames)
+                        }
+                        if run.status == .running {
+                            Button("logs.forceStop", role: .destructive) {
+                                BottleForceStop.forceStop(bottle: bottle, reason: "run-log")
+                                store.reconcileStaleRunningRuns(for: bottle)
+                                reloadCaches()
+                                refreshDetail()
+                            }
+                        }
+                    } label: {
+                        Label("logs.actions", systemImage: "ellipsis")
+                            .labelStyle(.iconOnly)
+                    }
+                    .fixedSize()
                 }
-                Button("programs.showInFinder") {
-                    revealSelected()
-                }
-                .disabled(selectedRun == nil)
             }
             .padding(12)
             Divider()
 
             if selectedRun == nil {
                 emptyState(title: "logs.empty.detail.title", subtitle: "logs.empty.detail.subtitle")
-            } else if isLoadingDetail && detailText.isEmpty {
+            } else if previewRunID != selectedRun?.id {
                 emptyState(title: "logs.loading.title", subtitle: "logs.loading.subtitle")
             } else if detailText.isEmpty {
                 emptyState(title: "logs.empty.output.title", subtitle: "logs.empty.output.subtitle")
             } else {
                 LogTextView(text: detailText, autoScroll: autoScroll)
+                    .id(selectedRun?.id)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -382,43 +453,45 @@ struct ProgramLogsView: View {
         .padding()
     }
 
-    private func reloadCaches() {
-        programsCache = store.programs(for: bottle, sort: sort)
-        reloadRunsOnly()
+    private var programSelection: Binding<String?> {
+        Binding(get: { selectedProgramKey }, set: { loadRuns(for: $0) })
     }
 
-    private func reloadRunsOnly() {
-        guard let selectedProgramKey else {
-            runsCache = []
+    private func reloadCaches() {
+        if let programURL {
+            loadRuns(for: ProgramRunLogStore.programKey(for: programURL))
             return
         }
-        runsCache = store.runs(for: bottle, programKey: selectedProgramKey, sort: sort)
+        programsCache = store.programs(for: bottle, sort: sort)
+        if let selectedProgramKey, programsCache.contains(where: { $0.programKey == selectedProgramKey }) {
+            loadRuns(for: selectedProgramKey)
+        } else {
+            let next = programsCache.first(where: \.hasRunning) ?? programsCache.first
+            loadRuns(for: next?.programKey)
+        }
     }
 
-    private func focusLatestActivity() {
-        if let running = programsCache.first(where: { $0.hasRunning }) {
-            selectedProgramKey = running.programKey
-        } else if selectedProgramKey == nil {
-            selectedProgramKey = programsCache.first?.programKey
-        }
-        reloadRunsOnly()
-        if let running = runsCache.first(where: { $0.status == .running }) {
-            selectedRunID = running.id
-            selectedRunIDs = [running.id]
-        } else if selectedRunID == nil {
-            selectedRunID = runsCache.first?.id
-            selectedRunIDs = selectedRunID.map { [$0] } ?? []
+    private func loadRuns(for key: String?) {
+        let changedProgram = selectedProgramKey != key
+        let hadNoRuns = runsCache.isEmpty
+        selectedProgramKey = key
+        runsCache = key.map { store.runs(for: bottle, programKey: $0, sort: sort) } ?? []
+        let surviving = selectedRunIDs.intersection(runsCache.map(\.id))
+        if changedProgram || hadNoRuns || (!selectedRunIDs.isEmpty && surviving.isEmpty) {
+            let first = runsCache.first(where: { $0.status == .running }) ?? runsCache.first
+            selectedRunIDs = first.map { [$0.id] } ?? []
+        } else {
+            selectedRunIDs = surviving
         }
     }
 
     private func refreshDetail() {
         guard let run = selectedRun else {
+            detailToken = UUID()
+            previewRunID = nil
             detailText = ""
             isLoadingDetail = false
             return
-        }
-        if selectedRunID != run.id {
-            selectedRunID = run.id
         }
         let url = store.logFileURL(for: run)
         let runID = run.id
@@ -432,7 +505,8 @@ struct ProgramLogsView: View {
                 maxBytes: ProgramRunLogStore.previewMaxBytes
             )
             await MainActor.run {
-                guard detailToken == token, selectedRunID == runID else { return }
+                guard detailToken == token, selectedRun?.id == runID else { return }
+                previewRunID = runID
                 detailText = text
                 isLoadingDetail = false
             }
@@ -440,7 +514,7 @@ struct ProgramLogsView: View {
     }
 
     private func copySelected() {
-        guard !detailText.isEmpty else { return }
+        guard hasPreview else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(detailText, forType: .string)
     }
@@ -463,19 +537,87 @@ struct ProgramLogsView: View {
         }
     }
 
-    private func deleteSelected() {
-        var targets: [ProgramRunRecord] = []
-        if !selectedRunIDs.isEmpty {
-            targets = runsCache.filter { selectedRunIDs.contains($0.id) }
-        } else if let selectedRun {
-            targets = [selectedRun]
+    private func importMetalTrace() {
+        guard let run = selectedRun, run.status != .running else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.xml, UTType(filenameExtension: "trace") ?? .package]
+        panel.message = String(localized: "runtime.metalTracePicker")
+        panel.begin { result in
+            guard result == .OK, let url = panel.url else { return }
+            isLoadingMetalTrace = true
+            Task {
+                defer { isLoadingMetalTrace = false }
+                do {
+                    let layers = try await Task.detached(priority: .userInitiated) {
+                        let hasAccess = url.startAccessingSecurityScopedResource()
+                        defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
+                        return try await MetalFrameTrace.load(url, targetFPS: run.runtime?.snapshot?.frameLimit ?? 60)
+                    }.value
+                    let matching = layers.filter { $0.processID == run.hostProcessID }
+                    if matching.count == 1, let layer = matching.first {
+                        attachMetalLayer(layer, to: run)
+                    } else {
+                        metalTraceSelection = MetalTraceSelection(run: run, layers: layers)
+                    }
+                } catch {
+                    showMetalTraceError(error)
+                }
+            }
         }
-        guard !targets.isEmpty else { return }
-        store.deleteRuns(targets)
-        selectedRunIDs = []
+    }
+
+    private func chooseMetalLayer(_ selection: MetalTraceSelection) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("runtime.chooseMetalLayer").font(.headline)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(selection.layers) { layer in
+                        Button {
+                            metalTraceSelection = nil
+                            attachMetalLayer(layer, to: selection.run)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("\(layer.processName) (\(layer.processID))")
+                                Text(String(format: String(localized: "runtime.metalLayerDetails %lld %@ %lld"),
+                                            layer.traceRun, String(layer.layerID, radix: 16), layer.stats.sampleCount))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+            }
+            Button("sync.action.cancel") { metalTraceSelection = nil }
+                .keyboardShortcut(.cancelAction)
+        }
+        .padding(20)
+        .frame(width: 440, height: 300)
+    }
+
+    private func attachMetalLayer(_ layer: MetalFrameTrace.Layer, to run: ProgramRunRecord) {
+        do {
+            try store.attachMetalFrameTrace(layer, to: run)
+            useMetalFrames = true
+        } catch {
+            showMetalTraceError(error)
+        }
+    }
+
+    private func showMetalTraceError(_ error: Error) {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "runtime.metalTraceImportError")
+        alert.informativeText = error.localizedDescription
+        alert.runModal()
+    }
+
+    private func delete(_ target: LogRemoval) {
+        switch target {
+        case .runs(let records): store.deleteRuns(records)
+        case .program(let key): store.clearProgram(bottle: bottle, programKey: key)
+        case .bottle: store.clearBottle(bottle)
+        }
         reloadCaches()
-        selectedRunID = runsCache.first?.id
-        refreshDetail()
     }
 
     private func revealSelected() {
@@ -484,11 +626,11 @@ struct ProgramLogsView: View {
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
-    private func statusColor(_ status: ProgramRunStatus) -> Color {
+    private func statusSymbol(_ status: ProgramRunStatus) -> String {
         switch status {
-        case .running: return .green
-        case .finished: return .secondary
-        case .failed: return .red
+        case .running: return "play.fill"
+        case .finished: return "checkmark"
+        case .failed: return "exclamationmark.triangle"
         }
     }
 
@@ -499,5 +641,250 @@ struct ProgramLogsView: View {
         let secs = seconds % 60
         if hours > 0 { return String(format: "%d:%02d:%02d", hours, minutes, secs) }
         return String(format: "%d:%02d", minutes, secs)
+    }
+}
+
+private extension VerificationScope {
+    var label: LocalizedStringKey {
+        switch self {
+        case .unverified: return "runtime.unverified"
+        case .changed: return "runtime.retest"
+        case .failed: return "runtime.failed"
+        case .launched: return "runtime.launchOnly"
+        case .programFrames: return "runtime.programFrames"
+        case .displayFrames: return "runtime.displayFrames"
+        }
+    }
+}
+
+struct RuntimeVerificationView: View {
+    let url: URL
+    let bottle: Bottle
+    let recipe: Recipe?
+    var settings: ProgramSettings?
+    @State private var record: ProgramRunRecord?
+    @State private var scope: VerificationScope = .unverified
+    @State private var showing = false
+
+    private struct Input: Equatable {
+        let url: URL
+        let bottle: BottleSettings
+        let recipe: Recipe?
+        let settings: ProgramSettings?
+        let revision: Int
+    }
+
+    var body: some View {
+        let input = Input(url: url, bottle: bottle.settings, recipe: recipe, settings: settings,
+                          revision: ProgramRunLogStore.shared.revision)
+        Group {
+            if let record {
+                Button {
+                    showing = true
+                } label: {
+                    Label(scope.label, systemImage: scope == .changed ? "arrow.clockwise" : "info.circle")
+                }
+                .buttonStyle(.link)
+                .popover(isPresented: $showing) { RuntimeDetails(run: record) }
+            } else {
+                Text("runtime.unverified").foregroundStyle(.secondary)
+            }
+        }
+        .task(id: input) {
+            let key = ProgramRunLogStore.programKey(for: input.url)
+            let recipeID = input.recipe?.id ?? input.settings?.recipeID
+            let latest = ProgramRunLogStore.shared.runs(for: bottle, programKey: key).first {
+                $0.status != .running && $0.runtime?.recipe?.id == recipeID
+            }
+            record = nil
+            scope = .unverified
+            guard let latest, latest.runtime?.snapshot != nil else { return }
+            let prefix = bottle.url
+            let next = await Task.detached(priority: .utility) {
+                let options = input.settings ?? (try? ProgramSettings.saved(for: input.url, bottle: prefix))
+                    ?? ProgramSettings()
+                let recipe = input.recipe ?? options.recipeID.flatMap { RecipeStore.shared.recipe(id: $0) }
+                return latest.verification(url: input.url, bottle: input.bottle, settings: options, recipe: recipe)
+            }.value
+            guard !Task.isCancelled else { return }
+            record = latest
+            scope = next
+        }
+    }
+}
+
+private struct FrameComparison: View {
+    let runs: [ProgramRunRecord]
+
+    var body: some View {
+        if runs.count == 2 {
+            let program = runs[0].comparableFrames(with: runs[1], display: false)
+            let display = runs[0].comparableFrames(with: runs[1], display: true)
+            VStack(alignment: .leading, spacing: 12) {
+                Text("runtime.compare").font(.headline)
+                if program == nil && display == nil {
+                    Text("runtime.compareUnavailable")
+                } else {
+                    Grid(alignment: .trailing, horizontalSpacing: 18, verticalSpacing: 6) {
+                        GridRow {
+                            Text("logs.section.runs").gridColumnAlignment(.leading)
+                            ForEach(runs) { run in
+                                Text(run.startedAt.formatted(date: .numeric, time: .standard))
+                            }
+                        }
+                        if runs.contains(where: { $0.runtime?.snapshot?.frameQueue != nil }) {
+                            GridRow {
+                                Text("runtime.dxvkFrameQueue")
+                                ForEach(runs) { run in
+                                    if let depth = run.runtime?.snapshot?.frameQueue {
+                                        if depth == 0 { Text("runtime.dxvkQueueGameDefault") } else { Text("\(depth)") }
+                                    } else { Text("—") }
+                                }
+                            }
+                            GridRow {
+                                Text("runtime.dxvkShaderCompilation")
+                                ForEach(runs) { run in
+                                    if let async = run.runtime?.snapshot?.dxvkAsync {
+                                        Text(async ? "runtime.dxvkShaderCompilation.async" :
+                                                "runtime.dxvkShaderCompilation.sync")
+                                    } else { Text("—") }
+                                }
+                            }
+                            GridRow {
+                                Text("runtime.dxvkCache")
+                                ForEach(runs) { run in
+                                    if let disabled = run.runtime?.snapshot?.cacheDisabled {
+                                        Image(systemName: disabled ? "minus.circle" : "checkmark.circle")
+                                    } else { Text("—") }
+                                }
+                            }
+                        }
+                        if runs.contains(where: { $0.runtime?.snapshot?.moltenVK != nil }) {
+                            GridRow {
+                                Text("MoltenVK · Fast Math")
+                                ForEach(runs) { run in Text(run.runtime?.snapshot?.moltenVK?.fastMath.value ?? "—") }
+                            }
+                            GridRow {
+                                Text("runtime.mvkQueue")
+                                ForEach(runs) { run in
+                                    Text(run.runtime?.snapshot?.moltenVK?.synchronousQueue.value ?? "—")
+                                }
+                            }
+                        }
+                        if let program { metrics(program, title: "runtime.programFrames") }
+                        if let display { metrics(display, title: "runtime.displayFrames") }
+                    }
+                    Text("runtime.compareHint").foregroundStyle(.secondary)
+                }
+            }
+            .font(.callout.monospacedDigit())
+            .padding(18)
+            .frame(width: 530)
+        }
+    }
+
+    @ViewBuilder
+    private func metrics(_ stats: [FrameTimeParser.Stats], title: LocalizedStringKey) -> some View {
+        Divider()
+        GridRow {
+            Text(title).fontWeight(.semibold)
+            ForEach(stats.indices, id: \.self) { index in Text("\(stats[index].sampleCount)") }
+        }
+        GridRow {
+            Text("P95 / P99 (ms)")
+            ForEach(stats.indices, id: \.self) { index in
+                Text(String(format: "%.2f / %.2f", stats[index].p95Milliseconds, stats[index].p99Milliseconds ?? 0))
+            }
+        }
+        GridRow {
+            Text("runtime.longFramesPerMinute")
+            ForEach(stats.indices, id: \.self) { index in
+                Text(String(format: "%.1f", stats[index].longFramesPerMinute ?? 0))
+            }
+        }
+    }
+}
+
+private struct RuntimeDetails: View {
+    let run: ProgramRunRecord
+
+    var body: some View {
+        if let runtime = run.runtime, let snapshot = runtime.snapshot {
+            let route = snapshot.route
+            VStack(alignment: .leading, spacing: 9) {
+                HStack {
+                    Text("runtime.evidence").font(.headline)
+                    Spacer()
+                    Text(run.startedAt.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+                }
+                Text(run.verificationScope.label).font(.callout.weight(.medium))
+                Divider()
+                LabeledContent("runtime.gameVersion", value: snapshot.gameVersion ?? short(snapshot.gameBuild))
+                if let id = runtime.recipe?.id {
+                    LabeledContent("runtime.recipeVersion", value: id + " · " + short(snapshot.recipeRevision))
+                }
+                LabeledContent("runtime.programEngine", value: runtime.buildID)
+                LabeledContent("runtime.machine", value: snapshot.chip + " · " + snapshot.system)
+                LabeledContent("runtime.architectures", value: [
+                    route.mac.rawValue, route.wine?.rawValue ?? "—", route.program.rawValue
+                ].joined(separator: " → "))
+                LabeledContent("runtime.configured",
+                               value: route.translator.rawValue + " · " + route.graphics.rawValue)
+                LabeledContent("runtime.detected", value: [run.observation?.translator?.rawValue ?? "—",
+                               run.observation?.graphics?.rawValue ?? "—"].joined(separator: " · "))
+                if let fallback = route.fallback {
+                    LabeledContent("runtime.fallback", value: fallback)
+                }
+                if let tuning = snapshot.moltenVK {
+                    LabeledContent("MoltenVK · Fast Math", value: parameter(tuning.fastMath))
+                    LabeledContent("runtime.mvkQueue", value: parameter(tuning.synchronousQueue))
+                }
+                if let queue = snapshot.frameQueue {
+                    LabeledContent("runtime.dxvkFrameQueue") {
+                        if queue == 0 { Text("runtime.dxvkQueueGameDefault") } else { Text(verbatim: "\(queue)") }
+                    }
+                }
+                if let stats = run.frameStats {
+                    LabeledContent("runtime.programFrames", value: metric(stats))
+                }
+                if let stats = run.metalFrameTrace?.stats {
+                    LabeledContent("runtime.displayFrames", value: metric(stats))
+                }
+                DisclosureGroup("runtime.components") {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 3) {
+                            if let names = run.observation?.modules, !names.isEmpty {
+                                Text(verbatim: names.joined(separator: ", "))
+                            }
+                            ForEach(snapshot.components.keys.sorted(), id: \.self) { path in
+                                LabeledContent {
+                                    Text(verbatim: short(snapshot.components[path]))
+                                } label: {
+                                    Text(verbatim: path)
+                                }
+                            }
+                        }.font(.caption.monospaced())
+                    }.frame(maxHeight: 150)
+                }
+                Text("runtime.evidenceHint").foregroundStyle(.secondary).font(.caption)
+            }
+            .textSelection(.enabled)
+            .font(.callout)
+            .padding(18)
+            .frame(width: 490)
+        }
+    }
+
+    private func short(_ digest: String?) -> String {
+        digest.map { String($0.prefix(12)) } ?? "—"
+    }
+
+    private func parameter(_ setting: MoltenVKConfiguration.Parameter) -> String {
+        "\(setting.value ?? "—") · \(setting.source)"
+    }
+
+    private func metric(_ stats: FrameTimeParser.Stats) -> String {
+        let value = String(format: "%d · P95 %.2f ms", stats.sampleCount, stats.p95Milliseconds)
+        return value + (stats.p99Milliseconds.map { String(format: " · P99 %.2f ms", $0) } ?? "")
     }
 }

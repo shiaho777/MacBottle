@@ -16,6 +16,7 @@
 //  If not, see https://www.gnu.org/licenses/.
 //
 
+import Darwin
 import Foundation
 
 public enum EmbeddedJarError: Error, LocalizedError, Equatable {
@@ -47,37 +48,35 @@ public enum EmbeddedJarExtractor {
 
     /// Byte range of the embedded JAR inside `url`, if any.
     public static func embeddedJarRange(at url: URL) throws -> Range<Int>? {
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
-            throw EmbeddedJarError.unreadable
-        }
-        guard data.count > 22 else { return nil }
+        let source = try FileHandle(forReadingFrom: url)
+        defer { try? source.close() }
+        return try range(in: source)
+    }
 
-        // The comment field can be up to 64 KB, so the EOCD may start
-        // earlier than "last 22 bytes".
-        let searchStart = max(0, data.count - 65_557)
-        guard let eocd = data.range(
-            of: endOfCentral,
-            options: .backwards,
-            in: searchStart..<data.count
-        ) else {
-            return nil
+    private static func range(in source: FileHandle) throws -> Range<Int>? {
+        let size = try source.seekToEnd()
+        guard size >= 22, let length = Int(exactly: size) else { return nil }
+        let start = max(0, length - 65_557)
+        try source.seek(toOffset: UInt64(start))
+        guard let tail = try source.read(upToCount: length - start) else { return nil }
+        var end = tail.count
+        while let marker = tail.range(of: endOfCentral, options: .backwards, in: 0..<end) {
+            let offset = marker.lowerBound
+            end = offset
+            guard offset + 22 <= tail.count else { continue }
+            let commentSize = Int(tail[offset + 20]) + Int(tail[offset + 21]) * 256
+            let jarEnd = start + offset + 22 + commentSize
+            guard jarEnd <= length else { continue }
+            let centralSize = Int(tail.uint32LE(at: offset + 12))
+            let centralOffset = Int(tail.uint32LE(at: offset + 16))
+            let jarStart = start + offset - centralSize - centralOffset
+            guard centralSize > 0, centralOffset > 0, jarStart >= 0 else { continue }
+            try source.seek(toOffset: UInt64(jarStart))
+            guard try source.read(upToCount: 4) == localHeader else { continue }
+            try source.seek(toOffset: UInt64(jarStart + centralOffset))
+            if try source.read(upToCount: 4) == centralHeader { return jarStart..<jarEnd }
         }
-        let eocdOffset = eocd.lowerBound
-        guard eocdOffset + 22 <= data.count else { return nil }
-
-        let centralSize = Int(data.uint32LE(at: eocdOffset + 12))
-        let centralOffset = Int(data.uint32LE(at: eocdOffset + 16))
-        guard centralSize > 0, centralOffset > 0 else { return nil }
-
-        // centralDirectory = jarStart + centralOffset and must end at the EOCD.
-        let jarStart = eocdOffset - centralSize - centralOffset
-        guard jarStart >= 0,
-              jarStart < eocdOffset,
-              data.matches(localHeader, at: jarStart),
-              data.matches(centralHeader, at: jarStart + centralOffset) else {
-            return nil
-        }
-        return jarStart..<data.count
+        return nil
     }
 
     public static func hasEmbeddedJar(at url: URL) -> Bool {
@@ -86,17 +85,29 @@ public enum EmbeddedJarExtractor {
 
     @discardableResult
     public static func extractJar(from executable: URL, to destination: URL) throws -> URL {
-        guard let range = try embeddedJarRange(at: executable) else {
-            throw EmbeddedJarError.noEmbeddedJar
+        let source = try FileHandle(forReadingFrom: executable)
+        defer { try? source.close() }
+        guard let range = try range(in: source) else { throw EmbeddedJarError.noEmbeddedJar }
+        let directory = destination.deletingLastPathComponent()
+        let manager = FileManager.default
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let stage = directory.appending(path: UUID().uuidString)
+        try Data().write(to: stage, options: .withoutOverwriting)
+        defer { try? manager.removeItem(at: stage) }
+        let output = try FileHandle(forWritingTo: stage)
+        defer { try? output.close() }
+        try source.seek(toOffset: UInt64(range.lowerBound))
+        var remaining = range.count
+        while remaining > 0 {
+            guard let data = try source.read(upToCount: min(remaining, 262_144)), !data.isEmpty else {
+                throw EmbeddedJarError.unreadable
+            }
+            try output.write(contentsOf: data)
+            remaining -= data.count
         }
-        guard let data = try? Data(contentsOf: executable, options: .mappedIfSafe) else {
-            throw EmbeddedJarError.unreadable
+        if rename(stage.path, destination.path) != 0 {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
-        try FileManager.default.createDirectory(
-            at: destination.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        try data.subdata(in: range).write(to: destination, options: .atomic)
         return destination
     }
 }
@@ -108,10 +119,5 @@ private extension Data {
             guard let base = raw.baseAddress?.advanced(by: offset) else { return 0 }
             return base.loadUnaligned(as: UInt32.self).littleEndian
         }
-    }
-
-    func matches(_ signature: Data, at offset: Int) -> Bool {
-        guard offset >= 0, offset + signature.count <= count else { return false }
-        return self[offset..<(offset + signature.count)].elementsEqual(signature)
     }
 }

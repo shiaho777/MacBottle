@@ -136,7 +136,8 @@ final class LaunchEnginePolicyTests: XCTestCase {
     /// Builds a minimal PE image: DOS header with e_lfanew, PE
     /// signature, an empty COFF header, and an optional header carrying
     /// just the magic that decides 32- vs 64-bit classification.
-    private static func writePEFixture(optionalHeaderMagic: UInt16, to url: URL) throws {
+    static func writePEFixture(optionalHeaderMagic: UInt16, to url: URL, dll: Bool = false,
+                               cpu: UInt16? = nil) throws {
         var data = Data(repeating: 0, count: 0x44 + 24 + 240)
 
         let dosBytes: [UInt8] = [0x4D, 0x5A] // "MZ"
@@ -146,14 +147,14 @@ final class LaunchEnginePolicyTests: XCTestCase {
         data.replaceSubrange(0x40..<0x44, with: [0x50, 0x45, 0x00, 0x00]) // "PE\0\0"
 
         let coffOffset = 0x44 // PE signature + 4
-        let machine: UInt16 = optionalHeaderMagic == 0x010B ? 0x014C : 0x8664
+        let machine: UInt16 = cpu ?? (optionalHeaderMagic == 0x010B ? 0x014C : 0x8664)
         withUnsafeBytes(of: machine.littleEndian) {
             data.replaceSubrange(coffOffset..<(coffOffset + 2), with: $0)
         }
         withUnsafeBytes(of: UInt16(0xE0).littleEndian) {
             data.replaceSubrange((coffOffset + 16)..<(coffOffset + 18), with: $0)
         }
-        withUnsafeBytes(of: UInt16(0x0002).littleEndian) {
+        withUnsafeBytes(of: UInt16(dll ? 0x2002 : 0x0002).littleEndian) {
             data.replaceSubrange((coffOffset + 18)..<(coffOffset + 20), with: $0)
         }
 
@@ -163,6 +164,66 @@ final class LaunchEnginePolicyTests: XCTestCase {
         }
 
         try data.write(to: url)
+    }
+
+    func testMachineTypeAndBitnessAreIndependent() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let cases: [(UInt16, Architecture)] = [(0x8664, .x64), (0xaa64, .arm64), (0xa641, .arm64EC),
+                                               (0xa64e, .arm64X), (0x014c, .unknown), (0xffff, .unknown)]
+        for (machine, expected) in cases {
+            try Self.writePEFixture(optionalHeaderMagic: 0x20b, to: url, dll: true, cpu: machine)
+            XCTAssertEqual(try PEFile(url: url).architecture, expected)
+            XCTAssertEqual(RendererDeployment.validDLL(at: url, arch: "x64"), expected == .x64)
+        }
+    }
+
+    func testHybridMetadataDistinguishesArm64ECAndArm64X() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let cases: [(UInt16, Architecture)] = [(0x8664, .arm64EC), (0xaa64, .arm64X)]
+        for (cpu, expected) in cases {
+            try Self.writePEFixture(optionalHeaderMagic: 0x20b, to: url, dll: true, cpu: cpu)
+            var data = try Data(contentsOf: url)
+            data.count = 1024
+            data[0x46] = 1
+            let optional = 0x58
+            let section = optional + 0xe0
+            data[optional + 108] = 16
+            data[optional + 193] = 0x10
+            data[optional + 196] = 208
+            data[section + 13] = 0x10
+            data[section + 17] = 2
+            data[section + 21] = 2
+            data[512] = 208
+            data[512 + 200] = 1
+            try data.write(to: url)
+            XCTAssertEqual(try PEFile(url: url).architecture, expected)
+            XCTAssertFalse(RendererDeployment.validDLL(at: url, arch: "x64"))
+        }
+    }
+
+    func testMixedGraphicsAPIsRespectExplicitLaunchMode() {
+        let profile = PEImportProfile(architecture: .x64, importedDLLs: ["d3d11.dll", "d3d12.dll"],
+                                      delayLoadedDLLs: [], graphicsAPIs: [.d3d11, .d3d12],
+                                      origins: ["d3d11.dll": .importTable, "d3d12.dll": .importTable])
+        func mode(_ args: [String]) -> DXVersion? {
+            LaunchEnginePolicy.graphicsAPI(profile: profile, recipe: nil, arguments: args)
+        }
+        XCTAssertNil(mode(["path/d3d12.dll"]))
+        XCTAssertEqual(mode(["-DX12"]), .d3d12)
+        XCTAssertEqual(mode(["-d3d12", "-force-d3d11"]), .d3d11)
+    }
+
+    func testD3D12RequiresUnambiguousDirectImport() {
+        func detected(_ apis: Set<GraphicsAPI>, _ origin: PEImportOrigin) -> DXVersion? {
+            PEImportProfile(architecture: .x64, importedDLLs: [], delayLoadedDLLs: [],
+                            graphicsAPIs: apis, origins: ["d3d12.dll": origin]).requiredGraphicsAPI
+        }
+        XCTAssertEqual(detected([.d3d12], .importTable), .d3d12)
+        XCTAssertNil(detected([.d3d12], .delayLoad))
+        XCTAssertNil(detected([.d3d12], .stringFallback))
+        XCTAssertNil(detected([.d3d12, .d3d11], .importTable))
     }
 
     func testNormalizedBottleEngineID() {

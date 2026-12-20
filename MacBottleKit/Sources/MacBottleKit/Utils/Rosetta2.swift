@@ -22,9 +22,17 @@ import os.log
 public class Rosetta2 {
     private static let rosetta2RuntimeBin = "/Library/Apple/usr/libexec/oah/libRosettaRuntime"
 
-    public static let isRosettaInstalled: Bool = {
-        return FileManager.default.fileExists(atPath: rosetta2RuntimeBin)
-    }()
+    public static var isRosettaInstalled: Bool {
+        FileManager.default.fileExists(atPath: rosetta2RuntimeBin)
+    }
+
+    public static var isSupported: Bool {
+        ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 28
+    }
+
+    static var canRunIntelBinaries: Bool {
+        RuntimeRoute.host == .x8664 || (isSupported && isRosettaInstalled)
+    }
 
     public static func installRosetta() async throws -> Bool {
         let fileHandle = try Wine.makeFileHandle()

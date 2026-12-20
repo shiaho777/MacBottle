@@ -59,9 +59,10 @@ public enum FrameThroughputObserver {
         sessionSeconds: TimeInterval,
         exitCode: Int32?,
         posture: GameBoostProfile.Posture,
-        frameTimeSamples: [Double] = []
+        frameTimeSamples: [Double] = [],
+        frameStats: FrameTimeParser.Stats? = nil
     ) -> Verdict? {
-        let healthy = exitCode == nil || exitCode == 0
+        let healthy = exitCode == 0
         let engaged = healthy && sessionSeconds >= minimumEvidenceSeconds
         let verdict = Verdict(
             runID: runID,
@@ -69,7 +70,7 @@ public enum FrameThroughputObserver {
             sessionSeconds: sessionSeconds,
             engaged: engaged,
             posture: posture,
-            frameStats: FrameTimeParser.stats(frameTimeSamples)
+            frameStats: frameStats ?? FrameTimeParser.stats(frameTimeSamples)
         )
         guard engaged else { return nil }
         if let stats = verdict.frameStats {
@@ -78,7 +79,8 @@ public enum FrameThroughputObserver {
                 "ThroughputObserver: engaged session \(Int(sessionSeconds))s under \(posture.rawValue), \(String(format: "%.1f", stats.averageFPS)) fps avg, \(String(format: "%.1f", stats.onePercentLowFPS)) fps 1% low"
             )
         } else {
-            let detail = "engaged session \(Int(sessionSeconds))s under \(posture.rawValue), no frame samples"
+            let detail = "engaged session \(Int(sessionSeconds))s under \(posture.rawValue)"
+                + ", insufficient frame samples (\(frameTimeSamples.count))"
             Logger.wineKit.info("ThroughputObserver: \(detail, privacy: .public)")
         }
         return verdict

@@ -20,85 +20,57 @@ import SwiftUI
 import MacBottleKit
 
 struct RosettaView: View {
-    @State var installing: Bool = true
-    @State var successful: Bool = true
+    @State private var failed = false
+    @State private var attempt = 0
     @Binding var path: [SetupStage]
     @Binding var showSetup: Bool
 
     var body: some View {
-        VStack {
+        VStack(spacing: AppSpacing.large) {
             Text("setup.rosetta")
-                .font(.title)
-                .fontWeight(.bold)
+                .font(.title2.bold())
             Text("setup.rosetta.subtitle")
-                .font(.subheadline)
                 .foregroundStyle(.secondary)
             Spacer()
-            Group {
-                if installing {
-                    ProgressView()
-                        .scaleEffect(2)
-                } else {
-                    if successful {
-                        Image(systemName: "checkmark.circle")
-                            .resizable()
-                            .foregroundStyle(.green)
-                            .frame(width: 80, height: 80)
-                    } else {
-                        VStack {
-                            Image(systemName: "xmark.circle")
-                                .resizable()
-                                .foregroundStyle(.red)
-                                .frame(width: 80, height: 80)
-                                .padding(.bottom, 20)
-                            Text("setup.rosetta.fail")
-                                .font(.subheadline)
-                        }
-                    }
-                }
+            if failed {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.largeTitle)
+                    .foregroundStyle(Color.accentColor)
+                Text("setup.rosetta.fail")
+                    .multilineTextAlignment(.center)
+            } else {
+                ProgressView().controlSize(.large)
             }
             Spacer()
-            HStack {
-                if !successful {
-                    Button("setup.quit") {
-                        exit(0)
-                    }
-                    .keyboardShortcut(.cancelAction)
+            if failed {
+                HStack {
+                    Button("game.detail.close") { showSetup = false }
+                        .keyboardShortcut(.cancelAction)
                     Spacer()
                     Button("setup.retry") {
-                        installing = true
-                        successful = true
-
-                        Task.detached {
-                            await checkOrInstall()
-                        }
+                        failed = false
+                        attempt += 1
                     }
+                    .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                 }
             }
         }
-        .frame(width: 520, height: 360)
-        .onAppear {
-            Task.detached {
-                await checkOrInstall()
-            }
-        }
-    }
-
-    func checkOrInstall() async {
-        if Rosetta2.isRosettaInstalled {
-            installing = false
-            sleep(2)
-            proceed()
-        } else {
+        .padding(AppSpacing.large)
+        .frame(width: 520, height: 340)
+        .navigationBarBackButtonHidden(!failed)
+        .task(id: attempt) {
             do {
-                successful = try await Rosetta2.installRosetta()
-                installing = false
-                try await Task.sleep(for: .seconds(2))
-                proceed()
+                if !Rosetta2.isRosettaInstalled {
+                    let installed = try await Rosetta2.installRosetta()
+                    guard installed else {
+                        failed = true
+                        return
+                    }
+                }
+                if !Task.isCancelled { proceed() }
             } catch {
-                successful = false
-                installing = false
+                if !Task.isCancelled { failed = true }
             }
         }
     }

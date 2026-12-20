@@ -245,13 +245,25 @@ final class WineEngineTests: XCTestCase {
             at: root.appending(path: "DXVK/x64"),
             withIntermediateDirectories: true
         )
+        XCTAssertFalse(engine.supportsDXVK)
+        for file in ["d3d11.dll", "dxgi.dll"] {
+            try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: 0x20b,
+                                                       to: root.appending(path: "DXVK/x64/" + file), dll: true)
+        }
         XCTAssertTrue(engine.supportsDXVK)
+        XCTAssertFalse(engine.supportsDXVK(for: .x32))
+        XCTAssertFalse(engine.supportsDXVK(for: .arm64))
 
         try FileManager.default.createDirectory(
             at: root.appending(path: "DXMT/x64"),
             withIntermediateDirectories: true
         )
         try Data().write(to: root.appending(path: "DXMT/x64/d3d11.dll"))
+        XCTAssertFalse(engine.supportsDXMT)
+        for file in ["d3d11.dll", "dxgi.dll"] {
+            try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: 0x20b,
+                                                       to: root.appending(path: "DXMT/x64/" + file), dll: true)
+        }
         XCTAssertTrue(engine.supportsDXMT)
 
         try FileManager.default.createDirectory(
@@ -259,6 +271,11 @@ final class WineEngineTests: XCTestCase {
             withIntermediateDirectories: true
         )
         try Data().write(to: root.appending(path: "VKD3D/x64/d3d12.dll"))
+        XCTAssertFalse(engine.supportsVKD3D)
+        for name in ["d3d12", "d3d12core", "dxgi"] {
+            try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: 0x20b,
+                to: root.appending(path: "VKD3D/x64/" + name + ".dll"), dll: true)
+        }
         XCTAssertTrue(engine.supportsVKD3D)
     }
 }

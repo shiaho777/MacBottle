@@ -18,6 +18,43 @@
 
 import Foundation
 
+public enum MoltenVKMode: String, Codable, Sendable, CaseIterable {
+    case driver
+    case shaderControlled
+    case synchronous
+}
+
+public struct MoltenVKConfiguration: Codable, Hashable, Sendable {
+    public struct Parameter: Codable, Hashable, Sendable {
+        public let value: String?
+        public let source: String
+    }
+
+    static let fastKey = "MVK_CONFIG_FAST_MATH_ENABLED"
+    static let queueKey = "MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS"
+    public let fastMath: Parameter
+    public let synchronousQueue: Parameter
+
+    public init(mode: MoltenVKMode?, environment: [String: String], recipe: Recipe? = nil,
+                inherited: [String: String] = ProcessInfo.processInfo.environment) {
+        func parameter(_ key: String, _ value: String) -> Parameter {
+            if let explicit = environment[key] {
+                return Parameter(value: explicit, source: recipe?.env[key] == explicit ? "recipe" : "program")
+            }
+            if let host = inherited[key] { return Parameter(value: host, source: "host") }
+            if mode == .driver { return Parameter(value: nil, source: "driver") }
+            return Parameter(value: value, source: mode?.rawValue ?? "MacBottle")
+        }
+        fastMath = parameter(Self.fastKey, mode == .shaderControlled ? "2" : "1")
+        synchronousQueue = parameter(Self.queueKey, mode == .synchronous ? "1" : "0")
+    }
+
+    public func apply(to environment: inout [String: String]) {
+        environment[Self.fastKey] = fastMath.value
+        environment[Self.queueKey] = synchronousQueue.value
+    }
+}
+
 /// Environment policy for the renderer that is *not* DXVK.
 ///
 /// macOS has no Apple-supplied Vulkan driver. A Vulkan title reaches Metal
@@ -67,7 +104,7 @@ public enum RendererEnvironment {
         to environment: inout [String: String],
         engine: (any WineEngine)? = nil
     ) {
-        for (key, value) in moltenVKDefaults() {
+        for (key, value) in moltenVKDefaults() where environment[key] == nil {
             environment[key] = value
         }
         if let engine, let icd = moltenVKICDManifest(in: engine) {
@@ -115,7 +152,7 @@ public enum RendererEnvironment {
         environment.removeValue(forKey: "DXVK_HUD")
         environment.removeValue(forKey: "DXVK_ASYNC")
         environment.removeValue(forKey: "DXVK_CONFIG_FILE")
-        for key in ["dxgi", "d3d12"] {
+        for key in ["dxgi", "d3d12", "d3d12core"] {
             environment["WINEDLLOVERRIDES"] = mergingOverride(
                 "\(key)=n,b",
                 into: environment["WINEDLLOVERRIDES"]

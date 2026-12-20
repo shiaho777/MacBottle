@@ -130,6 +130,7 @@ final class RuntimeLaunchOptimizerTests: XCTestCase {
             executable: url,
             extraArgs: []
         )
+        XCTAssertTrue(args.contains("/wait"))
         XCTAssertFalse(args.contains("/high"))
     }
 

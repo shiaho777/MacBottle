@@ -27,69 +27,74 @@ struct EngineDownloadView: View {
     @State private var importing = false
     @State private var canReuseLegacy = false
     @State private var downloadingFallback = false
-    @State private var fallbackProgress: Double = 0
+    @State private var fallbackProgress: Double?
     @Binding var showSetup: Bool
+    @Binding var path: [SetupStage]
 
     var body: some View {
-        VStack(spacing: 12) {
-            Text("setup.whiskywine.download")
-                .font(.title)
-                .fontWeight(.bold)
-            Text("setup.whiskywine.download.subtitle")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Text("setup.engine.fallback.note")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal)
+        VStack(alignment: .leading, spacing: AppSpacing.large) {
+            Label("setup.engine.choose", systemImage: "cpu")
+                .font(.title2.bold())
+            ScrollView {
+                VStack(alignment: .leading, spacing: AppSpacing.large) {
+                    Text("setup.engine.fallback.note")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if downloadingFallback {
+                        ProgressView(value: fallbackProgress) {
+                            Text("setup.engine.fallback.downloading")
+                        }
+                        .progressViewStyle(.linear)
+                    } else if importing {
+                        ProgressView("setup.engine.importing")
+                            .controlSize(.small)
+                    } else {
+                        if Rosetta2.isSupported {
+                            Button("setup.engine.fallback", action: downloadFallback)
+                                .buttonStyle(.borderedProminent)
+                                .keyboardShortcut(.defaultAction)
+                            Divider()
+                        }
+                        Button("setup.engine.import", action: importEngine)
+                        if canReuseLegacy {
+                            Button("setup.engine.reuseLegacy", action: reuseLegacyEngine)
+                        }
+                    }
 
-            if downloadingFallback {
-                ProgressView(value: min(max(fallbackProgress, 0), 1), total: 1)
-                    .padding(.horizontal)
-                Text("setup.engine.fallback.downloading")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            if let importError {
-                Text(verbatim: importError)
-                    .font(.callout)
-                    .foregroundStyle(.red)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal)
-            }
-
-            if importing {
-                ProgressView()
-                    .controlSize(.small)
-                Text("setup.engine.importing")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                if canReuseLegacy {
-                    Button("setup.engine.reuseLegacy") {
-                        reuseLegacyEngine()
+                    if let importError {
+                        Label(importError, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.primary)
+                            .textSelection(.enabled)
                     }
                 }
-                Button("setup.engine.fallback") {
-                    downloadFallback()
-                }
-                .buttonStyle(.borderedProminent)
-                Button("setup.engine.import") {
-                    importEngine()
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            Button("game.detail.close") { showSetup = false }
+                .keyboardShortcut(.cancelAction)
+                .disabled(importing || downloadingFallback)
         }
-        .frame(width: 520, height: 360)
+        .padding(AppSpacing.large)
+        .frame(width: 520, height: 340)
+        .navigationBarBackButtonHidden(importing || downloadingFallback)
         .onAppear {
             canReuseLegacy = EngineRecovery.canRecover()
         }
     }
 
+    private func finishSetup() {
+        ProgramLaunchCoordinator.shared.invalidateEngineBoundState()
+        if WineEngineRegistry.shared.current.requiresRosetta &&
+            (!Rosetta2.isSupported || !Rosetta2.isRosettaInstalled) {
+            path.removeAll()
+        } else {
+            showSetup = false
+        }
+    }
+
     private func downloadFallback() {
+        guard !downloadingFallback, !importing else { return }
         downloadingFallback = true
-        fallbackProgress = 0
+        fallbackProgress = nil
         importError = nil
 
         Task {
@@ -99,7 +104,7 @@ struct EngineDownloadView: View {
                 do {
                     let engine = try await EnginePackageInstaller.install(package) { progress in
                         Task { @MainActor in
-                            fallbackProgress = progress.fraction
+                            fallbackProgress = progress.totalBytes > 0 ? min(1, max(0, progress.fraction)) : nil
                         }
                     }
                     _ = try WineEngineRegistry.shared.select(
@@ -107,8 +112,7 @@ struct EngineDownloadView: View {
                         installIfNeeded: false
                     )
                     await MainActor.run {
-                        ProgramLaunchCoordinator.shared.invalidateEngineBoundState()
-                        showSetup = false
+                        finishSetup()
                     }
                 } catch {
                     await MainActor.run {
@@ -129,7 +133,7 @@ struct EngineDownloadView: View {
                     expectedSHA256: release.sha256
                 ) { progress in
                     Task { @MainActor in
-                        fallbackProgress = progress.fraction
+                        fallbackProgress = progress.totalBytes > 0 ? min(1, max(0, progress.fraction)) : nil
                     }
                 }
                 defer { try? FileManager.default.removeItem(at: destination) }
@@ -145,8 +149,7 @@ struct EngineDownloadView: View {
                     installIfNeeded: false
                 )
                 await MainActor.run {
-                    ProgramLaunchCoordinator.shared.invalidateEngineBoundState()
-                    showSetup = false
+                    finishSetup()
                 }
             } catch {
                 try? FileManager.default.removeItem(at: destination)
@@ -176,8 +179,7 @@ struct EngineDownloadView: View {
                     installIfNeeded: false
                 )
                 await MainActor.run {
-                    ProgramLaunchCoordinator.shared.invalidateEngineBoundState()
-                    showSetup = false
+                    finishSetup()
                 }
             } catch {
                 await MainActor.run {
@@ -227,8 +229,7 @@ struct EngineDownloadView: View {
                         installIfNeeded: false
                     )
                     await MainActor.run {
-                        ProgramLaunchCoordinator.shared.invalidateEngineBoundState()
-                        showSetup = false
+                        finishSetup()
                     }
                 } catch {
                     await MainActor.run {

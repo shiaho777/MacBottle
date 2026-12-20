@@ -46,7 +46,7 @@ struct SetupView: View {
                         case .rosetta:
                             RosettaView(path: $path, showSetup: $showSetup)
                         case .engineDownload:
-                            EngineDownloadView(showSetup: $showSetup)
+                            EngineDownloadView(showSetup: $showSetup, path: $path)
                         case .engineInstall:
                             EngineInstallView(tarLocation: $tarLocation, path: $path, showSetup: $showSetup)
                         }
@@ -54,6 +54,7 @@ struct SetupView: View {
             }
         }
         .padding()
+        .frame(width: 560, height: 410)
         .interactiveDismissDisabled()
     }
 }

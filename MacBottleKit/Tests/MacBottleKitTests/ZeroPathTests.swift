@@ -66,7 +66,7 @@ final class ZeroPathTests: XCTestCase {
     }
 
     @MainActor
-    func testFirstLaunchTakesConfirmingDoubleLaunch() async throws {
+    func testFirstLaunchChecksReadinessWithoutReplayingTarget() async throws {
         let prefix = makeFakePrefix()
         let bottle = Bottle(bottleUrl: prefix, inFlight: true)
         let plan = DoubleLaunchExecutor.plan(
@@ -75,7 +75,7 @@ final class ZeroPathTests: XCTestCase {
             engineBuildID: "crossover-3.0.0"
         )
         XCTAssertFalse(plan.readinessSkipped)
-        XCTAssertTrue(plan.doubleLaunch)
+        XCTAssertFalse(plan.doubleLaunch)
     }
 
     @MainActor

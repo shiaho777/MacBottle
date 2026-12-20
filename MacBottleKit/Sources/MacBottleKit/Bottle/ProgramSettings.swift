@@ -70,24 +70,37 @@ public enum LaunchMode: String, Codable, Sendable {
     case command
 }
 
-public struct ProgramSettings: Codable, Sendable {
+public struct ProgramSettings: Codable, Sendable, Equatable {
     public var locale: Locales = .auto
     public var environment: [String: String] = [:]
     public var arguments: String = ""
+    public var dxvkFrameLimit: Int?
+    public var dxvkFrameQueueLimit = 0
+    public var dxvkAsync: Bool?
+    public var moltenVKMode: MoltenVKMode?
+    public var disableDXVKCache: Bool?
+    public var useNativeJava = false
+    public var captureWindowsOutput = false
+    public var allowEngineDefault = false
+    public var engineID: String?
     public var recipeID: String?
     public var lastLaunchedAt: Date?
     public var launchMode: LaunchMode = .file
     public var launchCommand: String = ""
 
-    /// Absolute `JAVA_HOME` chosen for the native Java launch path. Empty
-    /// means "use the newest installed JDK".
     public var nativeJavaHome: String?
+    public var reclaimIdleJavaHeap = false
+    public var limitJavaGCWorkers = false
+    public var recordJavaGCPauses = false
+    public var cacheJavaStartup = false
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case locale, environment, arguments, recipeID, lastLaunchedAt
-        case launchMode, launchCommand, nativeJavaHome
+        case locale, environment, arguments, recipeID, lastLaunchedAt, moltenVKMode, disableDXVKCache
+        case launchMode, launchCommand, nativeJavaHome, engineID, dxvkFrameLimit, useNativeJava, captureWindowsOutput
+        case reclaimIdleJavaHeap, cacheJavaStartup, dxvkAsync, dxvkFrameQueueLimit
+        case limitJavaGCWorkers, recordJavaGCPauses, allowEngineDefault
     }
 
     public init(from decoder: Decoder) throws {
@@ -95,11 +108,47 @@ public struct ProgramSettings: Codable, Sendable {
         self.locale = try container.decodeIfPresent(Locales.self, forKey: .locale) ?? .auto
         self.environment = try container.decodeIfPresent([String: String].self, forKey: .environment) ?? [:]
         self.arguments = try container.decodeIfPresent(String.self, forKey: .arguments) ?? ""
+        self.captureWindowsOutput = try container.decodeIfPresent(Bool.self, forKey: .captureWindowsOutput) ?? false
+        self.useNativeJava = try container.decodeIfPresent(Bool.self, forKey: .useNativeJava) ?? false
+        self.dxvkFrameLimit = try container.decodeIfPresent(Int.self, forKey: .dxvkFrameLimit)
+        let queue = try container.decodeIfPresent(Int.self, forKey: .dxvkFrameQueueLimit)
+        self.dxvkFrameQueueLimit = DXVKGameConf.normalizedFrameQueueLimit(queue)
+        self.dxvkAsync = try container.decodeIfPresent(Bool.self, forKey: .dxvkAsync)
+        self.moltenVKMode = try container.decodeIfPresent(MoltenVKMode.self, forKey: .moltenVKMode)
+        self.disableDXVKCache = try container.decodeIfPresent(Bool.self, forKey: .disableDXVKCache)
+        self.allowEngineDefault = try container.decodeIfPresent(Bool.self, forKey: .allowEngineDefault) ?? false
+        self.engineID = try container.decodeIfPresent(String.self, forKey: .engineID)
         self.recipeID = try container.decodeIfPresent(String.self, forKey: .recipeID)
         self.lastLaunchedAt = try container.decodeIfPresent(Date.self, forKey: .lastLaunchedAt)
         self.launchMode = try container.decodeIfPresent(LaunchMode.self, forKey: .launchMode) ?? .file
         self.launchCommand = try container.decodeIfPresent(String.self, forKey: .launchCommand) ?? ""
         self.nativeJavaHome = try container.decodeIfPresent(String.self, forKey: .nativeJavaHome)
+        self.reclaimIdleJavaHeap = try container.decodeIfPresent(Bool.self, forKey: .reclaimIdleJavaHeap) ?? false
+        self.limitJavaGCWorkers = try container.decodeIfPresent(Bool.self, forKey: .limitJavaGCWorkers) ?? false
+        self.recordJavaGCPauses = try container.decodeIfPresent(Bool.self, forKey: .recordJavaGCPauses) ?? false
+        self.cacheJavaStartup = try container.decodeIfPresent(Bool.self, forKey: .cacheJavaStartup) ?? false
+    }
+
+    static func identity(for program: URL, bottle: URL) -> String {
+        let path = program.standardizedFileURL.path
+        let prefix = bottle.standardizedFileURL.path + "/"
+        return path.hasPrefix(prefix) ? "bottle/" + String(path.dropFirst(prefix.count)) : "external/" + path
+    }
+
+    static func settingsURL(for program: URL, bottle: URL) -> URL {
+        let identity = identity(for: program, bottle: bottle)
+        return bottle.appending(path: "Program Settings/ByPath")
+            .appending(path: ProgramRunLogStore.stableKey(for: identity)).appendingPathExtension("plist")
+    }
+
+    public static func saved(for program: URL, bottle: URL) throws -> Self? {
+        let current = settingsURL(for: program, bottle: bottle)
+        let legacy = bottle.appending(path: "Program Settings").appending(path: program.lastPathComponent)
+            .appendingPathExtension("plist")
+        guard let file = [current, legacy].first(where: { FileManager.default.fileExists(atPath: $0.path) }) else {
+            return nil
+        }
+        return try PropertyListDecoder().decode(Self.self, from: Data(contentsOf: file))
     }
 
     static func decode(from settingsURL: URL) throws -> ProgramSettings {

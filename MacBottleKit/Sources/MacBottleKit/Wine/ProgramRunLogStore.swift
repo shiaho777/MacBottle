@@ -46,6 +46,28 @@ public enum ProgramRunLogSort: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+public struct LaunchRuntime: Codable, Hashable, Sendable {
+    public let engineID: String
+    public let buildID: String
+    public let renderer: RecipeRenderer?
+    public let recipe: Recipe?
+    public let snapshot: RuntimeSnapshot?
+
+    init(engine: any WineEngine, renderer: RecipeRenderer?, recipe: Recipe?, snapshot: RuntimeSnapshot? = nil) {
+        self.snapshot = snapshot
+        engineID = engine.identifier
+        buildID = Wine.buildID(for: engine)
+        self.renderer = renderer
+        self.recipe = recipe
+    }
+
+    var hasKnownBuild: Bool { !buildID.hasSuffix("-unknown") }
+
+    func matches(engine: any WineEngine) -> Bool {
+        engineID == engine.identifier && engine.installedVersion() != nil && buildID == Wine.buildID(for: engine)
+    }
+}
+
 public struct ProgramRunRecord: Codable, Identifiable, Hashable, Sendable {
     public var id: UUID
     public var programKey: String
@@ -60,7 +82,13 @@ public struct ProgramRunRecord: Codable, Identifiable, Hashable, Sendable {
     public var status: ProgramRunStatus
     public var fileName: String
     public var byteCount: Int
+    public var frameStats: FrameTimeParser.Stats?
+    public var javaGCPauses: JavaGCPauseStats?
+    public var observation: RuntimeObservation?
+    public var runtimeConfirmed: Bool?
+    public var runtime: LaunchRuntime?
     public var hostProcessID: Int32?
+    public var metalFrameTrace: MetalFrameTrace.Layer?
 
     public var duration: TimeInterval {
         let end = endedAt ?? Date()
@@ -133,10 +161,22 @@ private struct ProgramRunIndexFile: Codable {
 }
 
 public struct ProgramRunCapture: @unchecked Sendable {
+    let frames: FrameTimeRecorder
     public let record: ProgramRunRecord
     public let fileHandle: FileHandle
     public let fileURL: URL
     public let outputStartOffset: UInt64
+    static let outputMarker = "\n---- Windows process output ----\n"
+
+    func outputByteCount() -> UInt64? {
+        guard let reader = try? FileHandle(forReadingFrom: fileURL) else { return nil }
+        defer { try? reader.close() }
+        guard let size = try? reader.seekToEnd(), size >= outputStartOffset,
+              (try? reader.seek(toOffset: outputStartOffset)) != nil,
+              let header = try? reader.read(upToCount: 512 * 1_024) else { return nil }
+        let metadataBytes = header.range(of: Data(Self.outputMarker.utf8))?.upperBound ?? 0
+        return size - outputStartOffset - UInt64(metadataBytes)
+    }
 }
 
 @MainActor
@@ -197,7 +237,9 @@ public final class ProgramRunLogStore {
     }
     nonisolated public static func prepareRunCapture(
         programURL: URL,
-        bottle: Bottle
+        bottle: Bottle,
+        runtime: LaunchRuntime? = nil,
+        nativeJava: Bool = false
     ) throws -> ProgramRunCapture {
         let bottleKey = bottleKey(for: bottle)
         let programKey = programKey(for: programURL)
@@ -224,6 +266,7 @@ public final class ProgramRunLogStore {
             status: .running,
             fileName: fileName,
             byteCount: 0,
+            runtime: runtime,
             hostProcessID: nil
         )
 
@@ -231,11 +274,24 @@ public final class ProgramRunLogStore {
         handle.writeInfo(for: bottle)
         handle.write(line: "Program: \(record.programName)\n")
         handle.write(line: "Program Path: \(record.programPath)\n")
+        if let runtime {
+            handle.write(line: "Engine: \(runtime.buildID)\n")
+            if let snapshot = runtime.snapshot {
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+                if let encoded = try? encoder.encode(snapshot), let json = String(data: encoded, encoding: .utf8) {
+                    handle.write(line: "Runtime: \(json)\n")
+                }
+            }
+            handle.write(line: "Recipe: \(runtime.recipe?.id ?? "none")\n")
+            handle.write(line: "Requested renderer: \(runtime.recipe?.renderer.rawValue ?? "auto")\n")
+            handle.write(line: "Configured renderer: \(runtime.renderer?.rawValue ?? "engine default")\n")
+        }
         handle.write(line: "Run ID: \(runID.uuidString)\n")
         let debugMode = verboseWineDebugEnabled
             ? "verbose (\(verboseWineDebugChannels))"
             : "performance (\(performanceWineDebugChannels))"
-        handle.write(line: "Capture Mode: \(debugMode)\n")
+        handle.write(line: "Capture Mode: \(nativeJava ? "macOS Java" : debugMode)\n")
         handle.write(line: "---- begin process output ----\n\n")
         let outputStartOffset = handle.offsetInFile
 
@@ -245,6 +301,7 @@ public final class ProgramRunLogStore {
         }
 
         return ProgramRunCapture(
+            frames: FrameTimeRecorder(targetFPS: runtime?.snapshot?.frameLimit ?? 60),
             record: record,
             fileHandle: handle,
             fileURL: fileURL,
@@ -303,7 +360,17 @@ public final class ProgramRunLogStore {
         bump()
     }
 
-    public func finishRun(runID: UUID, exitCode: Int32?) {
+    static func recordPreparationFailure(url: URL, bottle: Bottle, message: String) {
+        guard let capture = try? prepareRunCapture(programURL: url, bottle: bottle) else { return }
+        try? capture.fileHandle.write(contentsOf: Data((message + "\n").utf8))
+        try? capture.fileHandle.close()
+        shared.adoptPreparedCapture(capture)
+        shared.finishRun(runID: capture.record.id, exitCode: -1)
+    }
+
+    public func finishRun(runID: UUID, exitCode: Int32?, confirmed: Bool = false,
+                          frameStats: FrameTimeParser.Stats? = nil, javaGCPauses: JavaGCPauseStats? = nil,
+                          observation: RuntimeObservation? = nil) {
         guard var record = sessions[runID]?.record
             ?? findRecord(runID: runID)
             ?? findRecordInIndexes(runID: runID) else { return }
@@ -312,6 +379,10 @@ public final class ProgramRunLogStore {
         }
         record.endedAt = Date()
         record.exitCode = exitCode
+        record.observation = observation
+        record.frameStats = frameStats
+        record.javaGCPauses = javaGCPauses
+        record.runtimeConfirmed = confirmed && exitCode == 0 && record.runtime != nil
         if let exitCode, exitCode != 0 {
             record.status = .failed
         } else {
@@ -427,6 +498,17 @@ public final class ProgramRunLogStore {
         return sortRuns(runs, by: sort)
     }
 
+    public func lastSuccessfulRuntime(for program: Program) -> LaunchRuntime? {
+        lastSuccessfulRuntime(url: program.url, bottle: program.bottle)
+    }
+
+    func lastSuccessfulRuntime(url: URL, bottle: Bottle) -> LaunchRuntime? {
+        runs(for: bottle, programKey: Self.programKey(for: url)).first {
+            $0.runtimeConfirmed == true && $0.status == .finished && $0.exitCode == 0
+                && $0.runtime?.hasKnownBuild == true
+        }?.runtime
+    }
+
     public func allRuns(for bottle: Bottle, sort: ProgramRunLogSort = .newest) -> [ProgramRunRecord] {
         let programs = programs(for: bottle, sort: sort)
         var all: [ProgramRunRecord] = []
@@ -540,7 +622,9 @@ public final class ProgramRunLogStore {
         }
         try fileManager.copyItem(at: source, to: destination)
     }
+}
 
+extension ProgramRunLogStore {
     private func mergeRunningPrograms(
         for bottleKey: String,
         into summaries: [ProgramRunProgramSummary]
@@ -775,6 +859,20 @@ public final class ProgramRunLogStore {
 }
 
 extension ProgramRunLogStore {
+    public func attachMetalFrameTrace(_ layer: MetalFrameTrace.Layer, to run: ProgramRunRecord) throws {
+        var updated: ProgramRunRecord?
+        try Self.mutateIndex(bottleKey: run.bottleKey, programKey: run.programKey) { index in
+            guard let position = index.runs.firstIndex(where: { $0.id == run.id }),
+                  index.runs[position].status != .running else { return false }
+            index.runs[position].metalFrameTrace = layer
+            updated = index.runs[position]
+            return true
+        }
+        guard let updated else { throw CocoaError(.fileNoSuchFile) }
+        sessions[updated.id]?.update(record: updated)
+        bump()
+    }
+
     /// Serializes whole read-modify-write sequences on `index.json`.
     /// `prepareRunCapture` mutates off the main actor while the store's
     /// own methods mutate on it; without this lock, two concurrent
@@ -843,7 +941,7 @@ extension ProgramRunLogStore {
         programDirectory(bottleKey: bottleKey, programKey: programKey).appending(path: "index.json")
     }
 
-    nonisolated private static func stableKey(for path: String) -> String {
+    nonisolated static func stableKey(for path: String) -> String {
         let digest = SHA256.hash(data: Data(path.utf8))
         return digest.prefix(10).map { String(format: "%02x", $0) }.joined()
     }
