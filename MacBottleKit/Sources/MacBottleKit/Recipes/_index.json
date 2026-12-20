@@ -1,5 +1,5 @@
 {
-  "generated_at" : "2026-11-03T18:49:37Z",
+  "generated_at" : "2026-12-02T07:46:22Z",
   "recipes" : [
     {
       "id" : "generic.pvz-hybrid-edition",
@@ -51,18 +51,18 @@
       "size" : 498
     },
     {
-      "id" : "steam.2050650",
-      "path" : "steam\/2050650.json",
-      "sha" : "0f14429d0d46209d671514e95235402687efa320",
-      "sha256" : "97966a87b0f9a4ba8f42d6015a4a589b1820ab2c208b7c873eb7f532ab3b8438",
-      "size" : 527
-    },
-    {
       "id" : "steam.220",
       "path" : "steam\/220.json",
       "sha" : "81cc7a51b755213c4807e8e9cdc2f8114487d23c",
       "sha256" : "55667ecc75f5276c270473a5f20385138191667372bd016ea2d1908b4ee1ad38",
       "size" : 477
+    },
+    {
+      "id" : "steam.2358720",
+      "path" : "steam\/2358720.json",
+      "sha" : "3067999b3db89221e5ab2ad5c5ed69fdc69682f9",
+      "sha256" : "09844578baba0f46f2edc1913f2872ebde4b6c6d67314032960a5d224674db6b",
+      "size" : 527
     },
     {
       "id" : "steam.271590",

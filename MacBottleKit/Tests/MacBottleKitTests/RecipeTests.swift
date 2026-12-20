@@ -23,6 +23,27 @@ final class RecipeTests: XCTestCase {
 
     // MARK: - Decoding
 
+    func testLegacyWukongRecipeKeepsProgramLookupAndUsesCorrectSteamApp() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cache = RecipeCache(root: root)
+        let store = RecipeStore(bundle: .module, remoteCache: cache)
+        let oldID = "steam.2050650"
+        try cache.storeRecipe(Recipe(
+            id: oldID, title: "Black Myth: Wukong", dxVersion: .d3d12, minMacOS: "14.0",
+            renderer: .d3dmetal, installer: .steam, compatibility: .silver
+        ))
+        XCTAssertNil(store.loadAll()[oldID])
+        XCTAssertEqual(store.recipe(id: oldID)?.id, "steam.2358720")
+
+        try cache.storeRecipe(Recipe(
+            id: oldID, title: "Resident Evil 4", dxVersion: .d3d12, minMacOS: "14.0",
+            renderer: .d3dmetal, installer: .steam, compatibility: .silver
+        ))
+        store.invalidateCache()
+        XCTAssertEqual(store.recipe(id: oldID)?.id, oldID)
+    }
+
     func testDecodeMinimalRecipe() throws {
         let json = Data("""
         {

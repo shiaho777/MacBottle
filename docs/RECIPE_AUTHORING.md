@@ -26,7 +26,7 @@ applies it automatically.
 
 ```
 MacBottleKit/Sources/MacBottleKit/Recipes/
-  steam/<AppID>.json         # e.g. steam/2050650.json for Black Myth: Wukong
+  steam/<AppID>.json         # e.g. steam/2358720.json for Black Myth: Wukong
   gog/<ProductID>.json       # e.g. gog/1207658924.json for The Witcher 2
   generic/<slug>.json        # out-of-platform titles or retail installers
 ```
@@ -123,9 +123,9 @@ Mirrors the ProtonDB scale; choose honestly. If in doubt, go one tier lower.
 ```json
 {
   "schema": 1,
-  "id": "steam.2050650",
+  "id": "steam.2358720",
   "title": "Black Myth: Wukong",
-  "icon_url": "https://cdn.cloudflare.steamstatic.com/steam/apps/2050650/header.jpg",
+  "icon_url": "https://cdn.cloudflare.steamstatic.com/steam/apps/2358720/header.jpg",
   "dx_version": "d3d12",
   "min_macos": "14.0",
   "renderer": "d3dmetal",

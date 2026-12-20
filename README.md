@@ -156,7 +156,7 @@ Recipes are the reason this project exists as a distinct fork, and they are MacB
 
 ```
 MacBottleKit/Sources/MacBottleKit/Recipes/
-  steam/<AppID>.json       # e.g. steam/2050650.json for Black Myth: Wukong
+  steam/<AppID>.json       # e.g. steam/2358720.json for Black Myth: Wukong
   gog/<ProductID>.json     # e.g. gog/1207658924.json for The Witcher 2
   generic/<slug>.json      # out-of-platform titles or retail installers
 ```

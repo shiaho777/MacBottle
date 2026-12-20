@@ -39,7 +39,7 @@ public struct Recipe: Codable, Hashable, Sendable, Identifiable {
     /// Stable machine identifier. Convention: `<platform>.<platformID>`.
     ///
     /// Examples:
-    /// - `steam.2050650`   — Black Myth: Wukong on Steam
+    /// - `steam.2358720`   — Black Myth: Wukong on Steam
     /// - `gog.1207658924`  — The Witcher 3 on GOG
     /// - `generic.skyrim-se` — installer-based or out-of-platform title
     public let id: String

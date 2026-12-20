@@ -82,6 +82,9 @@ public final class RecipeStore: @unchecked Sendable {
         if let remote = remoteCache?.loadAll(), !remote.isEmpty {
             merged.merge(remote, uniquingKeysWith: { _, remoteWins in remoteWins })
         }
+        if let corrected = merged["steam.2358720"], merged["steam.2050650"]?.title == corrected.title {
+            merged.removeValue(forKey: "steam.2050650")
+        }
         cache = merged
         return merged
     }
@@ -145,6 +148,10 @@ public final class RecipeStore: @unchecked Sendable {
 
     /// Look up a single recipe by its stable id.
     public func recipe(id: String) -> Recipe? {
-        loadAll()[id]
+        let catalog = loadAll()
+        if id == "steam.2050650", catalog[id] == nil {
+            return catalog["steam.2358720"]
+        }
+        return catalog[id]
     }
 }

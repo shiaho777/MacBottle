@@ -156,7 +156,7 @@ MacBottle 的开关比表面看起来多得多。下面按使用场景分组,全
 
 ```
 MacBottleKit/Sources/MacBottleKit/Recipes/
-  steam/<AppID>.json       # 例:steam/2050650.json(黑神话:悟空)
+  steam/<AppID>.json       # 例:steam/2358720.json(黑神话:悟空)
   gog/<ProductID>.json     # 例:gog/1207658924.json(巫师 2)
   generic/<slug>.json      # 平台外的作品或零售安装器
 ```
