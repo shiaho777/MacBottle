@@ -49,6 +49,7 @@ struct AboutSection: View {
                             NSPasteboard.general.setString(versionText, forType: .string)
                         }
                         .buttonStyle(.link)
+                        .tint(AppColor.ink)
                         .font(.caption)
                     }
                 }

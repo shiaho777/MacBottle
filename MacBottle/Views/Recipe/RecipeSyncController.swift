@@ -50,7 +50,9 @@ final class RecipeSyncController {
 
     var phase: Phase = .idle
     var pending: Pending?
-    var selectedIDs: Set<String> = []
+    private(set) var selectedIDs: Set<String> = []
+    private(set) var appliedIDs: Set<String> = []
+    private(set) var errorsByID: [String: String] = [:]
     var applyProgress: (completed: Int, total: Int) = (0, 0)
     /// Last time `check()` completed, successfully or not. The toolbar
     /// uses this to show "Last checked X ago" in its tooltip.
@@ -72,7 +74,9 @@ final class RecipeSyncController {
     func check() {
         // Re-entrant clicks while a check is already in flight are
         // swallowed so the user doesn't spawn parallel requests.
-        guard !isBusy else { return }
+        guard !isBusy, pending == nil else { return }
+        appliedIDs.removeAll()
+        errorsByID.removeAll()
 
         phase = .checking
         Task { [weak self] in
@@ -109,32 +113,33 @@ final class RecipeSyncController {
                 "RecipeSyncController: check failed: \(error.localizedDescription)"
             )
             lastCheckedAt = Date()
-            self.phase = .failed(message: error.localizedDescription)
+            self.phase = .failed(message: Self.errorMessage(error))
             self.pending = nil
         }
     }
 
-    func toggle(_ id: String) {
-        if selectedIDs.contains(id) {
-            selectedIDs.remove(id)
-        } else {
-            selectedIDs.insert(id)
-        }
+    var canEditSelection: Bool {
+        pending != nil && !isBusy && phase != .done
     }
 
-    func selectAll() {
-        guard let pending else { return }
-        selectedIDs = Set(pending.result.changes.map(\.id))
+    var remainingIDs: Set<String> {
+        Set(pending?.result.changes.map(\.id) ?? []).subtracting(appliedIDs)
     }
 
-    func deselectAll() {
-        selectedIDs.removeAll()
+    func setSelected(_ selected: Bool, id: String) {
+        guard canEditSelection, remainingIDs.contains(id) else { return }
+        if selected { selectedIDs.insert(id) } else { selectedIDs.remove(id) }
+    }
+
+    func setAllSelected(_ selected: Bool) {
+        guard canEditSelection else { return }
+        selectedIDs = selected ? remainingIDs : []
     }
 
     /// Apply selected changes. Cleans up the pending state and
     /// invalidates the recipe cache so UI pickers refresh.
     func applySelection() {
-        guard let pending, !selectedIDs.isEmpty else { return }
+        guard canEditSelection, let pending, !selectedIDs.isEmpty else { return }
         let selected = pending.result.changes.filter { selectedIDs.contains($0.id) }
 
         phase = .applying
@@ -150,6 +155,10 @@ final class RecipeSyncController {
         selected: [RecipeChange],
         context: RecipeSyncService.CheckResult
     ) async {
+        defer {
+            store.invalidateCache()
+            NotificationCenter.default.post(name: .macbottleRecipesChanged, object: nil)
+        }
         do {
             let outcomes = try await service.apply(
                 changes: selected,
@@ -157,33 +166,32 @@ final class RecipeSyncController {
                 newETag: context.newETag,
                 progress: { [weak self] completed, total in
                     Task { @MainActor in
-                        self?.applyProgress = (completed, total)
+                        guard let self, self.phase == .applying, self.applyProgress.total == total,
+                              completed >= self.applyProgress.completed else { return }
+                        self.applyProgress = (completed, total)
                     }
                 }
             )
             applyProgress = (outcomes.count, selected.count)
 
-            let failed = outcomes.filter { !$0.success }
-            if failed.isEmpty {
+            for outcome in outcomes {
+                if outcome.success {
+                    appliedIDs.insert(outcome.change.id)
+                    errorsByID.removeValue(forKey: outcome.change.id)
+                } else {
+                    errorsByID[outcome.change.id] = outcome.error.map(Self.errorMessage)
+                        ?? String(localized: "sync.status.failed")
+                }
+            }
+            selectedIDs = Set(errorsByID.keys)
+            if errorsByID.isEmpty {
                 phase = .done
             } else {
-                phase = .failed(
-                    message: String(
-                        format: String(localized: "sync.apply.partialResult"),
-                        outcomes.count - failed.count,
-                        outcomes.count,
-                        failed.count
-                    )
-                )
+                phase = .failed(message: String(
+                    format: String(localized: "sync.apply.partialResult"),
+                    appliedIDs.count, appliedIDs.count + errorsByID.count, errorsByID.count
+                ))
             }
-
-            // Whether fully or partially applied, refresh the store so
-            // the program pickers pick up new recipes. Keep `pending`
-            // populated so the sheet stays up showing the final status
-            // — `dismiss()` clears it when the user is ready to close.
-            store.invalidateCache()
-            NotificationCenter.default.post(name: .macbottleRecipesChanged, object: nil)
-            selectedIDs.removeAll()
         } catch {
             Logger.wineKit.error(
                 "RecipeSyncController: apply failed: \(error.localizedDescription)"
@@ -192,9 +200,27 @@ final class RecipeSyncController {
         }
     }
 
+    private nonisolated static func errorMessage(_ error: Error) -> String {
+        guard let remote = error as? RemoteRecipeError else { return error.localizedDescription }
+        switch remote {
+        case .indexUnreachable(let cause), .recipeUnreachable(_, let cause):
+            switch (cause as? URLError)?.code {
+            case .notConnectedToInternet: return String(localized: "sync.error.offline")
+            case .timedOut: return String(localized: "sync.error.timeout")
+            default: return cause.localizedDescription
+            }
+        case .recipeChecksumMismatch: return String(localized: "sync.error.checksum")
+        case .indexMalformed, .recipeMalformed: return String(localized: "sync.error.invalid")
+        case .notModified: return String(localized: "sync.check.current")
+        }
+    }
+
     func dismiss() {
+        guard !isBusy else { return }
         pending = nil
         selectedIDs.removeAll()
+        errorsByID.removeAll()
+        appliedIDs.removeAll()
         phase = .idle
     }
 }

@@ -24,7 +24,7 @@ import MacBottleKit
 ///
 /// Presents each change as a row with a checkbox. The footer lets the
 /// user sync every selected change in one click; empty selection disables
-/// the primary action. The sheet dismisses itself on success.
+/// the primary action.
 struct RecipeSyncView: View {
     var controller: RecipeSyncController
     let pending: RecipeSyncController.Pending
@@ -37,7 +37,9 @@ struct RecipeSyncView: View {
             Divider()
             footer
         }
-        .frame(minWidth: 520, minHeight: 420)
+        .frame(minWidth: 480, idealWidth: 580, minHeight: 340, idealHeight: 440)
+        .background(AppColor.surface)
+        .interactiveDismissDisabled(isApplying)
     }
 
     // MARK: - Sections
@@ -45,21 +47,20 @@ struct RecipeSyncView: View {
     private var header: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("sync.title.updatesAvailable")
-                    .font(.headline)
+                Text(isDone ? "sync.title.completed" : "sync.title.updatesAvailable")
+                    .font(.title3.weight(.semibold))
                 Text(verbatim: summaryLine)
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Button(allSelected ? "sync.action.deselectAll" : "sync.action.selectAll") {
-                if allSelected {
-                    controller.deselectAll()
-                } else {
-                    controller.selectAll()
+            if controller.canEditSelection {
+                Button(allSelected ? "sync.action.deselectAll" : "sync.action.selectAll") {
+                    controller.setAllSelected(!allSelected)
                 }
+                .buttonStyle(.link)
+                .tint(AppColor.ink)
             }
-            .buttonStyle(.link)
         }
         .padding(16)
     }
@@ -68,61 +69,57 @@ struct RecipeSyncView: View {
         List(pending.result.changes) { change in
             ChangeRow(
                 change: change,
+                applied: controller.appliedIDs.contains(change.id),
+                error: controller.errorsByID[change.id],
+                canSelect: controller.canEditSelection,
                 isSelected: Binding(
                     get: { controller.selectedIDs.contains(change.id) },
-                    set: { _ in controller.toggle(change.id) }
+                    set: { controller.setSelected($0, id: change.id) }
                 )
             )
         }
         .listStyle(.inset)
+        .scrollContentBackground(.hidden)
+        .background(AppColor.canvas)
     }
 
     private var footer: some View {
-        HStack {
-            if case .applying = controller.phase {
-                ProgressView(
-                    value: Double(controller.applyProgress.completed),
-                    total: Double(max(controller.applyProgress.total, 1))
-                )
-                .frame(maxWidth: 200)
-                Text(verbatim: String(
-                    format: String(localized: "sync.progress.downloading"),
-                    controller.applyProgress.completed,
-                    controller.applyProgress.total
-                ))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            } else if case .done = controller.phase {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                Text("sync.progress.allApplied")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else if case .failed(let message) = controller.phase {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                Text(verbatim: message)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            Spacer()
-            Button(cancelLabel, role: .cancel) {
-                controller.dismiss()
-            }
-            .keyboardShortcut(.cancelAction)
-            .disabled(isApplying)
-
-            if !isDone {
-                Button(primaryActionLabel) {
-                    controller.applySelection()
+        VStack(alignment: .leading, spacing: AppSpacing.medium) {
+            if isApplying {
+                ProgressView(value: Double(controller.applyProgress.completed),
+                             total: Double(max(controller.applyProgress.total, 1))) {
+                    Text(verbatim: String(format: String(localized: "sync.progress.applying"),
+                                          controller.applyProgress.completed, controller.applyProgress.total))
                 }
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
-                .disabled(controller.selectedIDs.isEmpty || isApplying)
+            } else if case .failed(let message) = controller.phase {
+                Label(message, systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                if isDone {
+                    Label(String(format: String(localized: "sync.applied.count"), controller.appliedIDs.count),
+                          systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.primary)
+                }
+                Spacer()
+                if isDone {
+                    Button("sync.action.close") { controller.dismiss() }
+                        .appPrimaryButton()
+                        .keyboardShortcut(.defaultAction)
+                } else {
+                    Button("sync.action.cancel", role: .cancel) { controller.dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                        .disabled(isApplying)
+                    Button(primaryActionLabel) { controller.applySelection() }
+                        .keyboardShortcut(.defaultAction)
+                        .appPrimaryButton()
+                        .disabled(controller.selectedIDs.isEmpty || isApplying)
+                }
             }
         }
-        .padding(16)
+        .padding(AppSpacing.large)
     }
 
     // MARK: - Derived
@@ -138,7 +135,7 @@ struct RecipeSyncView: View {
     }
 
     private var allSelected: Bool {
-        controller.selectedIDs.count == pending.result.changes.count
+        !controller.remainingIDs.isEmpty && controller.selectedIDs == controller.remainingIDs
     }
 
     private var isApplying: Bool {
@@ -151,12 +148,11 @@ struct RecipeSyncView: View {
         return false
     }
 
-    private var cancelLabel: LocalizedStringKey {
-        isDone ? "sync.action.close" : "sync.action.cancel"
-    }
-
     private var primaryActionLabel: String {
-        controller.selectedIDs.count == pending.result.changes.count
+        if !controller.selectedIDs.isEmpty && controller.selectedIDs.isSubset(of: controller.errorsByID.keys) {
+            return String(format: String(localized: "sync.retry.count"), controller.selectedIDs.count)
+        }
+        return controller.selectedIDs.count == pending.result.changes.count
             ? String(localized: "sync.action.syncAll")
             : String(format: String(localized: "sync.action.syncSelected"), controller.selectedIDs.count)
     }
@@ -166,35 +162,54 @@ struct RecipeSyncView: View {
 
 private struct ChangeRow: View {
     let change: RecipeChange
+    let applied: Bool
+    let error: String?
+    let canSelect: Bool
     @Binding var isSelected: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
-            Toggle("", isOn: $isSelected)
-                .labelsHidden()
-                .toggleStyle(.checkbox)
-
-            iconView
-                .frame(width: 44, height: 44)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .strokeBorder(.separator, lineWidth: 0.5)
-                )
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: change.title)
-                    .font(.body)
-                Text(verbatim: change.id)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        Group {
+            if applied {
+                HStack(spacing: AppSpacing.medium) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(AppColor.symbol)
+                        .accessibilityLabel(Text("sync.status.applied"))
+                    rowContent
+                }
+                .accessibilityElement(children: .combine)
+            } else {
+                Toggle(isOn: $isSelected) { rowContent }
+                    .toggleStyle(.checkbox)
+                    .disabled(!canSelect)
             }
-            Spacer()
+        }
+        .padding(.vertical, AppSpacing.tiny)
+    }
+
+    private var rowContent: some View {
+        HStack(spacing: AppSpacing.medium) {
+            iconView
+                .frame(width: 64, height: 36)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: change.title)
+                    .font(.body.weight(.medium))
+                if change.title != change.id {
+                    Text(verbatim: change.id)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+                if let error {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 4)
             KindBadge(kind: change.kind)
         }
-        .padding(.vertical, 4)
         .contentShape(Rectangle())
-        .onTapGesture { isSelected.toggle() }
     }
 
     @ViewBuilder
@@ -215,7 +230,7 @@ private struct ChangeRow: View {
 
     private var placeholder: some View {
         ZStack {
-            Rectangle().fill(.quaternary)
+            Rectangle().fill(AppColor.tint)
             Image(systemName: "gamecontroller")
                 .foregroundStyle(.secondary)
         }
@@ -226,12 +241,7 @@ private struct KindBadge: View {
     let kind: RecipeChange.Kind
 
     var body: some View {
-        Text(verbatim: label)
-            .font(.caption.weight(.medium))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(color.opacity(0.18), in: Capsule())
-            .foregroundStyle(color)
+        StatusPill(title: label, systemImage: symbol)
     }
 
     private var label: String {
@@ -242,11 +252,11 @@ private struct KindBadge: View {
         }
     }
 
-    private var color: Color {
+    private var symbol: String {
         switch kind {
-        case .added:   return .green
-        case .updated: return .blue
-        case .removed: return .red
+        case .added:   return "plus"
+        case .updated: return "arrow.triangle.2.circlepath"
+        case .removed: return "minus"
         }
     }
 }

@@ -30,7 +30,7 @@ struct LogTextView: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSTextView.scrollableTextView()
         scrollView.hasVerticalScroller = true
-        scrollView.hasHorizontalScroller = true
+        scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
         scrollView.borderType = .noBorder
         scrollView.drawsBackground = false
@@ -52,7 +52,7 @@ struct LogTextView: NSViewRepresentable {
         textView.isAutomaticSpellingCorrectionEnabled = false
         textView.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
         textView.textColor = NSColor.labelColor
-        textView.backgroundColor = NSColor.textBackgroundColor
+        textView.backgroundColor = NSColor(AppColor.surface)
         textView.drawsBackground = true
         textView.textContainerInset = NSSize(width: 10, height: 10)
         textView.textContainer?.widthTracksTextView = true
@@ -64,27 +64,31 @@ struct LogTextView: NSViewRepresentable {
         textView.isVerticallyResizable = true
         textView.minSize = NSSize(width: 0, height: 0)
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-        textView.string = text
-        context.coordinator.textView = textView
         return scrollView
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         guard let textView = scrollView.documentView as? NSTextView else { return }
-        context.coordinator.textView = textView
-
-        if textView.string != text {
-            let previous = textView.string
+        let changed = textView.string != text
+        if changed {
+            let origin = scrollView.contentView.bounds.origin
+            let selection = textView.selectedRange()
             textView.string = text
-            if autoScroll || previous.isEmpty {
-                textView.scrollToEndOfDocument(nil)
+            let length = (text as NSString).length
+            let start = min(selection.location, length)
+            textView.setSelectedRange(NSRange(location: start, length: min(selection.length, length - start)))
+            if !autoScroll {
+                scrollView.contentView.scroll(to: origin)
+                scrollView.reflectScrolledClipView(scrollView.contentView)
             }
-        } else if autoScroll {
+        }
+        if autoScroll && (changed || !context.coordinator.wasFollowing) {
             textView.scrollToEndOfDocument(nil)
         }
+        context.coordinator.wasFollowing = autoScroll
     }
 
     final class Coordinator {
-        weak var textView: NSTextView?
+        var wasFollowing = false
     }
 }

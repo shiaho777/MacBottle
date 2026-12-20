@@ -38,6 +38,7 @@ struct ContentView: View {
     @State private var libraryResetToken = Int(Date().timeIntervalSince1970)
     @State private var currentEngineID = WineEngineRegistry.shared.current.identifier
     @State private var engineBusy = false
+    @State private var recipeSync = RecipeSyncController()
     @State private var engineError: String?
     @State private var setupStartsAtDownload = false
 
@@ -68,25 +69,26 @@ struct ContentView: View {
                         } else {
                             StatusPill(
                                 title: MacBottleTheme.engineLabel(for: currentEngineID),
-                                systemImage: "cpu",
-                                color: MacBottleTheme.engineColor(for: currentEngineID)
+                                systemImage: "cpu"
                             )
                         }
                     }
+                    .disabled(engineBusy)
                     .help("toolbar.engine.help")
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    RecipeSyncToolbarButton()
+                    RecipeSyncToolbarButton(controller: recipeSync)
                 }
             }
         }
+        .modifier(RecipeSyncPresentation(controller: recipeSync))
         .sheet(isPresented: $showBottleCreation) {
             BottleCreationView(newlyCreatedBottleURL: $newlyCreatedBottleURL)
         }
         .sheet(isPresented: $showSetup, onDismiss: resetSetupStart) {
             SetupView(
                 showSetup: $showSetup,
-                firstTime: false,
+                firstTime: !EngineInstaller.isEngineInstalled(),
                 initialPath: setupStartsAtDownload ? [.engineDownload] : []
             )
         }
@@ -187,27 +189,21 @@ struct ContentView: View {
     var sidebar: some View {
         ScrollViewReader { proxy in
             List(selection: $selection) {
-                Section {
-                    HStack {
-                        Text("sidebar.discover")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                    }
-                    .selectionDisabled(true)
+                Section("sidebar.discover") {
                     Label("sidebar.library", systemImage: "square.grid.2x2.fill")
+                        .modifier(SidebarSelectionStyle(selected: selection == .library))
                         .tag(SidebarSelection.library)
                     Label("sidebar.activity", systemImage: "waveform.path.ecg")
+                        .modifier(SidebarSelectionStyle(selected: selection == .activity))
                         .tag(SidebarSelection.activity)
                 }
-                Section {
-                    HStack {
-                        Text("sidebar.bottles")
-                            .font(.caption.weight(.semibold))
+                Section("sidebar.bottles") {
+                    if !bottleFilter.isEmpty && filteredBottles.isEmpty {
+                        Text("sidebar.bottles.noMatches")
+                            .font(.callout)
                             .foregroundStyle(.secondary)
-                        Spacer()
+                            .selectionDisabled(true)
                     }
-                    .selectionDisabled(true)
                     ForEach(filteredBottles) { bottle in
                         if bottle.inFlight {
                             HStack(spacing: 8) {
@@ -236,6 +232,8 @@ struct ContentView: View {
             .animation(.default, value: bottleVM.bottles)
             .animation(.default, value: bottleFilter)
             .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            .background(AppColor.surface)
             .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 320)
             .searchable(text: $bottleFilter, placement: .sidebar, prompt: "sidebar.bottles.search")
             .safeAreaInset(edge: .bottom) {
@@ -265,13 +263,15 @@ struct ContentView: View {
                             .labelStyle(.iconOnly)
                     }
                     .buttonStyle(.borderless)
+                    .tint(AppColor.ink)
                     .help("settings.open")
                     .accessibilityLabel(Text("settings.title"))
                 }
                 .buttonStyle(.borderless)
+                .tint(AppColor.ink)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(.bar)
+                .background(AppColor.surface)
             }
             .onChange(of: newlyCreatedBottleURL) { _, url in
                 guard let url else { return }

@@ -35,7 +35,7 @@ struct RosettaView: View {
             if failed {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.largeTitle)
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(AppColor.symbol)
                 Text("setup.rosetta.fail")
                     .multilineTextAlignment(.center)
             } else {
@@ -51,7 +51,7 @@ struct RosettaView: View {
                         failed = false
                         attempt += 1
                     }
-                    .buttonStyle(.borderedProminent)
+                    .appPrimaryButton()
                     .keyboardShortcut(.defaultAction)
                 }
             }

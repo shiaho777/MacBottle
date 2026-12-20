@@ -42,7 +42,7 @@ struct WinetricksView: View {
 
     private var selectedVerb: WinetricksVerb? {
         guard let selectedTrick else { return nil }
-        return winetricks?.flatMap(\.verbs).first { $0.id == selectedTrick }
+        return filteredVerbs.first { $0.id == selectedTrick }
     }
 
     var body: some View {
@@ -75,10 +75,10 @@ struct WinetricksView: View {
                         Divider()
 
                         if filteredVerbs.isEmpty {
-                            ContentUnavailableView(
-                                "winetricks.empty.title",
+                            EmptyStateCard(
                                 systemImage: "wrench.and.screwdriver",
-                                description: Text("winetricks.empty.message")
+                                title: "winetricks.empty.title",
+                                message: "winetricks.empty.message"
                             )
                         } else {
                             Table(filteredVerbs, selection: $selectedTrick) {
@@ -89,6 +89,7 @@ struct WinetricksView: View {
                     }
                 }
             }
+            .background(AppBackground())
             .navigationTitle("winetricks.title")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -100,7 +101,7 @@ struct WinetricksView: View {
                     Button("button.run") {
                         runSelected()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .appPrimaryButton()
                     .disabled(selectedVerb == nil)
                 }
             }

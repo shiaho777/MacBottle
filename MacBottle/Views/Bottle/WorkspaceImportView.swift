@@ -89,7 +89,7 @@ struct WorkspaceImportView: View {
                     TextField("workspace.entryName.placeholder", text: $entryName)
                 }
             }
-            .formStyle(.grouped)
+            .appGroupedForm()
             .navigationTitle("workspace.import.title")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -102,6 +102,7 @@ struct WorkspaceImportView: View {
                     Button("workspace.import.create") {
                         submit()
                     }
+                    .appPrimaryButton()
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canSubmit || isImporting)
                 }

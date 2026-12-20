@@ -121,7 +121,7 @@ struct PinView: View {
                 .frame(width: 52, height: 52)
                 .background(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(.quaternary)
+                        .fill(AppColor.tint)
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .scaleEffect(opening ? 1.15 : 1)
@@ -129,7 +129,7 @@ struct PinView: View {
 
                 Image(systemName: "play.circle.fill")
                     .symbolRenderingMode(.palette)
-                    .foregroundStyle(.white, Color.accentColor)
+                    .foregroundStyle(AppColor.onAccent, AppColor.accent)
                     .font(.system(size: 18))
                     .offset(x: 4, y: 4)
             }
@@ -143,21 +143,12 @@ struct PinView: View {
         .padding(10)
         .background {
             RoundedRectangle(cornerRadius: MacBottleTheme.cardRadius, style: .continuous)
-                .fill(
-                    isDropTargeted
-                        ? Color.accentColor.opacity(0.22)
-                        : (isSelected ? Color.accentColor.opacity(0.16) : Color(nsColor: .controlBackgroundColor))
-                )
+                .fill(isDropTargeted || isSelected ? AppColor.tint : AppColor.surface)
         }
         .overlay {
+            let active = isDropTargeted || isSelected || launchCoordinator.isLaunching(programURL: program.url)
             RoundedRectangle(cornerRadius: MacBottleTheme.cardRadius, style: .continuous)
-                .strokeBorder(
-                    isDropTargeted || isSelected || launchCoordinator.isLaunching(programURL: program.url)
-                        ? Color.accentColor.opacity(0.95)
-                        : Color(nsColor: .separatorColor).opacity(0.35),
-                    lineWidth: (isDropTargeted || isSelected
-                        || launchCoordinator.isLaunching(programURL: program.url)) ? 2 : 1
-                )
+                .strokeBorder(active ? AppColor.accent : AppColor.border, lineWidth: active ? 2 : 1)
         }
         .overlay(alignment: .top) {
             if launchCoordinator.isLaunching(programURL: program.url) {

@@ -153,7 +153,7 @@ struct ProgramView: View {
                     if javaRuntimes.isEmpty {
                         Text("nativeJava.noRuntime")
                             .font(.caption)
-                            .foregroundStyle(Color.primary)
+                            .foregroundStyle(AppColor.ink)
                     } else {
                         Picker("nativeJava.jdk", selection: nativeJavaSelection) {
                             Text("nativeJava.auto").tag("")
@@ -207,7 +207,7 @@ struct ProgramView: View {
             EnvironmentArgView(program: program, isExpanded: $envArgsSectionExpanded)
                 .id(program.url)
         }
-        .formStyle(.grouped)
+        .appGroupedForm()
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -215,7 +215,7 @@ struct ProgramView: View {
                 } label: {
                     Label("programs.run", systemImage: "play.fill")
                 }
-                .buttonStyle(.borderedProminent)
+                .appPrimaryButton()
                 .disabled(launchCoordinator.isLaunching(programURL: program.url))
                 .keyboardShortcut("r", modifiers: .command)
                 .help("programs.run")
@@ -348,7 +348,7 @@ struct ProgramView: View {
         HStack(alignment: .center, spacing: 16) {
             ZStack {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color.secondary.opacity(0.12))
+                    .fill(AppColor.tint)
                 if let cachedIconImage {
                     cachedIconImage
                         .resizable()

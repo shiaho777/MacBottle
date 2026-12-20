@@ -22,8 +22,8 @@ import MacBottleKit
 struct ActivityCenterView: View {
     @Binding var selection: SidebarSelection?
     @State private var coordinator = ProgramLaunchCoordinator.shared
-    @State private var bottles: [Bottle] = []
-    @State private var refreshToken = 0
+    @State private var runningBottles: [RunningBottle] = []
+    @State private var engineID = WineEngineRegistry.shared.current.identifier
 
     private struct RunningBottle: Identifiable {
         let bottle: Bottle
@@ -31,18 +31,12 @@ struct ActivityCenterView: View {
         var id: URL { bottle.url }
     }
 
-    private var runningBottles: [RunningBottle] {
-        _ = refreshToken
-        return bottles.compactMap { bottle in
-            let count = BottleProcessRegistry.shared.registeredProcesses(for: bottle).count
-            return count > 0 ? RunningBottle(bottle: bottle, count: count) : nil
-        }
-    }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: MacBottleTheme.sectionSpacing) {
-                currentActivity
+                if coordinator.phase != .idle {
+                    currentActivity
+                }
                 metrics
                 runningSection
             }
@@ -50,12 +44,21 @@ struct ActivityCenterView: View {
         }
         .background(AppBackground())
         .navigationTitle("activity.title")
+        .onReceive(NotificationCenter.default.publisher(for: WineEngineRegistry.engineDidChangeNotification)) { _ in
+            engineID = WineEngineRegistry.shared.current.identifier
+        }
         .task {
             while !Task.isCancelled {
-                bottles = BottleVM.shared.bottles
-                refreshToken += 1
+                refreshProcesses()
                 try? await Task.sleep(for: .seconds(2))
             }
+        }
+    }
+
+    private func refreshProcesses() {
+        runningBottles = BottleVM.shared.bottles.compactMap { bottle in
+            let count = BottleProcessRegistry.shared.registeredProcesses(for: bottle).count
+            return count > 0 ? RunningBottle(bottle: bottle, count: count) : nil
         }
     }
 
@@ -65,26 +68,23 @@ struct ActivityCenterView: View {
 
     private var metrics: some View {
         LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 10)],
+            columns: Array(repeating: GridItem(.flexible(), spacing: AppSpacing.medium), count: 3),
             spacing: 10
         ) {
             MetricTile(
                 title: "activity.metrics.bottles",
                 value: "\(runningBottles.count)",
-                systemImage: "shippingbox.fill",
-                tint: .orange
+                systemImage: "shippingbox.fill"
             )
             MetricTile(
                 title: "activity.metrics.processes",
                 value: "\(runningProcessCount)",
-                systemImage: "gearshape.2.fill",
-                tint: .blue
+                systemImage: "gearshape.2.fill"
             )
             MetricTile(
                 title: "activity.metrics.engine",
-                value: MacBottleTheme.engineLabel(for: WineEngineRegistry.shared.current.identifier),
-                systemImage: "cpu",
-                tint: .purple
+                value: MacBottleTheme.engineLabel(for: engineID),
+                systemImage: "cpu"
             )
         }
     }
@@ -99,7 +99,7 @@ struct ActivityCenterView: View {
                     Text(activityMessage)
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        .textSelection(.enabled)
                 }
                 Spacer(minLength: 8)
                 if coordinator.phase.isActive {
@@ -120,11 +120,11 @@ struct ActivityCenterView: View {
                 .font(.title2)
         case .failed:
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(AppColor.symbol)
                 .font(.title2)
         default:
             Image(systemName: "play.circle.fill")
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(AppColor.symbol)
                 .font(.title2)
         }
     }
@@ -163,14 +163,7 @@ struct ActivityCenterView: View {
             if runningBottles.isEmpty {
                 SurfaceCard(padding: 18) {
                     HStack(spacing: 14) {
-                        ZStack {
-                            Circle()
-                                .fill(Color.secondary.opacity(0.12))
-                            Image(systemName: "moon.zzz.fill")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(width: 38, height: 38)
+                        AppIconTile(systemImage: "moon.zzz.fill", size: 38)
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text("activity.running.empty")
@@ -192,7 +185,7 @@ struct ActivityCenterView: View {
                 ForEach(runningBottles) { entry in
                     HStack(spacing: 12) {
                         Image(systemName: "shippingbox.fill")
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(AppColor.symbol)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entry.bottle.settings.name)
                                 .font(.body.weight(.medium))
@@ -210,17 +203,15 @@ struct ActivityCenterView: View {
                             selection = .bottle(entry.bottle.url)
                         }
                         .buttonStyle(.borderless)
+                        .tint(AppColor.ink)
                         Button("bottle.bar.forceStop", role: .destructive) {
                             BottleForceStop.forceStop(bottle: entry.bottle, reason: "activity")
-                            refreshToken += 1
+                            refreshProcesses()
                         }
                         .buttonStyle(.borderless)
                     }
                     .padding(12)
-                    .background {
-                        RoundedRectangle(cornerRadius: MacBottleTheme.compactRadius, style: .continuous)
-                            .fill(.background.secondary)
-                    }
+                    .appCard()
                 }
             }
         }

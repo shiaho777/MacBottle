@@ -21,10 +21,10 @@ import MacBottleKit
 import os.log
 
 struct BottleProcess: Identifiable {
-    var pid: String
-    var procName: String
+    let pid: Int
+    let procName: String
 
-    var id: String { pid }
+    var id: Int { pid }
 }
 
 struct RunningProcessesView: View {
@@ -34,18 +34,21 @@ struct RunningProcessesView: View {
     @State private var processSortOrder = [KeyPathComparator(\BottleProcess.pid)]
     @State private var selectedProcess: BottleProcess.ID?
     @State private var hasLoaded = false
+    @State private var refreshing = false
+    @State private var failure: String?
 
     var body: some View {
         ZStack {
             if !hasLoaded {
-                HStack(alignment: .center) {
-                    Spacer()
-                    VStack(alignment: .center) {
-                        ProgressView()
-                            .padding()
-                        Text("process.table.loading")
-                    }
-                    Spacer()
+                ProgressView("process.table.loading")
+            } else if let failure {
+                ContentUnavailableView {
+                    Label("process.table.error", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(verbatim: failure).textSelection(.enabled)
+                } actions: {
+                    Button("process.table.refresh", action: refreshProcesses)
+                        .disabled(refreshing)
                 }
             } else if processes.isEmpty {
                 EmptyStateCard(
@@ -58,8 +61,14 @@ struct RunningProcessesView: View {
                 }
             } else {
                 VStack {
-                    Table(processes, selection: $selectedProcess, sortOrder: $processSortOrder) {
-                        TableColumn("process.table.pid", value: \.pid)
+                    Table(
+                        processes.sorted(using: processSortOrder),
+                        selection: $selectedProcess,
+                        sortOrder: $processSortOrder
+                    ) {
+                        TableColumn("process.table.pid", value: \.pid) { process in
+                            Text(verbatim: String(process.pid)).monospacedDigit()
+                        }
                         TableColumn("process.table.executable", value: \.procName)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -70,6 +79,7 @@ struct RunningProcessesView: View {
                         Button("process.table.refresh") {
                             refreshProcesses()
                         }
+                        .disabled(refreshing)
                         Button("process.table.kill") {
                             Task.detached(priority: .userInitiated) {
                                 await killProcess()
@@ -88,22 +98,21 @@ struct RunningProcessesView: View {
                 }
             }
         }
-        .onAppear {
-            Task.detached(priority: .userInitiated) {
-                await fetchProcesses()
-            }
-        }
+        .task { await fetchProcesses() }
     }
 
     private func refreshProcesses() {
-        Task.detached(priority: .userInitiated) {
-            await fetchProcesses()
-        }
+        Task { await fetchProcesses() }
     }
 
     @MainActor
     func fetchProcesses() async {
-        defer { hasLoaded = true }
+        guard !refreshing else { return }
+        refreshing = true
+        defer {
+            refreshing = false
+            hasLoaded = true
+        }
         var newProcessList = [BottleProcess]()
         let output: String?
 
@@ -111,7 +120,8 @@ struct RunningProcessesView: View {
             output = try await Wine.runWine(["tasklist.exe", "/fo", "csv", "/nh"], bottle: bottle)
         } catch {
             Logger.uiLogger.error("Error running tasklist.exe: \(error.localizedDescription)")
-            output = ""
+            failure = error.localizedDescription
+            return
         }
 
         let quotes = CharacterSet(charactersIn: "\"")
@@ -120,21 +130,26 @@ struct RunningProcessesView: View {
             let lineParts = line.split(separator: ",", omittingEmptySubsequences: true)
             if lineParts.count > 1 {
                 let procName = String(lineParts[0]).trimmingCharacters(in: quotes)
-                let pid = String(lineParts[1]).trimmingCharacters(in: quotes)
+                guard let pid = Int(String(lineParts[1]).trimmingCharacters(in: quotes)) else { continue }
                 newProcessList.append(BottleProcess(pid: pid, procName: procName))
             }
         }
+        failure = nil
         processes = newProcessList
+        if !processes.contains(where: { $0.id == selectedProcess }) {
+            selectedProcess = nil
+        }
     }
 
     @MainActor
     func killProcess() async {
         if let thisProcess = processes.first(where: { $0.id == selectedProcess }) {
             do {
-                try await Wine.runWine(["taskkill.exe", "/PID", thisProcess.pid, "/F"], bottle: bottle)
+                try await Wine.runWine(["taskkill.exe", "/PID", String(thisProcess.pid), "/F"], bottle: bottle)
                 try await Task.sleep(for: .milliseconds(500))
             } catch {
-                Logger.uiLogger.error("Error running taskkill.exe: \(error.localizedDescription)")
+                failure = error.localizedDescription
+                return
             }
             await fetchProcesses()
         }

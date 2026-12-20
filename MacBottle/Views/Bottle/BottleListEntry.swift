@@ -29,39 +29,8 @@ struct BottleListEntry: View {
     @State private var name: String = ""
     @State private var runningCount = 0
 
-    private var avatarTint: Color {
-        let palette: [Color] = [.orange, .pink, .purple, .blue, .teal, .green]
-        let sum = bottle.settings.name.unicodeScalars.reduce(0) { $0 + Int($1.value) }
-        return palette[sum % palette.count]
-    }
-
     private var bottleAvatar: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [avatarTint.opacity(0.95), avatarTint.opacity(0.62)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-            Image(systemName: bottle.isAvailable ? "shippingbox.fill" : "shippingbox")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.white.opacity(bottle.isAvailable ? 1 : 0.65))
-        }
-        .frame(width: 24, height: 24)
-        .overlay(alignment: .bottomTrailing) {
-            if runningCount > 0 {
-                Circle()
-                    .fill(Color.green)
-                    .frame(width: 7, height: 7)
-                    .overlay {
-                        Circle().strokeBorder(.background, lineWidth: 1.5)
-                    }
-                    .offset(x: 2, y: 2)
-            }
-        }
-        .accessibilityHidden(true)
+        AppIconTile(systemImage: bottle.isAvailable ? "shippingbox.fill" : "shippingbox", size: 24)
     }
 
     var body: some View {
@@ -70,19 +39,13 @@ struct BottleListEntry: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
                     Text(name)
+                        .modifier(SidebarSelectionStyle(selected: selection == .bottle(bottle.url)))
                         .lineLimit(1)
                     if runningCount > 0 {
-                        Text(verbatim: "\(runningCount)")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.green)
-                            .padding(.horizontal, 4)
-                            .background(Color.green.opacity(0.12), in: Capsule())
+                        StatusPill(title: "\(runningCount)", systemImage: "play.fill")
                     }
                 }
                 HStack(spacing: 4) {
-                    Circle()
-                        .fill(MacBottleTheme.engineColor(for: bottle.settings.engineID))
-                        .frame(width: 5, height: 5)
                     Text(MacBottleTheme.engineLabel(for: bottle.settings.engineID))
                         .font(.caption2)
                         .foregroundStyle(.secondary)

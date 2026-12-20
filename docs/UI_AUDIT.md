@@ -239,10 +239,9 @@ native macOS vocabulary.
   light and dark at 1180 × 720, plus Library and Bottle at the 860 × 560
   minimum. No clipping or duplicate headings found.
 
-### Known trade-off
+### Program browsing state
 
-The custom bottle tab bar recreates the Games view when switching away
-from it, so the local program filter/search resets. Bottle data, pins,
-and launch state are unaffected. Keeping every tab alive would either
-keep hidden `searchable` fields in the toolbar or run Activity polling
-in the background, so the reset is the safer default for now.
+The bottle now owns the program pane, search, filters, layout, and sort
+order. Switching between tabs restores those choices within the same
+bottle. The Activity pane also retains its selection, and the launch
+error banner opens Activity directly on Run Logs.

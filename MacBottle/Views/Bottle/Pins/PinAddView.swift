@@ -30,23 +30,20 @@ struct PinAddView: View {
             VStack(spacing: 10) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                        .strokeBorder(AppColor.accent, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                         .frame(width: 52, height: 52)
                     Image(systemName: "plus")
                         .font(.title2.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppColor.symbol)
                 }
                 Text("pin.add")
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppColor.ink)
                     .lineLimit(2, reservesSpace: true)
             }
             .frame(width: 104, height: 110)
             .padding(10)
-            .background {
-                RoundedRectangle(cornerRadius: MacBottleTheme.cardRadius, style: .continuous)
-                    .fill(.background.secondary.opacity(0.55))
-            }
+            .appCard()
         }
         .buttonStyle(.plain)
         .sheet(isPresented: $showingSheet) {

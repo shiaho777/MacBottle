@@ -26,7 +26,7 @@ struct BottleCreationView: View {
     @State private var newBottleVersion: WinVersion = .win10
     @State private var newBottleURL: URL = UserDefaults.standard.url(forKey: "defaultBottleLocation")
                                            ?? BottleData.defaultBottleDir
-    @State private var nameValid: Bool = false
+    private var trimmedName: String { newBottleName.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     @Environment(\.dismiss) private var dismiss
 
@@ -34,9 +34,6 @@ struct BottleCreationView: View {
         NavigationStack {
             Form {
                 TextField("create.name", text: $newBottleName)
-                    .onChange(of: newBottleName) { _, name in
-                        nameValid = !name.isEmpty
-                    }
 
                 Picker("create.win", selection: $newBottleVersion) {
                     ForEach(WinVersion.allCases.reversed(), id: \.self) {
@@ -54,7 +51,7 @@ struct BottleCreationView: View {
                     panel.canChooseDirectories = true
                     panel.allowsMultipleSelection = false
                     panel.canCreateDirectories = true
-                    panel.directoryURL = BottleData.containerDir
+                    panel.directoryURL = newBottleURL
                     panel.begin { result in
                         if result == .OK, let url = panel.urls.first {
                             newBottleURL = url
@@ -62,7 +59,7 @@ struct BottleCreationView: View {
                     }
                 }
             }
-            .formStyle(.grouped)
+            .appGroupedForm()
             .navigationTitle("create.title")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -75,8 +72,9 @@ struct BottleCreationView: View {
                     Button("create.create") {
                         submit()
                     }
+                    .appPrimaryButton()
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!nameValid)
+                    .disabled(trimmedName.isEmpty)
                 }
             }
             .onSubmit {
@@ -88,7 +86,8 @@ struct BottleCreationView: View {
     }
 
     func submit() {
-        newlyCreatedBottleURL = BottleVM.shared.createNewBottle(bottleName: newBottleName,
+        guard !trimmedName.isEmpty else { return }
+        newlyCreatedBottleURL = BottleVM.shared.createNewBottle(bottleName: trimmedName,
                                                                 winVersion: newBottleVersion,
                                                                 bottleURL: newBottleURL)
         dismiss()

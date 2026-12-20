@@ -62,6 +62,8 @@ struct BottleView: View {
     @State private var launchCoordinator = ProgramLaunchCoordinator.shared
     @State private var path = NavigationPath()
     @State private var tab: BottleTab = BottleView.initialTab
+    @State private var browser = ProgramBrowserOptions()
+    @State private var activityPane = BottleActivityTab.initialPane
     @State private var selectedProgramURL: URL?
     @State private var showWinetricksSheet = false
     @State private var showWorkspaceImport = false
@@ -112,6 +114,7 @@ struct BottleView: View {
                 BottleTabBar(selection: $tab)
                 Divider()
                     .opacity(0.55)
+                launchStatusBanner
                 selectedTab
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -158,18 +161,17 @@ struct BottleView: View {
         case .overview:
             overviewTab
         case .games:
-            ProgramsView(bottle: bottle, path: $path, browsePrograms: runExternalProgram)
+            ProgramsView(bottle: bottle, path: $path, browsePrograms: runExternalProgram, browser: $browser)
         case .settings:
             ConfigView(bottle: bottle)
         case .activity:
-            BottleActivityTab(bottle: bottle)
+            BottleActivityTab(bottle: bottle, pane: $activityPane)
         }
     }
 
     private var overviewTab: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: MacBottleTheme.sectionSpacing) {
-                launchStatusBanner
                 BottleHeroHeader(bottle: bottle)
                 metricsGrid
                 continuePlayingCard
@@ -194,35 +196,29 @@ struct BottleView: View {
     }
 
     private var metricsGrid: some View {
-        LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 10)],
-            spacing: 10
-        ) {
-            MetricTile(
-                title: "bottle.metrics.programs",
-                value: "\(bottle.programs.count)",
-                systemImage: "app.fill",
-                tint: .blue
-            )
-            MetricTile(
-                title: "bottle.metrics.pins",
-                value: "\(bottle.pinnedPrograms.count)",
-                systemImage: "pin.fill",
-                tint: .orange
-            )
-            MetricTile(
-                title: "bottle.metrics.windows",
-                value: bottle.settings.windowsVersion.pretty(),
-                systemImage: "desktopcomputer",
-                tint: .teal
-            )
-            MetricTile(
-                title: "bottle.metrics.engine",
-                value: MacBottleTheme.engineLabel(for: bottle.settings.engineID),
-                systemImage: "cpu",
-                tint: .purple
-            )
+        HStack(spacing: AppSpacing.medium) {
+            Button {
+                showPrograms(.all)
+            } label: {
+                MetricTile(title: "bottle.metrics.programs", value: "\(bottle.programs.count)",
+                           systemImage: "app.fill")
+            }
+            Button {
+                showPrograms(.pinned)
+            } label: {
+                MetricTile(title: "bottle.metrics.pins", value: "\(bottle.pinnedPrograms.count)",
+                           systemImage: "pin.fill")
+            }
         }
+        .buttonStyle(.plain)
+    }
+
+    private func showPrograms(_ filter: ProgramFilter) {
+        browser.pane = .library
+        browser.filter = filter
+        browser.searchText = ""
+        browser.hideSystemNoise = false
+        tab = .games
     }
 
     @ViewBuilder
@@ -230,14 +226,7 @@ struct BottleView: View {
         if let program = primaryProgram {
             SurfaceCard(padding: 16) {
                 HStack(spacing: 16) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: MacBottleTheme.tileRadius, style: .continuous)
-                            .fill(Color.accentColor.opacity(0.16))
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 22, weight: .semibold))
-                            .foregroundStyle(Color.accentColor)
-                    }
-                    .frame(width: 52, height: 52)
+                    AppIconTile(systemImage: "play.fill", size: 52)
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text("bottle.continue.title")
@@ -264,7 +253,7 @@ struct BottleView: View {
                     } label: {
                         Label("bottle.continue.play", systemImage: "play.fill")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .appPrimaryButton()
                     .controlSize(.large)
                 }
             }
@@ -325,8 +314,7 @@ struct BottleView: View {
                     } label: {
                         Label(primaryActionTitle, systemImage: "play.fill")
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Color.accentColor)
+                    .appPrimaryButton()
                     .disabled(programLoading || !bottle.isAvailable)
                     .keyboardShortcut("r", modifiers: .command)
                 }
@@ -494,7 +482,6 @@ struct BottleView: View {
             EmptyView()
         case .warming(let bottleName):
             launchBanner(
-                tint: .blue,
                 systemImage: "flame.fill",
                 title: String(localized: "bottle.launch.warming"),
                 message: String(format: String(localized: "bottle.launch.warming.message %@"), bottleName),
@@ -502,7 +489,6 @@ struct BottleView: View {
             )
         case .provisioning(let programName, let detail):
             launchBanner(
-                tint: .blue,
                 systemImage: "shippingbox.fill",
                 title: String(localized: "bottle.launch.provisioning"),
                 message: "\(programName) · \(detail)",
@@ -510,7 +496,6 @@ struct BottleView: View {
             )
         case .launching(let programName, _):
             launchBanner(
-                tint: .accentColor,
                 systemImage: "play.circle.fill",
                 title: String(localized: "bottle.launch.launching"),
                 message: programName,
@@ -518,7 +503,6 @@ struct BottleView: View {
             )
         case .launched(let programName):
             launchBanner(
-                tint: .green,
                 systemImage: "checkmark.circle.fill",
                 title: String(localized: "bottle.launch.launched"),
                 message: programName,
@@ -526,7 +510,6 @@ struct BottleView: View {
             )
         case .failed(let programName, let message):
             launchBanner(
-                tint: .red,
                 systemImage: "exclamationmark.triangle.fill",
                 title: String(format: String(localized: "bottle.launch.failed %@"), programName),
                 message: message,
@@ -538,7 +521,6 @@ struct BottleView: View {
 
     @ViewBuilder
     private func launchBanner(
-        tint: Color,
         systemImage: String,
         title: String,
         message: String,
@@ -551,7 +533,7 @@ struct BottleView: View {
                     .controlSize(.small)
             } else {
                 Image(systemName: systemImage)
-                    .foregroundStyle(tint)
+                    .foregroundStyle(AppColor.symbol)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -564,26 +546,31 @@ struct BottleView: View {
             Spacer(minLength: 8)
             if showsLogLink {
                 Button("bottle.launch.viewLogs") {
+                    activityPane = .logs
                     tab = .activity
                 }
                 .buttonStyle(.borderless)
+                .tint(AppColor.ink)
             }
             if case .failed = launchCoordinator.phase {
                 Button("bottle.launch.close") {
                     launchCoordinator.dismiss()
                 }
                 .buttonStyle(.borderless)
+                .tint(AppColor.ink)
             }
         }
         .padding(12)
         .background {
             RoundedRectangle(cornerRadius: MacBottleTheme.compactRadius, style: .continuous)
-                .fill(tint.opacity(MacBottleTheme.tintFillOpacity))
+                .fill(AppColor.tint)
         }
         .overlay {
             RoundedRectangle(cornerRadius: MacBottleTheme.compactRadius, style: .continuous)
-                .strokeBorder(tint.opacity(MacBottleTheme.tintBorderOpacity), lineWidth: 1)
+                .strokeBorder(AppColor.border, lineWidth: 1)
         }
+        .padding(.horizontal, MacBottleTheme.pagePadding)
+        .padding(.top, AppSpacing.small)
         .animation(AppMotion.standard(reduceMotion: reduceMotion), value: launchCoordinator.phase)
     }
 
@@ -597,9 +584,9 @@ struct BottleView: View {
 
 struct BottleActivityTab: View {
     @Bindable var bottle: Bottle
-    @State private var pane: ActivityPane = BottleActivityTab.initialPane
+    @Binding var pane: ActivityPane
 
-    private static var initialPane: ActivityPane {
+    static var initialPane: ActivityPane {
         #if DEBUG
         let prefix = "--ui-activity="
         if let argument = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix(prefix) }),
@@ -646,49 +633,23 @@ struct BottleActivityTab: View {
 
 private struct BottleTabBar: View {
     @Binding var selection: BottleTab
-    @Namespace private var namespace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 4) {
             ForEach(BottleTab.allCases) { tab in
-                Button {
-                    withAnimation(AppMotion.standard) {
+                AppFilterChip(title: tab.title, isSelected: selection == tab, systemImage: tab.systemImage) {
+                    withAnimation(AppMotion.standard(reduceMotion: reduceMotion)) {
                         selection = tab
                     }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: tab.systemImage)
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(tab.title)
-                            .font(.subheadline.weight(selection == tab ? .semibold : .regular))
-                    }
-                    .foregroundStyle(selection == tab ? Color.accentColor : Color.secondary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background {
-                        if selection == tab {
-                            Capsule()
-                                .fill(Color.accentColor.opacity(0.12))
-                                .matchedGeometryEffect(id: "bottleTab", in: namespace)
-                        }
-                    }
-                    .overlay {
-                        if selection == tab {
-                            Capsule()
-                                .strokeBorder(Color.accentColor.opacity(0.18), lineWidth: 0.5)
-                        }
-                    }
                 }
-                .buttonStyle(.plain)
-                .contentShape(Capsule())
                 .keyboardShortcut(tab.shortcut, modifiers: .command)
-                .accessibilityAddTraits(selection == tab ? .isSelected : [])
             }
             Spacer()
         }
         .padding(.horizontal, MacBottleTheme.pagePadding)
         .padding(.vertical, 8)
-        .background(.bar)
+        .background(AppColor.surface)
     }
 }
 
@@ -699,21 +660,7 @@ private struct BottleOnboardingCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             HStack(spacing: 16) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.accentColor.opacity(0.95), Color.accentColor.opacity(0.55)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                    Image(systemName: "gamecontroller.fill")
-                        .font(.system(size: 24, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-                .frame(width: 58, height: 58)
-                .shadow(color: Color.accentColor.opacity(0.24), radius: 10, y: 4)
+                AppIconTile(systemImage: "gamecontroller.fill", size: 56)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text("bottle.empty.title")
@@ -727,17 +674,16 @@ private struct BottleOnboardingCard: View {
             }
 
             VStack(alignment: .leading, spacing: 12) {
-                step(number: "1", title: "bottle.empty.step.install", tint: .orange)
-                step(number: "2", title: "bottle.empty.step.pin", tint: .pink)
-                step(number: "3", title: "bottle.empty.step.play", tint: .green)
+                step(number: "1", title: "bottle.empty.step.install")
+                step(number: "2", title: "bottle.empty.step.pin")
+                step(number: "3", title: "bottle.empty.step.play")
             }
 
             HStack(spacing: 10) {
                 Button("bottle.empty.action") {
                     browsePrograms()
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Color.accentColor)
+                .appPrimaryButton()
                 .controlSize(.large)
 
                 Button("bottle.tab.games") {
@@ -749,24 +695,17 @@ private struct BottleOnboardingCard: View {
                 Spacer()
             }
         }
-        .padding(24)
-        .background {
-            RoundedRectangle(cornerRadius: MacBottleTheme.cardRadius, style: .continuous)
-                .fill(.background.secondary)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: MacBottleTheme.cardRadius, style: .continuous)
-                .strokeBorder(.separator.opacity(0.4), lineWidth: 0.5)
-        }
+        .padding(AppSpacing.page)
+        .appCard()
     }
 
-    private func step(number: String, title: LocalizedStringKey, tint: Color) -> some View {
+    private func step(number: String, title: LocalizedStringKey) -> some View {
         HStack(spacing: 12) {
             Text(verbatim: number)
                 .font(.caption.weight(.bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(AppColor.symbol)
                 .frame(width: 22, height: 22)
-                .background(tint, in: Circle())
+                .background(AppColor.tint, in: Circle())
             Text(title)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.primary)
@@ -790,7 +729,7 @@ private struct RecentProgramRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: program.pinned ? "pin.fill" : "clock.arrow.circlepath")
-                .foregroundStyle(program.pinned ? .orange : .teal)
+                .foregroundStyle(AppColor.symbol)
                 .frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
                 Text(program.name)
@@ -807,6 +746,7 @@ private struct RecentProgramRow: View {
                 path.append(program)
             }
             .buttonStyle(.borderless)
+            .tint(AppColor.ink)
             if launchCoordinator.isLaunching(programURL: program.url) {
                 ProgressView()
                     .controlSize(.small)
@@ -817,16 +757,14 @@ private struct RecentProgramRow: View {
                     Image(systemName: "play.fill")
                 }
                 .buttonStyle(.borderless)
+                .tint(AppColor.ink)
                 .help("programs.run")
                 .accessibilityLabel(Text("programs.run"))
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background {
-            RoundedRectangle(cornerRadius: MacBottleTheme.compactRadius, style: .continuous)
-                .fill(.background.secondary)
-        }
+        .appCard()
         .opacity(launchCoordinator.isLaunching(programURL: program.url) ? 0.75 : 1)
     }
 }
