@@ -272,7 +272,7 @@ public struct EngineReleaseManifest: Codable, Sendable, Equatable {
     /// native one still wins.
     public static var compatibleArchitectures: [String] {
         #if arch(arm64)
-        ["arm64", "x86_64"]
+        Rosetta2.isSupported ? ["arm64", "x86_64"] : ["arm64"]
         #else
         ["x86_64"]
         #endif
@@ -286,7 +286,10 @@ public struct EngineReleaseManifest: Codable, Sendable, Equatable {
         macOS: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion
     ) -> [EngineRelease] {
         let candidates = releases.filter {
-            compatibleArchitectures.contains($0.arch) && $0.minMacOS.isSatisfied(by: macOS)
+            #if arch(arm64)
+            if macOS.majorVersion >= 28 && $0.arch == "x86_64" { return false }
+            #endif
+            return compatibleArchitectures.contains($0.arch) && $0.minMacOS.isSatisfied(by: macOS)
         }
         return Dictionary(grouping: candidates, by: \.engineID)
             .compactMap { _, group in

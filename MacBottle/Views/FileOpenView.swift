@@ -18,23 +18,31 @@
 
 import SwiftUI
 import MacBottleKit
-import os.log
 
 struct FileOpenView: View {
     var fileURL: URL
     var currentBottle: URL?
     var bottles: [Bottle]
 
-    @State private var selection: URL = URL(filePath: "")
+    private var availableBottles: [Bottle] {
+        bottles.filter { $0.isAvailable && !$0.inFlight }
+    }
+
+    @State private var selection: URL?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             Form {
-                Picker("run.bottle", selection: $selection) {
-                    ForEach(bottles, id: \.self) {
-                        Text($0.settings.name)
-                            .tag($0.url)
+                if availableBottles.isEmpty {
+                    Label("run.noBottle", systemImage: "shippingbox")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Picker("run.bottle", selection: $selection) {
+                        ForEach(availableBottles) { bottle in
+                            Text(bottle.settings.name).tag(Optional(bottle.url))
+                        }
                     }
                 }
             }
@@ -52,42 +60,36 @@ struct FileOpenView: View {
                     Button("button.run") {
                         run()
                     }
+                    .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
+                    .disabled(selection == nil)
                 }
             }
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(width: ViewWidth.small)
-        .onAppear {
-            // Makes sure there are more than 0 bottles.
-            // Otherwise, it will crash on the nil cascade
-            if bottles.count <= 0 {
-                dismiss()
-                return
-            }
-
-            selection = bottles.first(where: { $0.url == currentBottle })?.url ?? bottles[0].url
-
-            if bottles.count == 1 {
-                // If the user only has one bottle
-                // there's nothing for them to select
-                run()
-            }
+        .onChange(of: availableBottles.map(\.url), initial: true) { _, urls in
+            if let selection, urls.contains(selection) { return }
+            selection = urls.first(where: { $0 == currentBottle }) ?? urls.first
+            if urls.count == 1 { run() }
         }
     }
 
     func run() {
-        if let bottle = bottles.first(where: { $0.url == selection }) {
+        if let bottle = availableBottles.first(where: { $0.url == selection }) {
             Task.detached(priority: .userInitiated) {
                 do {
-                    if fileURL.pathExtension == "bat" {
+                    if ["bat", "cmd"].contains(fileURL.pathExtension.lowercased()) {
                         try await Wine.runBatchFile(url: fileURL,
                                                     bottle: bottle)
                     } else {
-                        try await Wine.runProgram(at: fileURL, bottle: bottle)
+                        await MainActor.run { Program(url: fileURL, bottle: bottle).run() }
                     }
                 } catch {
-                    Logger.uiLogger.error("FileOpenView error: \(error.localizedDescription)")
+                    await MainActor.run {
+                        let alert = NSAlert(error: error)
+                        alert.runModal()
+                    }
                 }
             }
             dismiss()

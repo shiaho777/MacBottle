@@ -70,28 +70,75 @@ final class JavaGameTunerTests: XCTestCase {
         XCTAssertEqual(JavaGameTuner.recommendedHeapMegabytes(physicalMemoryBytes: 4_000_000_000), 2048)
     }
 
-    func testRecommendedTargetCapsEveryPool() {
-        let target = JavaGameTuner.recommendedJVMTarget(heapMegabytes: 4096)
-        // Heap grows into the workload instead of pre-committing.
-        XCTAssertTrue(target.contains("-Xms512M"))
-        XCTAssertTrue(target.contains("-Xmx4096M"))
-        XCTAssertTrue(target.contains("-XX:+UseG1GC"))
-        XCTAssertTrue(target.contains("-XX:MaxGCPauseMillis=40"))
-        // Experimental-gated flags (G1NewSizePercent et al) must never
-        // appear: without an unlock flag HotSpot refuses to start.
-        XCTAssertFalse(target.contains("G1NewSizePercent"))
-        XCTAssertFalse(target.contains("G1ReservePercent"))
-        // Every non-heap pool has a hard ceiling.
-        XCTAssertTrue(target.contains("-XX:ReservedCodeCacheSize=128m"))
-        XCTAssertTrue(target.contains("-XX:MaxMetaspaceSize=256m"))
-        XCTAssertTrue(target.contains("-XX:MaxDirectMemorySize=256M"))
-        // The posture is inherited by child JVMs, so it must parse on
-        // Java 8 too. G1PeriodicGC* only exists since JDK 12 and would
-        // abort an older runtime with an unrecognized-option error.
-        XCTAssertFalse(target.contains("G1PeriodicGC"))
-        // Boolean flags must use the +/- form or the JVM refuses to start.
-        XCTAssertTrue(target.contains("-XX:+UseG1GC"))
-        XCTAssertTrue(target.contains("-XX:+UseStringDeduplication"))
+    func testDirectJavaUsesSmallInitialHeapAndHonorsExplicitOptions() {
+        XCTAssertEqual(JavaGameTuner.startupArguments(arguments: ["-jar", "game.jar"], environment: [:]), ["-Xms64M"])
+        for args in [["-Xmx24m"], ["-mx24m"], ["@launcher-args.txt"], ["-XX:+UseZGC"]] {
+            XCTAssertTrue(JavaGameTuner.startupArguments(arguments: args, environment: [:]).isEmpty)
+        }
+        for key in ["_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "OPENJ9_JAVA_OPTIONS", "_java_options"] {
+            XCTAssertTrue(JavaGameTuner.startupArguments(arguments: [], environment: [key: "-Xmx24m"]).isEmpty)
+        }
+    }
+
+    func testIdleHeapReclaimHonorsExplicitJVMOptions() {
+        let standard = JavaGameTuner.startupArguments(arguments: [], environment: [:])
+        XCTAssertEqual(standard, ["-Xms64M"])
+        let tuned = JavaGameTuner.startupArguments(arguments: [], environment: [:], reclaimIdleHeap: true)
+        XCTAssertEqual(tuned, ["-Xms64M", "-XX:+UseG1GC", "-XX:G1PeriodicGCInterval=5000"])
+        let alternateVM = ["JDK_ALTERNATE_VM": "/alternate"]
+        XCTAssertEqual(JavaGameTuner.startupArguments(arguments: [], environment: alternateVM, reclaimIdleHeap: true),
+                       standard)
+        for key in ["JDK_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS"] {
+            let environment = [key: "-XX:+UseZGC -Xms512M"]
+            let flags = JavaGameTuner.startupArguments(arguments: [], environment: environment, reclaimIdleHeap: true)
+            XCTAssertTrue(flags.isEmpty)
+        }
+    }
+
+    func testWrapperAndCommandModeJavaUseSeparateArgumentPolicies() {
+        let args = ["-jar", "app.jar"]
+        XCTAssertEqual(JavaGameTuner.arguments(for: "HMCL.exe", arguments: args, environment: [:]), args)
+        XCTAssertEqual(JavaGameTuner.arguments(for: "C:\\jdk\\bin\\java.exe", arguments: ["-Xmx16m"] + args,
+                                                environment: [:]), ["-Xmx16m"] + args)
+    }
+
+    func testGCWorkerLimitComposesWithIdleReclaimAndHonorsOverrides() {
+        let workers = ["-XX:ParallelGCThreads=4", "-XX:ConcGCThreads=1"]
+        let standard = ["-Xms64M", "-XX:+UseG1GC"]
+        XCTAssertEqual(JavaGameTuner.startupArguments(arguments: [], environment: [:], limitGCWorkers: true),
+                       standard + workers)
+        XCTAssertEqual(JavaGameTuner.startupArguments(arguments: [], environment: [:], reclaimIdleHeap: true,
+                                                      limitGCWorkers: true),
+                       standard + [JavaGameTuner.idleHeapReclaimFlag] + workers)
+        XCTAssertTrue(JavaGameTuner.startupArguments(arguments: ["-XX:+UseZGC"], environment: [:],
+                                                     limitGCWorkers: true).isEmpty)
+        XCTAssertTrue(JavaGameTuner.startupArguments(arguments: [], environment: ["JAVA_TOOL_OPTIONS": "-Xmx1g"],
+                                                     limitGCWorkers: true).isEmpty)
+        XCTAssertEqual(JavaGameTuner.startupArguments(arguments: [], environment: ["JDK_ALTERNATE_VM": "/other"],
+                                                      limitGCWorkers: true), ["-Xms64M"])
+    }
+
+    func testGCSettingsAreOptInAndPersist() throws {
+        let data = try JSONEncoder().encode(["arguments": ""])
+        let legacy = try JSONDecoder().decode(ProgramSettings.self, from: data)
+        XCTAssertFalse(legacy.limitJavaGCWorkers)
+        XCTAssertFalse(legacy.recordJavaGCPauses)
+        var settings = legacy
+        settings.limitJavaGCWorkers = true
+        settings.recordJavaGCPauses = true
+        let saved = try PropertyListEncoder().encode(settings)
+        let reopened = try PropertyListDecoder().decode(ProgramSettings.self, from: saved)
+        XCTAssertTrue(reopened.limitJavaGCWorkers)
+        XCTAssertTrue(reopened.recordJavaGCPauses)
+    }
+
+    func testGCPauseRecordingPreservesCustomLoggingAndAllowsCollectorSelection() {
+        XCTAssertTrue(JavaGameTuner.canRecordGCPauses(["JDK_JAVA_OPTIONS": "-XX:+UseZGC -Xmx2g"]))
+        for logging in ["-Xlog:disable", "-Xlog:gc:file=gc.log", "-verbose:gc", "-Xloggc:gc.log",
+                        "-XX:-PrintGC", "@flags.txt", "\"@my flags.txt\"", "-XX:VMOptionsFile=options"] {
+            XCTAssertFalse(JavaGameTuner.canRecordGCPauses(["JDK_JAVA_OPTIONS": logging]), logging)
+        }
+        XCTAssertFalse(JavaGameTuner.canRecordGCPauses(["JDK_ALTERNATE_VM": "custom"]))
     }
 
     func testDetectsLaunch4jLauncherWrappers() {
@@ -120,11 +167,7 @@ final class JavaGameTunerTests: XCTestCase {
             existingJavaOptions: nil,
             heapMegabytes: 4096
         )
-        let options = posture["_JAVA_OPTIONS"] ?? ""
-        XCTAssertTrue(options.contains("-Xmx4096M"))
-        XCTAssertTrue(options.contains("-Xms512M"))
-        XCTAssertTrue(options.contains("MaxGCPauseMillis=40"))
-        XCTAssertTrue(options.contains("MaxDirectMemorySize=256M"))
+        XCTAssertEqual(posture["_JAVA_OPTIONS"], "-Xms64M -Xmx4096M")
     }
 
     private func makeImage(withImport dll: String) throws -> URL {

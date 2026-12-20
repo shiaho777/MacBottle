@@ -85,8 +85,8 @@ public final class Program: Equatable, Hashable, Identifiable {
         self.url = url
         self.pinned = bottle.settings.pins.contains(where: { $0.url == url })
 
-        let settingsFolder = bottle.url.appending(path: "Program Settings")
-        let settingsUrl = settingsFolder.appending(path: name).appendingPathExtension("plist")
+        let settingsUrl = ProgramSettings.settingsURL(for: url, bottle: bottle.url)
+        let settingsFolder = settingsUrl.deletingLastPathComponent()
         self.settingsURL = settingsUrl
 
         do {
@@ -94,6 +94,10 @@ public final class Program: Equatable, Hashable, Identifiable {
                 try FileManager.default.createDirectory(at: settingsFolder, withIntermediateDirectories: true)
             }
 
+            if !FileManager.default.fileExists(atPath: settingsUrl.path),
+               let legacy = try ProgramSettings.saved(for: url, bottle: bottle.url) {
+                try legacy.encode(to: settingsUrl)
+            }
             self.settings = try ProgramSettings.decode(from: settingsUrl)
         } catch {
             Logger.wineKit.error("Failed to load settings for `\(name)`: \(error)")
@@ -106,6 +110,10 @@ public final class Program: Equatable, Hashable, Identifiable {
     }
 
     public func generateEnvironment() -> [String: String] {
+        generateEnvironment(recipe: settings.recipeID.flatMap { RecipeStore.shared.recipe(id: $0) })
+    }
+
+    func generateEnvironment(recipe: Recipe?) -> [String: String] {
         var environment = settings.environment
         if settings.locale != .auto {
             environment["LC_ALL"] = settings.locale.rawValue
@@ -113,8 +121,7 @@ public final class Program: Equatable, Hashable, Identifiable {
         // MacBottle: if a recipe is attached to this program, merge its env
         // overrides on top. Recipe wins on conflict by design — see
         // docs/ARCHITECTURE.md for the rationale.
-        if let recipeID = settings.recipeID,
-           let recipe = RecipeStore.shared.recipe(id: recipeID) {
+        if let recipe {
             environment = RecipeApplier.apply(recipe, to: environment)
         }
         return environment

@@ -319,6 +319,7 @@ public actor RecipeProvisioner {
     }
 
     private static func engine(for bottle: Bottle) -> any WineEngine {
+        if let engine = Wine.selection?.engine { return engine }
         if let id = bottle.settingsSnapshot.engineID,
            let engine = WineEngineCatalog.engine(id: id),
            engine.isInstalled() {

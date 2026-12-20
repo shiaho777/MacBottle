@@ -17,6 +17,7 @@
 //
 
 import Foundation
+import os.log
 
 extension Wine {
     @discardableResult
@@ -25,6 +26,14 @@ extension Wine {
         _ args: [String], bottle: Bottle?, environment: [String: String] = [:],
         engine: (any WineEngine)? = nil
     ) async throws -> String {
+        try await runWineCommand(args, bottle: bottle, environment: environment, engine: engine).output
+    }
+
+    static func runWineCommand(
+        _ args: [String], bottle: Bottle?, environment: [String: String], engine: (any WineEngine)? = nil
+    ) async throws -> (output: String, status: Int32) {
+        var status: Int32 = -1
+        let engine = engine ?? selection?.engine
         var result: [String] = []
         let fileHandle = try makeFileHandle()
         fileHandle.writeApplicationInfo()
@@ -39,10 +48,17 @@ extension Wine {
             )
         }
 
+        let launchArgs: [String]
+        if let executable = args.first, bottle != nil {
+            launchArgs = [executable] + JavaGameTuner.arguments(for: executable, arguments: Array(args.dropFirst()),
+                                                                environment: environment)
+        } else {
+            launchArgs = args
+        }
         let stream: AsyncStream<ProcessOutput>
         do {
             stream = try runWineProcess(
-                args: args,
+                args: launchArgs,
                 environment: environment,
                 fileHandle: fileHandle,
                 engine: engine
@@ -53,14 +69,14 @@ extension Wine {
         }
         for await output in stream {
             switch output {
-            case .started, .terminated:
-                break
+            case .started: break
+            case .terminated(let process): status = process.terminationStatus
             case .message(let message), .error(let message):
                 result.append(message)
             }
         }
 
-        return result.joined()
+        return (result.joined(), status)
     }
 
     public static func wineVersion() async throws -> String {
@@ -83,108 +99,46 @@ extension Wine {
         BottleForceStop.forceStop(bottle: bottle, reason: "killBottle")
     }
 
-    public static func enableDXVK(
-        bottle: Bottle,
-        engine: (any WineEngine)? = nil
-    ) throws {
+    public static func enableDXVK(bottle: Bottle, engine: (any WineEngine)? = nil) throws {
         let engine = engine ?? WineEngineRegistry.shared.current
-        try FileManager.default.replaceDLLs(
-            in: bottle.url.appending(path: "drive_c").appending(path: "windows").appending(path: "system32"),
-            withContentsIn: engine.dxvkFolder.appending(path: "x64"),
-            makeOriginalCopy: true
-        )
-        try FileManager.default.replaceDLLs(
-            in: bottle.url.appending(path: "drive_c").appending(path: "windows").appending(path: "syswow64"),
-            withContentsIn: engine.dxvkFolder.appending(path: "x32"),
-            makeOriginalCopy: true
-        )
-        try? Data(engine.identifier.utf8).write(to: dxvkMarkerURL(for: bottle), options: .atomic)
-    }
-
-    /// Restore the Wine DLLs snapshotted by `enableDXVK`. Safe to call
-    /// when DXVK was never installed (no-op).
-    public static func disableDXVK(bottle: Bottle) throws {
-        let marker = dxvkMarkerURL(for: bottle)
-        guard FileManager.default.fileExists(atPath: marker.path(percentEncoded: false)) else {
-            return
-        }
-        let windows = bottle.url.appending(path: "drive_c").appending(path: "windows")
-        try FileManager.default.restoreDLLs(in: windows.appending(path: "system32"))
-        try FileManager.default.restoreDLLs(in: windows.appending(path: "syswow64"))
-        try? FileManager.default.removeItem(at: marker)
-    }
-
-    private static func dxvkMarkerURL(for bottle: Bottle) -> URL {
-        bottle.url.appending(path: ".macbottle-dxvk")
+        _ = try RendererDeployment(prefix: bottle.url).activate(renderer: .dxvk, engine: engine)
     }
 
     public static func enableDXMT(bottle: Bottle, engine: any WineEngine) throws {
-        guard engine.supportsDXMT else { return }
-        try disableDXVK(bottle: bottle)
-        try disableVKD3D(bottle: bottle)
-        let windows = bottle.url.appending(path: "drive_c").appending(path: "windows")
-        try FileManager.default.replaceDLLs(
-            in: windows.appending(path: "system32"),
-            withContentsIn: engine.dxmtFolder.appending(path: "x64"),
-            makeOriginalCopy: true
-        )
-        try FileManager.default.replaceDLLs(
-            in: windows.appending(path: "syswow64"),
-            withContentsIn: engine.dxmtFolder.appending(path: "x32"),
-            makeOriginalCopy: true
-        )
-        try? Data().write(to: rendererMarkerURL("dxmt", bottle: bottle), options: .atomic)
-    }
-
-    public static func disableDXMT(bottle: Bottle) throws {
-        let marker = rendererMarkerURL("dxmt", bottle: bottle)
-        guard FileManager.default.fileExists(atPath: marker.path(percentEncoded: false)) else {
-            return
-        }
-        let windows = bottle.url.appending(path: "drive_c").appending(path: "windows")
-        try FileManager.default.restoreDLLs(in: windows.appending(path: "system32"))
-        try FileManager.default.restoreDLLs(in: windows.appending(path: "syswow64"))
-        try? FileManager.default.removeItem(at: marker)
+        _ = try RendererDeployment(prefix: bottle.url).activate(renderer: .dxmt, engine: engine)
     }
 
     public static func enableVKD3D(bottle: Bottle, engine: any WineEngine) throws {
-        guard engine.supportsVKD3D else { return }
-        try disableDXVK(bottle: bottle)
-        try disableDXMT(bottle: bottle)
-        let windows = bottle.url.appending(path: "drive_c").appending(path: "windows")
-        try FileManager.default.replaceDLLs(
-            in: windows.appending(path: "system32"),
-            withContentsIn: engine.vkd3dFolder.appending(path: "x64"),
-            makeOriginalCopy: true
+        _ = try RendererDeployment(prefix: bottle.url).activate(renderer: .vkd3d, engine: engine)
+    }
+
+    public static func disableDXVK(bottle: Bottle) throws {
+        _ = try RendererDeployment(prefix: bottle.url).activate(
+            renderer: nil, engine: WineEngineRegistry.shared.current, removing: .dxvk
         )
-        try FileManager.default.replaceDLLs(
-            in: windows.appending(path: "syswow64"),
-            withContentsIn: engine.vkd3dFolder.appending(path: "x32"),
-            makeOriginalCopy: true
+    }
+
+    public static func disableDXMT(bottle: Bottle) throws {
+        _ = try RendererDeployment(prefix: bottle.url).activate(
+            renderer: nil, engine: WineEngineRegistry.shared.current, removing: .dxmt
         )
-        try? Data().write(to: rendererMarkerURL("vkd3d", bottle: bottle), options: .atomic)
     }
 
     public static func disableVKD3D(bottle: Bottle) throws {
-        let marker = rendererMarkerURL("vkd3d", bottle: bottle)
-        guard FileManager.default.fileExists(atPath: marker.path(percentEncoded: false)) else {
-            return
-        }
-        let windows = bottle.url.appending(path: "drive_c").appending(path: "windows")
-        try FileManager.default.restoreDLLs(in: windows.appending(path: "system32"))
-        try FileManager.default.restoreDLLs(in: windows.appending(path: "syswow64"))
-        try? FileManager.default.removeItem(at: marker)
+        _ = try RendererDeployment(prefix: bottle.url).activate(
+            renderer: nil, engine: WineEngineRegistry.shared.current, removing: .vkd3d
+        )
     }
 
     public static func disableAllRendererPayloads(bottle: Bottle) {
-        try? disableDXVK(bottle: bottle)
-        try? disableDXMT(bottle: bottle)
-        try? disableVKD3D(bottle: bottle)
+        do {
+            let engine = WineEngineRegistry.shared.current
+            _ = try RendererDeployment(prefix: bottle.url).activate(renderer: nil, engine: engine)
+        } catch {
+            Logger.wineKit.error("Cannot restore renderer: \(error.localizedDescription)")
+        }
     }
 
-    private static func rendererMarkerURL(_ name: String, bottle: Bottle) -> URL {
-        bottle.url.appending(path: ".macbottle-\(name)")
-    }
 }
 
 extension Wine {
@@ -262,13 +216,15 @@ extension Wine {
         for bottle: Bottle,
         environment: [String: String] = [:],
         executableURL: URL? = nil,
-        engine: (any WineEngine)? = nil
+        engine: (any WineEngine)? = nil,
+        useBottleDXVK: Bool = true,
+        moltenVK: MoltenVKConfiguration? = nil
     ) -> [String: String] {
         var result = baseHostEnvironment(engine: engine)
         result["WINEPREFIX"] = bottle.url.path
         result["WINEDEBUG"] = "-all"
         result["GST_DEBUG"] = "0"
-        let dxvkAvailable = engine?.supportsDXVK ?? true
+        let dxvkAvailable = useBottleDXVK && (engine?.supportsDXVK ?? true)
         bottle.settingsSnapshot.environmentVariables(wineEnv: &result, dxvkAvailable: dxvkAvailable)
         let profile = RuntimeLaunchOptimizer.profile(forExecutableAt: executableURL)
         result = RuntimeLaunchOptimizer.environment(
@@ -279,6 +235,7 @@ extension Wine {
         if !environment.isEmpty {
             result.merge(environment, uniquingKeysWith: { $1 })
         }
+        moltenVK?.apply(to: &result)
         if !prefixBootComplete(bottle: bottle) {
             result["WINEDLLOVERRIDES"] = RendererEnvironment.mergingOverride(
                 "winemac.drv=d",

@@ -392,7 +392,8 @@ struct BottleView: View {
         panel.canChooseFiles = true
         panel.allowedContentTypes = [
             UTType(filenameExtension: "exe") ?? .data,
-            UTType(filenameExtension: "msi") ?? .data
+            UTType(filenameExtension: "msi") ?? .data,
+            UTType(filenameExtension: "jar") ?? .archive
         ].compactMap { $0 }
         panel.allowsOtherFileTypes = true
         panel.directoryURL = bottle.url.appending(path: "drive_c")
@@ -407,10 +408,23 @@ struct BottleView: View {
                     Task { @MainActor in programLoading = false }
                 }
                 do {
+                    let fileType = selected.pathExtension.lowercased()
+                    if !["bat", "cmd"].contains(fileType) {
+                        if try ProgramSettings.saved(for: selected, bottle: bottle.url) != nil {
+                            Program(url: selected, bottle: bottle).run()
+                            return
+                        }
+                        if fileType == "jar" {
+                            path.append(Program(url: selected, bottle: bottle))
+                            return
+                        }
+                    }
                     let launchURL = try prepareLaunchURL(selected)
                     if launchURL.pathExtension.lowercased() == "bat"
                         || launchURL.pathExtension.lowercased() == "cmd" {
                         try await Wine.runBatchFile(url: launchURL, bottle: bottle)
+                    } else if try ProgramSettings.saved(for: launchURL, bottle: bottle.url) != nil {
+                        Program(url: launchURL, bottle: bottle).run()
                     } else {
                         try await Wine.runProgram(
                             at: launchURL,

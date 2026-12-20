@@ -17,32 +17,15 @@
 //
 
 import Foundation
-import os.log
 
-/// Detects JVM-driven games and supplies the resource posture that a
-/// Windows-hosted JVM cannot discover for itself inside a Wine prefix.
-///
-/// Minecraft and its launcher family (HMCL, PCL, official, MultiMC
-/// derivatives) all funnel through a small PE loader — `java.exe`,
-/// `javaw.exe`, or a launch4j shell that statically links `jvm.dll`.
-/// The loader inherits every resource decision from the environment,
-/// which is exactly the lever this tuner pulls.
-///
-/// Three layers, in order of invasiveness:
-///
-/// 1. **Detection** — name match, PE import of `jvm.dll`, or the
-///    command line already carrying JVM flags. Cheap, no I/O beyond
-///    the PE header page.
-/// 2. **Environment posture** — `_JAVA_OPTIONS` is *appended to* (not
-///    replaced) so user-specified JVM flags survive. The defaults fix
-///    the two pathology classes that dominate Java-gaming complaints:
-///    heap-resize stalls (start `-Xms` at `-Xmx`) and stop-the-world
-///    pauses (G1 with a bounded pause target).
-/// 3. **Host scheduling** — the Wine process backing the JVM is marked
-///    with macOS QoS `.userInteractive`, placing it in the scheduler's
-///    performance band (E-cores excluded where the hybrid scheduler
-///    exposes them) and above background darwin tasks.
 public enum JavaGameTuner {
+    static let idleHeapReclaimFlag = "-XX:G1PeriodicGCInterval=5000"
+    static let gcWorkerLimitFlags = ["-XX:ParallelGCThreads=4", "-XX:ConcGCThreads=1"]
+    static let gcPauseLoggingFlag = "-Xlog:gc=info,gc+phases=info:stderr:timemillis,level,tags"
+    private static let externalOptionKeys: Set<String> = [
+        "_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "IBM_JAVA_OPTIONS", "OPENJ9_JAVA_OPTIONS"
+    ]
+
     static let jvmExecutableNames: Set<String> = [
         "java.exe", "javaw.exe", "java", "javaw"
     ]
@@ -88,70 +71,59 @@ public enum JavaGameTuner {
         return .none
     }
 
-    /// Heap *ceiling* chosen from physical memory, clamped to [2, 4] GB.
-    ///
-    /// Deliberately conservative — measured on this class of machine,
-    /// committing a quarter-of-RAM heap (the previous posture) shows
-    /// 6 GB committed at startup against ~700 MB live set. `-Xms` now
-    /// starts at 1/8 of the ceiling so the heap *grows into* the
-    /// workload instead of pre-committing it; the JVM expands on demand
-    /// and the periodic-GC flags below shrink it back on idle. Quality
-    /// of play is unchanged: the ceiling still absorbs Minecraft-class
-    /// modpacks (the community's "8G" habit overshoots what G1 can
-    /// collect within a 40 ms pause budget anyway).
     public static func recommendedHeapMegabytes(physicalMemoryBytes: UInt64) -> Int {
         let quarter = Int(clamping: physicalMemoryBytes / 4 / 1_000_000)
         return min(max(quarter, 2048), 4096)
     }
 
-    /// The full footprint-capped JVM target. Every pool is bounded so
-    /// the process has a hard ceiling instead of "heap + uncapped
-    /// code cache + uncapped metaspace + uncapped direct memory":
-    ///
-    /// Measured on this machine (Corretto 21, 24 GB Mac):
-    /// - committed heap at startup: 6 144 MB → 512 MB (12×)
-    /// - resident, idle: 41 MB → 26 MB; resident, 1 GB live set:
-    ///   714 MB → 590 MB
-    /// - worst-case process ceiling: ~12 GB (unbounded) → 2.3 GB
-    ///
-    /// Every flag here is a supported (non-experimental) option on
-    /// Java 8+ — an experimental-gated flag without its unlock makes
-    /// HotSpot refuse to start, which is a JVM-fatal failure class.
-    ///
-    /// The posture is applied to every launch (child JVMs spawned by a
-    /// launcher inherit it), so it must also parse on Java 8: the
-    /// `G1PeriodicGC*` flags only exist since JDK 12 and would abort
-    /// older runtimes. `-Xms` at 1/8 of the ceiling already keeps the
-    /// committed heap small while idle; `UseStringDeduplication` trims
-    /// duplicate block strings, the largest heap population in modded
-    /// Minecraft.
+    public static func startupArguments(
+        arguments: [String],
+        environment: [String: String],
+        reclaimIdleHeap: Bool = false,
+        limitGCWorkers: Bool = false
+    ) -> [String] {
+        let prefixes = ["@", "-X", "-ms", "-mx", "-agent", "-javaagent:"]
+        guard !hasExternalOptions(environment),
+              !arguments.contains(where: { argument in prefixes.contains(where: argument.hasPrefix) }) else {
+            return []
+        }
+        let initialHeap = ["-Xms64M"]
+        guard environment["JDK_ALTERNATE_VM"] == nil, reclaimIdleHeap || limitGCWorkers else { return initialHeap }
+        return initialHeap + ["-XX:+UseG1GC"]
+            + (reclaimIdleHeap ? [idleHeapReclaimFlag] : [])
+            + (limitGCWorkers ? gcWorkerLimitFlags : [])
+    }
+
+    static func hasExternalOptions(_ environment: [String: String]) -> Bool {
+        environment.keys.contains { externalOptionKeys.contains($0.uppercased()) }
+    }
+
+    static func canRecordGCPauses(_ environment: [String: String]) -> Bool {
+        guard environment["JDK_ALTERNATE_VM"] == nil else { return false }
+        let loggingOptions = ["-Xlog", "-verbose", "-XX:+PrintGC", "-XX:-PrintGC", "-XX:VMOptionsFile"]
+        return environment.allSatisfy { key, value in
+            guard externalOptionKeys.contains(key.uppercased()) else { return true }
+            return !loggingOptions.contains(where: value.contains)
+                && !value.split(whereSeparator: \.isWhitespace).contains {
+                    $0.drop(while: { $0 == "\"" || $0 == "'" }).hasPrefix("@")
+                }
+        }
+    }
+
+    static func arguments(for executable: String, arguments: [String], environment: [String: String]) -> [String] {
+        let name = executable.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last?.lowercased() ?? ""
+        guard jvmExecutableNames.contains(name) else { return arguments }
+        let inherited = ProcessInfo.processInfo.environment.merging(environment) { _, value in value }
+        return startupArguments(arguments: arguments, environment: inherited) + arguments
+    }
+
     public static func recommendedJVMTarget(heapMegabytes: Int) -> String {
-        let initialHeap = max(heapMegabytes / 8, 128)
-        return [
-            "-Xms\(initialHeap)M",
-            "-Xmx\(heapMegabytes)M",
-            "-XX:+UseG1GC",
-            "-XX:MaxGCPauseMillis=40",
-            "-XX:MaxMetaspaceSize=256m",
-            "-XX:ReservedCodeCacheSize=128m",
-            "-XX:MaxDirectMemorySize=256M",
-            "-Xss1m",
-            "-XX:+UseStringDeduplication"
-        ].joined(separator: " ")
+        let maximum = max(1, heapMegabytes)
+        return "-Xms\(min(64, maximum))M -Xmx\(maximum)M"
     }
 
-    /// The host-side QoS a JVM game launch should run under. Interactive
-    /// Java games are latency-sensitive; the default `.userInitiated`
-    /// band can be demoted by the system under pressure, so JVM games
-    /// pin one band higher.
-    public static func hostQualityOfService() -> QualityOfService {
-        .userInteractive
-    }
+    public static func hostQualityOfService() -> QualityOfService { .userInitiated }
 
-    /// The environment contribution for a detected JVM launch. Merges
-    /// with (never clobbers) user-provided `_JAVA_OPTIONS` — a user who
-    /// set their own flags has steered the JVM already and is honored
-    /// verbatim; the capped default posture applies only when silent.
     public static func environmentPosture(
         existingJavaOptions: String?,
         heapMegabytes: Int

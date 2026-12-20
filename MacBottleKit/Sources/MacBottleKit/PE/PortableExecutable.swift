@@ -26,10 +26,15 @@ public struct PEError: Error {
     static let invalidPEFile = PEError(message: "Invalid PE file")
 }
 
-public enum Architecture: Hashable, Sendable {
+public enum Architecture: String, Codable, Hashable, Sendable {
     case x32
     case x64
+    case arm64
+    case arm64EC
+    case arm64X
     case unknown
+
+    var isARM: Bool { self == .arm64 || self == .arm64EC || self == .arm64X }
 
     public func toString() -> String? {
         switch self {
@@ -37,6 +42,12 @@ public enum Architecture: Hashable, Sendable {
             return "32-bit"
         case .x64:
             return "64-bit"
+        case .arm64:
+            return "ARM64"
+        case .arm64EC:
+            return "ARM64EC"
+        case .arm64X:
+            return "ARM64X"
         default:
             return nil
         }
@@ -62,6 +73,11 @@ public struct PEFile: Hashable, Equatable, Sendable {
     }
 
     public init(url: URL) throws {
+        guard let mapped = MappedPEView(url: url) else { throw PEError.invalidPEFile }
+        try self.init(url: url, mapped: mapped)
+    }
+
+    init(url: URL, mapped: MappedPEView) throws {
         self.url = url
         let fileHandle = try FileHandle(forReadingFrom: url)
         defer {
@@ -100,18 +116,58 @@ public struct PEFile: Hashable, Equatable, Sendable {
             offset += 40 // Size of Section
         }
         self.sections = sections
+        self.architecture = Self.architecture(in: mapped, peOffset: Int(peOffset))
     }
 
-    /// The ``Architecture`` of the executable
-    public var architecture: Architecture {
-        switch optionalHeader?.magic {
-        case .pe32:
-            return .x32
-        case .pe32Plus:
-            return .x64
-        default:
-            return .unknown
+    public let architecture: Architecture
+
+    static func dllArchitecture(at url: URL) -> Architecture? {
+        guard let image = MappedPEView(url: url),
+              image.scalar(UInt16.self, at: 0) == 0x5a4d,
+              let offset = image.scalar(UInt32.self, at: 0x3c),
+              image.scalar(UInt32.self, at: Int(offset)) == 0x4550,
+              let flags = image.scalar(UInt16.self, at: Int(offset) + 22),
+              flags & 0x2000 != 0 else { return nil }
+        return architecture(in: image, peOffset: Int(offset))
+    }
+
+    private static func architecture(in image: MappedPEView, peOffset: Int) -> Architecture {
+        let optional = peOffset + 24
+        guard let machine = image.scalar(UInt16.self, at: peOffset + 4),
+              let length = image.scalar(UInt16.self, at: peOffset + 20),
+              length >= 2, optional + Int(length) <= image.count,
+              let raw = image.scalar(UInt16.self, at: optional) else { return .unknown }
+        switch (machine, Magic(rawValue: raw)) {
+        case (0x014c, .pe32): return .x32
+        case (0xa641, .pe32Plus): return .arm64EC
+        case (0xa64e, .pe32Plus): return .arm64X
+        case (0x8664, .pe32Plus), (0xaa64, .pe32Plus):
+            let hybrid = hasHybridMetadata(in: image, optional: optional, length: Int(length))
+            if machine == 0xaa64 { return hybrid ? .arm64X : .arm64 }
+            return hybrid ? .arm64EC : .x64
+        default: return .unknown
         }
+    }
+
+    private static func hasHybridMetadata(in image: MappedPEView, optional: Int, length: Int) -> Bool {
+        let loadConfig = optional + 112 + 10 * 8
+        guard length >= 200, let count = image.scalar(UInt32.self, at: optional + 108), count > 10,
+              let rva = image.scalar(UInt32.self, at: loadConfig), rva != 0,
+              let size = image.scalar(UInt32.self, at: loadConfig + 4), size >= 208,
+              let sections = image.scalar(UInt16.self, at: optional - 18) else { return false }
+        for index in 0..<Int(sections) {
+            let section = optional + length + 40 * index
+            guard let virtual = image.scalar(UInt32.self, at: section + 12),
+                  let bytes = image.scalar(UInt32.self, at: section + 16),
+                  let start = image.scalar(UInt32.self, at: section + 20) else { break }
+            let delta = Int(rva) - Int(virtual)
+            guard delta >= 0, delta + 208 <= Int(bytes) else { continue }
+            let directory = Int(start) + delta
+            guard let length = image.scalar(UInt32.self, at: directory), length >= 208,
+                  let metadata = image.scalar(UInt64.self, at: directory + 200) else { return false }
+            return metadata != 0
+        }
+        return false
     }
 
     /// Read the resource section

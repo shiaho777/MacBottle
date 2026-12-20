@@ -194,6 +194,20 @@ final class EngineReleaseManifestTests: XCTestCase {
         XCTAssertNil(manifest.release(engineID: "other", arch: "x86_64", macOS: macOS))
     }
 
+    #if arch(arm64)
+    func testNewSystemsAvoidGenericRosettaDownloads() {
+        let manifest = EngineReleaseManifest(generatedAt: "2026-12-19T00:00:00Z", releases: [
+            makeRelease(version: "11.21", engineID: "engine", arch: "arm64"),
+            makeRelease(version: "11.22", engineID: "engine", arch: "x86_64")
+        ])
+        for version in [27, 28] {
+            let system = OperatingSystemVersion(majorVersion: version, minorVersion: 0, patchVersion: 0)
+            let releases = manifest.latestReleases(compatibleArchitectures: ["arm64", "x86_64"], macOS: system)
+            XCTAssertEqual(releases.first?.arch, version == 27 ? "x86_64" : "arm64")
+        }
+    }
+    #endif
+
     func testLatestReleasesPrefersNewerVersionOverNativeArch() {
         let manifest = EngineReleaseManifest(
             generatedAt: "2026-11-02T00:00:00Z",

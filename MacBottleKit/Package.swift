@@ -31,12 +31,13 @@ let package = Package(
         )
     ],
     dependencies: [
-      .package(url: "https://github.com/SwiftPackageIndex/SemanticVersion.git", from: "0.5.1")
+      .package(url: "https://github.com/SwiftPackageIndex/SemanticVersion.git", from: "0.5.1"),
+      .package(url: "https://github.com/weichsel/ZIPFoundation.git", from: "0.9.21")
     ],
     targets: [
         .target(
             name: "MacBottleKit",
-            dependencies: ["SemanticVersion"],
+            dependencies: ["SemanticVersion", "ZIPFoundation"],
             resources: [
                 // MacBottle: ship recipes as bundled resources.
                 // Each file under Recipes/ is a JSON recipe loaded by RecipeStore.

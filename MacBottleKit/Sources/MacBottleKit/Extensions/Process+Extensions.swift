@@ -16,6 +16,7 @@
 //  If not, see https://www.gnu.org/licenses/.
 //
 
+import Darwin
 import Foundation
 import os.log
 
@@ -32,22 +33,31 @@ public extension Process {
         fileHandle: FileHandle?,
         quiet: Bool = false,
         systemLog: Bool = true,
-        fileCaptureOnly: Bool = false
+        fileCaptureOnly: Bool = false,
+        frameRecorder: FrameTimeRecorder? = nil,
+        outputMarker: String? = nil,
+        onExit: (@Sendable (Int32) -> Void)? = nil
     ) throws -> AsyncStream<ProcessOutput> {
         var cleanupAfterFailedSpawn: (() -> Void)?
         let stream: AsyncStream<ProcessOutput>
         if fileCaptureOnly, let fileHandle {
-            (stream, cleanupAfterFailedSpawn) = makeFileCaptureStream(name: name, fileHandle: fileHandle)
+            (stream, cleanupAfterFailedSpawn) = makeFileCaptureStream(
+                name: name, fileHandle: fileHandle, frames: frameRecorder
+            )
             if systemLog {
                 Logger.wineKit.info("Running process \(name) (file-capture)")
             }
             fileHandle.writeInfo(for: self)
+            fileHandle.write(line: outputMarker ?? ProgramRunCapture.outputMarker)
         } else if quiet, let fileHandle {
-            (stream, cleanupAfterFailedSpawn) = makeFileCaptureStream(name: name, fileHandle: fileHandle)
+            (stream, cleanupAfterFailedSpawn) = makeFileCaptureStream(
+                name: name, fileHandle: fileHandle, frames: frameRecorder
+            )
             if systemLog {
                 Logger.wineKit.info("Running process \(name) (quiet, file capture)")
             }
             fileHandle.writeInfo(for: self)
+            fileHandle.write(line: outputMarker ?? ProgramRunCapture.outputMarker)
         } else if quiet {
             (stream, cleanupAfterFailedSpawn) = makeQuietStream(name: name, fileHandle: fileHandle)
             if systemLog {
@@ -56,12 +66,19 @@ public extension Process {
             fileHandle?.writeInfo(for: self)
         } else {
             (stream, cleanupAfterFailedSpawn) = makeVerboseStream(
-                name: name, fileHandle: fileHandle, systemLog: systemLog
+                name: name, fileHandle: fileHandle, systemLog: systemLog, frames: frameRecorder
             )
             if systemLog {
                 self.logProcessInfo(name: name)
             }
             fileHandle?.writeInfo(for: self)
+        }
+        if let onExit {
+            let finish = terminationHandler
+            terminationHandler = { process in
+                onExit(process.terminationStatus)
+                finish?(process)
+            }
         }
         do {
             try run()
@@ -75,7 +92,8 @@ public extension Process {
     private func makeVerboseStream(
         name: String,
         fileHandle: FileHandle?,
-        systemLog: Bool
+        systemLog: Bool,
+        frames: FrameTimeRecorder?
     ) -> (stream: AsyncStream<ProcessOutput>, cleanup: @Sendable () -> Void) {
         let pipe = Pipe()
         let errorPipe = Pipe()
@@ -83,8 +101,7 @@ public extension Process {
         standardError = errorPipe
 
         let cleanup = PipeReaderCleanup(readers: [pipe.fileHandleForReading, errorPipe.fileHandleForReading])
-        let stopReading: @Sendable () -> Void = { cleanup.stopReading() }
-        let drainAndClose: @Sendable () -> Void = { cleanup.drainAndClose() }
+        let stopReading: @Sendable () -> Void = { cleanup.finish() }
         // Both stdout and stderr handlers write to the same log file;
         // FileWriteBox serializes them and enforces the capture cap.
         let writeBox = fileHandle.map { FileWriteBox(handle: $0, maxBytes: 12 * 1024 * 1024) }
@@ -106,12 +123,8 @@ public extension Process {
 
             continuation.yield(.started(self))
 
-            pipe.fileHandleForReading.readabilityHandler = { pipe in
-                let data = pipe.availableData
-                guard !data.isEmpty else {
-                    pipe.readabilityHandler = nil
-                    return
-                }
+            cleanup.start(output: { data in
+                frames?.append(data, standardError: false)
                 for line in outLines.append(data) {
                     continuation.yield(.message(line))
                     if systemLog {
@@ -119,14 +132,8 @@ public extension Process {
                     }
                     writeBox?.write(line: line)
                 }
-            }
-
-            errorPipe.fileHandleForReading.readabilityHandler = { pipe in
-                let data = pipe.availableData
-                guard !data.isEmpty else {
-                    pipe.readabilityHandler = nil
-                    return
-                }
+            }, error: { data in
+                frames?.append(data, standardError: true)
                 for line in errLines.append(data) {
                     continuation.yield(.error(line))
                     if systemLog {
@@ -134,10 +141,10 @@ public extension Process {
                     }
                     writeBox?.write(line: line)
                 }
-            }
+            })
 
             self.terminationHandler = { (process: Process) in
-                drainAndClose()
+                cleanup.finish()
                 for line in outLines.flush() {
                     continuation.yield(.message(line))
                     writeBox?.write(line: line)
@@ -161,7 +168,7 @@ public extension Process {
 
     private func makeFileCaptureStream(
         name: String,
-        fileHandle: FileHandle
+        fileHandle: FileHandle, frames: FrameTimeRecorder?
     ) -> (stream: AsyncStream<ProcessOutput>, cleanup: @Sendable () -> Void) {
         let outPipe = Pipe()
         let errPipe = Pipe()
@@ -169,7 +176,7 @@ public extension Process {
         standardError = errPipe
 
         let cleanup = PipeReaderCleanup(readers: [outPipe.fileHandleForReading, errPipe.fileHandleForReading])
-        let stopReading: @Sendable () -> Void = { cleanup.stopReading() }
+        let stopReading: @Sendable () -> Void = { cleanup.finish() }
 
         let stream = AsyncStream(ProcessOutput.self, bufferingPolicy: .unbounded) { continuation in
             continuation.onTermination = { @Sendable termination in
@@ -181,21 +188,16 @@ public extension Process {
             continuation.yield(.started(self))
 
             let box = FileWriteBox(handle: fileHandle, maxBytes: 12 * 1024 * 1024)
-            outPipe.fileHandleForReading.readabilityHandler = { handle in
-                box.write(handle.availableData)
-            }
-            errPipe.fileHandleForReading.readabilityHandler = { handle in
-                box.write(handle.availableData)
-            }
+            cleanup.start(output: { data in
+                frames?.append(data, standardError: false)
+                box.write(data)
+            }, error: { data in
+                frames?.append(data, standardError: true)
+                box.write(data)
+            })
 
             self.terminationHandler = { (process: Process) in
-                stopReading()
-                if let data = try? outPipe.fileHandleForReading.readToEnd() {
-                    box.write(data)
-                }
-                if let data = try? errPipe.fileHandleForReading.readToEnd() {
-                    box.write(data)
-                }
+                cleanup.finish()
                 box.close()
                 process.logTermination(name: name)
                 continuation.yield(.terminated(process))
@@ -265,22 +267,53 @@ public extension Process {
 
 private final class PipeReaderCleanup: @unchecked Sendable {
     private let readers: [FileHandle]
+    private let queue = DispatchQueue(label: "MacBottle.process.output")
+    private var sources: [DispatchSourceRead] = []
+    private var consumers: [@Sendable (Data) -> Void] = []
 
     init(readers: [FileHandle]) {
         self.readers = readers
     }
 
-    func stopReading() {
-        for reader in readers {
-            reader.readabilityHandler = nil
+    func start(output: @escaping @Sendable (Data) -> Void, error: @escaping @Sendable (Data) -> Void) {
+        queue.sync {
+            consumers = [output, error]
+            for (index, handle) in readers.enumerated() {
+                let descriptor = handle.fileDescriptor
+                _ = fcntl(descriptor, F_SETFL, fcntl(descriptor, F_GETFL) | O_NONBLOCK)
+                let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: queue)
+                source.setEventHandler { [weak self] in self?.drain(index: index) }
+                source.setCancelHandler { try? handle.close() }
+                sources.append(source)
+                source.resume()
+            }
         }
     }
 
-    func drainAndClose() {
-        stopReading()
-        for reader in readers {
-            _ = try? reader.readToEnd()
-            try? reader.close()
+    private func drain(index: Int) {
+        guard consumers.indices.contains(index), !sources[index].isCancelled else { return }
+        var buffer = [UInt8](repeating: 0, count: 16_384)
+        for _ in 0..<64 {
+            let count = Darwin.read(readers[index].fileDescriptor, &buffer, buffer.count)
+            if count > 0 {
+                consumers[index](Data(buffer.prefix(count)))
+            } else if count == 0 {
+                sources[index].cancel()
+                return
+            } else if errno != EINTR {
+                return
+            }
+        }
+    }
+
+    func finish() {
+        queue.sync {
+            for index in sources.indices {
+                drain(index: index)
+                sources[index].cancel()
+            }
+            consumers.removeAll()
+            sources.removeAll()
         }
     }
 }
@@ -298,10 +331,10 @@ private final class FileWriteBox: @unchecked Sendable {
     }
 
     func write(_ data: Data) {
-        guard !data.isEmpty, !truncated else { return }
+        guard !data.isEmpty else { return }
         lock.lock()
         defer { lock.unlock() }
-        guard let handle else { return }
+        guard let handle, !truncated else { return }
         let remaining = maxBytes > written ? maxBytes - written : 0
         if remaining == 0 {
             markTruncatedLocked(handle: handle)

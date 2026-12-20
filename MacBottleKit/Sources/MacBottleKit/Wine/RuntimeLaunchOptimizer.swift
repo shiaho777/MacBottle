@@ -64,7 +64,7 @@ public enum RuntimeLaunchOptimizer {
         switch peFile.architecture {
         case .x32:
             return .classic32
-        case .x64:
+        case .x64, .arm64, .arm64EC, .arm64X:
             return .modern64
         case .unknown:
             return .generic
@@ -140,11 +140,9 @@ public enum RuntimeLaunchOptimizer {
         switch profile {
         case .classic32:
             applyClassic32(&env)
-        case .modern64:
-            applyModern64(&env, bottleDXVKEnabled: useDXVK)
         case .installer:
             applyInstaller(&env)
-        case .generic:
+        case .generic, .modern64:
             break
         }
 
@@ -170,10 +168,8 @@ public enum RuntimeLaunchOptimizer {
         switch profile {
         case .modern64, .generic:
             args.append(contentsOf: ["/wait", "/high"])
-        case .classic32:
+        case .classic32, .installer:
             args.append("/wait")
-        case .installer:
-            break
         }
         args.append(contentsOf: ["/unix", executable.path(percentEncoded: false)])
         args.append(contentsOf: extraArgs)
@@ -216,11 +212,9 @@ public enum RuntimeLaunchOptimizer {
 
         env["MVK_CONFIG_DEBUG"] = env["MVK_CONFIG_DEBUG"] ?? "0"
         env["MVK_CONFIG_TRACE_VULKAN_CALLS"] = env["MVK_CONFIG_TRACE_VULKAN_CALLS"] ?? "0"
-        env["MVK_CONFIG_FAST_MATH_ENABLED"] = env["MVK_CONFIG_FAST_MATH_ENABLED"] ?? "1"
+        MoltenVKConfiguration(mode: nil, environment: env, inherited: [:]).apply(to: &env)
         env["MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS"] =
             env["MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS"] ?? "1"
-        env["MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS"] =
-            env["MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS"] ?? "0"
         env["MVK_CONFIG_PRESENT_WITH_COMMAND_BUFFER"] =
             env["MVK_CONFIG_PRESENT_WITH_COMMAND_BUFFER"] ?? "0"
         env["MVK_CONFIG_FORCE_LOW_POWER_GPU"] = env["MVK_CONFIG_FORCE_LOW_POWER_GPU"] ?? "0"
@@ -229,6 +223,9 @@ public enum RuntimeLaunchOptimizer {
         env["MTL_CAPTURE_ENABLED"] = env["MTL_CAPTURE_ENABLED"] ?? "0"
 
         if bottleDXVKEnabled {
+            if !ProgramRunLogStore.verboseWineDebugEnabled {
+                env["MVK_CONFIG_LOG_LEVEL"] = env["MVK_CONFIG_LOG_LEVEL"] ?? "2"
+            }
             env["DXVK_LOG_LEVEL"] = env["DXVK_LOG_LEVEL"] ?? "none"
             env["DXVK_LOG_PATH"] = env["DXVK_LOG_PATH"] ?? "none"
             env["DXVK_STATE_CACHE"] = env["DXVK_STATE_CACHE"] ?? "1"
@@ -245,15 +242,6 @@ public enum RuntimeLaunchOptimizer {
         env.removeValue(forKey: "DXVK_STATE_CACHE")
         env.removeValue(forKey: "DXVK_HUD")
         env.removeValue(forKey: "DXVK_FRAME_RATE")
-    }
-
-    private static func applyModern64(
-        _ env: inout [String: String],
-        bottleDXVKEnabled: Bool
-    ) {
-        if bottleDXVKEnabled {
-            env["DXVK_FRAME_RATE"] = env["DXVK_FRAME_RATE"] ?? "0"
-        }
     }
 
     private static func applyInstaller(_ env: inout [String: String]) {

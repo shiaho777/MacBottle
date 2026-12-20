@@ -21,134 +21,97 @@ import MacBottleKit
 
 struct WelcomeView: View {
     @State var rosettaInstalled: Bool?
+    @State private var needsRosetta = false
     @State var engineInstalled: Bool?
-    @State var shouldCheckInstallStatus: Bool = false
+    @State private var confirmUninstall = false
     @Binding var path: [SetupStage]
     @Binding var showSetup: Bool
     var firstTime: Bool
 
     var body: some View {
-        VStack {
-            VStack {
-                if firstTime {
-                    Text("setup.welcome")
-                        .font(.title)
-                        .fontWeight(.bold)
-                    Text("setup.welcome.subtitle")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("setup.title")
-                        .font(.title)
-                        .fontWeight(.bold)
+        VStack(alignment: .leading, spacing: AppSpacing.large) {
+            HStack(spacing: AppSpacing.large) {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .frame(width: 60, height: 60)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: AppSpacing.tiny) {
+                    Text(firstTime ? "setup.welcome" : "setup.title")
+                        .font(.title2.bold())
                     Text("setup.subtitle")
-                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal)
-            Spacer()
-            Form {
-                InstallStatusView(isInstalled: $rosettaInstalled,
-                                  shouldCheckInstallStatus: $shouldCheckInstallStatus,
-                                  name: "Rosetta")
-                InstallStatusView(isInstalled: $engineInstalled,
-                                  shouldCheckInstallStatus: $shouldCheckInstallStatus,
-                                  showUninstall: true,
-                                  name: "Wine")
+
+            SurfaceCard {
+                VStack(spacing: AppSpacing.large) {
+                    if needsRosetta {
+                        if Rosetta2.isSupported {
+                            statusRow("Rosetta 2", installed: rosettaInstalled)
+                        } else {
+                            Text("runtime.armEngineRequired")
+                        }
+                        Divider()
+                    }
+                    HStack {
+                        statusRow("Wine", installed: engineInstalled)
+                        if engineInstalled == true {
+                            Button("setup.uninstall", role: .destructive) { confirmUninstall = true }
+                        }
+                    }
+                }
             }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
-            .onAppear {
-                checkInstallStatus()
-            }
-            .onChange(of: shouldCheckInstallStatus) {
-                checkInstallStatus()
-            }
+
             Spacer()
             HStack {
-                if let rosettaInstalled = rosettaInstalled,
-                   let engineInstalled = engineInstalled {
-                    if !rosettaInstalled || !engineInstalled {
-                        Button("setup.quit") {
-                            exit(0)
-                        }
-                        .keyboardShortcut(.cancelAction)
-                    }
-                    Spacer()
-                    Button(rosettaInstalled && engineInstalled ? "setup.done" : "setup.next") {
-                        if !rosettaInstalled {
-                            path.append(.rosetta)
-                            return
-                        }
-
-                        if !engineInstalled {
-                            path.append(.engineDownload)
-                            return
-                        }
-
+                Button("game.detail.close") { showSetup = false }
+                    .keyboardShortcut(.cancelAction)
+                Spacer()
+                Button(rosettaInstalled == true && engineInstalled == true ? "setup.done" : "setup.next") {
+                    if engineInstalled == false || (needsRosetta && !Rosetta2.isSupported) {
+                        path.append(.engineDownload)
+                    } else if rosettaInstalled == false {
+                        path.append(.rosetta)
+                    } else {
                         showSetup = false
                     }
-                    .keyboardShortcut(.defaultAction)
                 }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(rosettaInstalled == nil || engineInstalled == nil)
             }
         }
-        .frame(width: 520, height: 360)
-    }
-
-    func checkInstallStatus() {
-        rosettaInstalled = Rosetta2.isRosettaInstalled
-        engineInstalled = EngineInstaller.isEngineInstalled()
-    }
-}
-
-struct InstallStatusView: View {
-    @Binding var isInstalled: Bool?
-    @Binding var shouldCheckInstallStatus: Bool
-    @State var showUninstall: Bool = false
-    @State var name: String
-    @State var text: String = String(localized: "setup.install.checking")
-
-    var body: some View {
-        HStack {
-            Group {
-                if let installed = isInstalled {
-                    Circle()
-                        .foregroundColor(installed ? .green : .red)
-                } else {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-            }
-            .frame(width: 10)
-            Text(String.init(format: text, name))
-            Spacer()
-            if let installed = isInstalled {
-                if installed && showUninstall {
-                    Button("setup.uninstall") {
-                        uninstall()
-                    }
-                }
+        .padding(AppSpacing.large)
+        .frame(width: 520, height: 340)
+        .onAppear(perform: checkInstallStatus)
+        .confirmationDialog("setup.uninstallWine", isPresented: $confirmUninstall, titleVisibility: .visible) {
+            Button("setup.uninstall", role: .destructive) {
+                EngineInstaller.uninstall()
+                checkInstallStatus()
             }
         }
-        .onChange(of: isInstalled) {
-            if let installed = isInstalled {
-                if installed {
-                    text = String(localized: "setup.install.installed")
-                } else {
-                    text = String(localized: "setup.install.notInstalled")
-                }
+    }
+
+    private func statusRow(_ name: String, installed: Bool?) -> some View {
+        HStack(spacing: AppSpacing.medium) {
+            if let installed {
+                Image(systemName: installed ? "checkmark.circle.fill" : "arrow.down.circle")
+                    .foregroundStyle(installed ? Color.accentColor : .secondary)
+                    .accessibilityHidden(true)
+                let format = installed ? String(localized: "setup.install.installed")
+                    : String(localized: "setup.install.notInstalled")
+                Text(verbatim: String(format: format, name))
             } else {
-                text = String(localized: "setup.install.checking")
+                ProgressView().controlSize(.small)
+                Text(verbatim: String(format: String(localized: "setup.install.checking"), name))
             }
+            Spacer()
         }
     }
 
-    func uninstall() {
-        if name == "Wine" {
-            EngineInstaller.uninstall()
-        }
-
-        shouldCheckInstallStatus.toggle()
+    private func checkInstallStatus() {
+        engineInstalled = EngineInstaller.isEngineInstalled()
+        needsRosetta = engineInstalled == true && WineEngineRegistry.shared.current.requiresRosetta
+        rosettaInstalled = !needsRosetta || (Rosetta2.isSupported && Rosetta2.isRosettaInstalled)
     }
 }

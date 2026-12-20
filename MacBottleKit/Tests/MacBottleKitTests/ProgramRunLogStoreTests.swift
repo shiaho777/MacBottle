@@ -115,6 +115,31 @@ final class ProgramRunLogStoreTests: XCTestCase {
         XCTAssertNotNil(ProgramRunLogStore.shared.liveSession(for: runIDs.last))
     }
 
+    func testAttachMetalTraceRetainsProgramReportedFrames() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        let bottle = Bottle(bottleUrl: url, inFlight: true)
+        let store = ProgramRunLogStore.shared
+        defer {
+            store.clearBottle(bottle)
+            try? FileManager.default.removeItem(at: url)
+        }
+        let program = url.appending(path: "game.exe")
+        let capture = try store.beginRun(programURL: program, bottle: bottle)
+        try capture.fileHandle.close()
+        let programFrames = try XCTUnwrap(FrameTimeParser.stats(Array(repeating: 16.0, count: 100)))
+        let metalFrames = try XCTUnwrap(FrameTimeParser.stats(Array(repeating: 12.0, count: 120)))
+        let trace = MetalFrameTrace.Layer(traceRun: 1, processID: 123, processName: "wine", layerID: 42,
+                                          stats: metalFrames)
+        XCTAssertThrowsError(try store.attachMetalFrameTrace(trace, to: capture.record))
+        store.finishRun(runID: capture.record.id, exitCode: 0, frameStats: programFrames)
+        try store.attachMetalFrameTrace(trace, to: capture.record)
+        let record = try XCTUnwrap(Self.readIndexRuns(bottle: bottle, programURL: program).first)
+        XCTAssertEqual(record.metalFrameTrace, trace)
+        XCTAssertEqual(record.frameStats, programFrames)
+        XCTAssertEqual(record.status, .finished)
+    }
+
     private struct BareIndex: Codable {
         var runs: [ProgramRunRecord]
     }

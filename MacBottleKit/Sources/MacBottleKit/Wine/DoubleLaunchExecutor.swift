@@ -19,26 +19,9 @@
 import Foundation
 import os.log
 
-/// The DoubleLaunch discipline: the first time a program runs in a
-/// bottle, the launch deliberately re-executes itself once (transparent
-/// to the program — `start.exe /wait` semantics are preserved), using
-/// the first pass purely to drive the prefix to its confirmed-ready
-/// state and capture the readiness fingerprint. Every subsequent
-/// launch of that program consults `PrefixReadinessOracle`; when the
-/// fingerprint matches, all boot-check and display-policy work is
-/// skipped and the wine binary is exec'd directly — the "ZeroPath".
-///
-/// Why re-execution instead of a warmup pass on a dummy binary: a real
-/// `wineboot -u` costs 10–15 s and produces exactly the state the first
-/// real launch needs anyway (C-drive scaffolding, registry promotion,
-/// wininit). Folding it into the first launch means the user waits
-/// *once, on first run only*, and the second-and-later launches — the
-/// ones users actually feel — pay zero readiness cost.
 public struct DoubleLaunchPlan: Sendable, Equatable {
     /// Fingerprint proved the prefix ready (ZeroPath taken).
     public let readinessSkipped: Bool
-    /// First confirmed run for this (bottle, engine): the caller
-    /// re-execs the program once to arm the baseline.
     public let doubleLaunch: Bool
     public let observed: PrefixFingerprint?
 }
@@ -87,22 +70,9 @@ public enum DoubleLaunchExecutor {
             saved: fingerprintSaved,
             engineBuildID: engineBuildID
         )
-        if verdict.isReady {
-            return DoubleLaunchPlan(
-                readinessSkipped: true,
-                doubleLaunch: false,
-                observed: verdict.observed
-            )
-        }
-        // Unproven prefix: if no baseline exists at all this is the
-        // first run, so take the confirming double launch. If a
-        // baseline exists but drifted (engine upgrade, wineboot ran
-        // externally), this launch runs single-pass with readiness
-        // work; the next successful launch re-arms the baseline.
-        let hasBaseline = fingerprintSaved != nil
         return DoubleLaunchPlan(
-            readinessSkipped: false,
-            doubleLaunch: !hasBaseline,
+            readinessSkipped: verdict.isReady,
+            doubleLaunch: false,
             observed: verdict.observed
         )
     }

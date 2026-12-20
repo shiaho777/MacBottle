@@ -60,6 +60,12 @@ public struct PEImportProfile: Sendable, Hashable {
         return .wined3d
     }
 
+    public var requiredGraphicsAPI: DXVersion? {
+        guard graphicsAPIs.count == 1, let api = graphicsAPIs.first,
+              origins[api.rawValue + ".dll"] == .importTable else { return nil }
+        return DXVersion(rawValue: api.rawValue)
+    }
+
     public var primaryGraphicsAPI: GraphicsAPI {
         let order: [GraphicsAPI] = [.d3d12, .d3d11, .vulkan, .d3d10, .d3d9, .d3d8, .opengl]
         for api in order where graphicsAPIs.contains(api) {
@@ -173,8 +179,8 @@ public enum PEImportScanner {
 
     private static func scanUncached(url: URL) -> PEImportProfile? {
         do {
-            let peFile = try PEFile(url: url)
             guard let mapped = MappedPEView(url: url) else { return nil }
+            let peFile = try PEFile(url: url, mapped: mapped)
 
             var origins: [String: PEImportOrigin] = [:]
             let importDLLs = scanImportDirectory(peFile: peFile, mapped: mapped)

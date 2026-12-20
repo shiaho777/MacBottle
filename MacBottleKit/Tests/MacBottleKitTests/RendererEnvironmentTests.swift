@@ -20,6 +20,34 @@ import XCTest
 @testable import MacBottleKit
 
 final class RendererEnvironmentTests: XCTestCase {
+    func testMoltenVKProfilesAndSources() throws {
+        let fast = MoltenVKConfiguration.fastKey
+        let queue = MoltenVKConfiguration.queueKey
+        let modes: [(MoltenVKMode?, String?, String?)] = [
+            (nil, "1", "0"), (.driver, nil, nil), (.shaderControlled, "2", "0"), (.synchronous, "1", "1")
+        ]
+        for (mode, math, sync) in modes {
+            let config = MoltenVKConfiguration(mode: mode, environment: [:], inherited: [:])
+            var env = RendererEnvironment.moltenVKDefaults()
+            env[fast] = "1"
+            config.apply(to: &env)
+            XCTAssertEqual(env[fast], math)
+            XCTAssertEqual(env[queue], sync)
+        }
+        let recipe = Recipe(id: "test", title: "Example", dxVersion: .d3d11, minMacOS: "14.0",
+                            renderer: .dxvk, env: [fast: "0"], compatibility: .gold)
+        let manual = MoltenVKConfiguration(mode: .driver, environment: recipe.env, recipe: recipe,
+                                          inherited: [fast: "1", queue: "1"])
+        XCTAssertEqual(manual.fastMath.source, "recipe")
+        XCTAssertEqual(manual.fastMath.value, "0")
+        XCTAssertEqual(manual.synchronousQueue.source, "host")
+        var settings = ProgramSettings()
+        settings.moltenVKMode = .driver
+        settings.disableDXVKCache = true
+        let data = try PropertyListEncoder().encode(settings)
+        XCTAssertEqual(try PropertyListDecoder().decode(ProgramSettings.self, from: data), settings)
+    }
+
     func testMoltenVKDefaultsAndVulkanOverride() {
         var env: [String: String] = [:]
         RendererEnvironment.applyMoltenVK(to: &env)

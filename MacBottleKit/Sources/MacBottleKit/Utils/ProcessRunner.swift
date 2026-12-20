@@ -196,7 +196,8 @@ public enum ProcessRunner {
         currentDirectory: URL? = nil,
         environment: [String: String]? = nil,
         qualityOfService: QualityOfService = .default,
-        outputFile: URL? = nil
+        outputFile: URL? = nil,
+        onExit: (@Sendable (Int32) -> Void)? = nil
     ) throws -> Process {
         let process = Process()
         process.executableURL = executable
@@ -206,6 +207,9 @@ public enum ProcessRunner {
             process.environment = environment
         }
         process.qualityOfService = qualityOfService
+        if let onExit {
+            process.terminationHandler = { onExit($0.terminationStatus) }
+        }
 
         var outputHandle: FileHandle?
         if let outputFile {

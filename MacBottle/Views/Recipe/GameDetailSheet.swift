@@ -23,10 +23,12 @@ import MacBottleKit
 
 struct GameDetailSheet: View {
     let recipe: Recipe
+    private let isLocalInstaller: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(BottleVM.self) private var bottleVM
 
     @State private var installer: GameInstaller
+    @State private var isRunning = false
     @State private var installedGame: InstalledGame?
     @State private var showUninstallConfirm = false
     @State private var steamUsername: String = ""
@@ -36,6 +38,7 @@ struct GameDetailSheet: View {
 
     init(recipe: Recipe, installerURL: URL? = nil) {
         self.recipe = recipe
+        isLocalInstaller = installerURL != nil
         _installer = State(initialValue: GameInstaller(recipe: recipe, installerURL: installerURL))
     }
 
@@ -45,7 +48,10 @@ struct GameDetailSheet: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    metadataGrid
+                    phaseSection
+                    if !isLocalInstaller {
+                        metadataGrid
+                    }
                     if let notes = recipe.notes, !notes.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("game.detail.notes")
@@ -55,11 +61,11 @@ struct GameDetailSheet: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    if recipe.installer == .steam && installedGame == nil {
+                    if recipe.installer == .steam && installedGame == nil && isTerminal {
                         steamCredentialsSection
                     }
-                    phaseSection
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
             }
             Divider()
@@ -90,11 +96,11 @@ struct GameDetailSheet: View {
                     image.resizable().scaledToFill()
                 },
                 placeholder: {
-                    ZStack { Rectangle().fill(.quaternary); ProgressView().controlSize(.small) }
+                    ZStack { Rectangle().fill(Color.secondary.opacity(0.12)); ProgressView().controlSize(.small) }
                 },
                 failure: {
                     ZStack {
-                        Rectangle().fill(.quaternary)
+                        Rectangle().fill(Color.secondary.opacity(0.12))
                         Image(systemName: "gamecontroller").font(.title)
                             .foregroundStyle(.secondary)
                     }
@@ -106,10 +112,16 @@ struct GameDetailSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: recipe.title)
                     .font(.title2.weight(.semibold))
-                Text(verbatim: recipe.id)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
+                if !isLocalInstaller {
+                    HStack {
+                        CompatibilityBadge(tier: recipe.compatibility)
+                        RendererBadge(renderer: recipe.renderer)
+                    }
+                    Text(verbatim: recipe.id)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
             }
             Spacer()
         }
@@ -118,9 +130,16 @@ struct GameDetailSheet: View {
 
     private var metadataGrid: some View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
-            metadataRow("game.detail.metadata.compatibility",
-                        value: recipe.compatibility.localizedName, tint: tintColor)
-            metadataRow("game.detail.metadata.renderer", value: recipe.renderer.rawValue)
+            GridRow {
+                Text("runtime.evidence").foregroundStyle(.secondary)
+                if let game = installedGame, let path = game.mainExe,
+                   let bottle = bottleVM.bottles.first(where: { $0.url == game.bottleURL }),
+                   let exe = resolveMacURL(forWinPath: path, bottle: bottle) {
+                    RuntimeVerificationView(url: exe, bottle: bottle, recipe: recipe)
+                } else {
+                    Text("runtime.unverified").foregroundStyle(.secondary)
+                }
+            }
             metadataRow("game.detail.metadata.directx", value: recipe.dxVersion.rawValue.uppercased())
             metadataRow("game.detail.metadata.minMacOS", value: recipe.minMacOS)
             if let installerKind = recipe.installer {
@@ -146,7 +165,6 @@ struct GameDetailSheet: View {
     private func metadataRow(
         _ label: LocalizedStringKey,
         value: String,
-        tint: Color? = nil,
         monospaced: Bool = false
     ) -> some View {
         GridRow {
@@ -154,19 +172,8 @@ struct GameDetailSheet: View {
                 .foregroundStyle(.secondary)
                 .gridColumnAlignment(.trailing)
             Text(verbatim: value)
-                .foregroundStyle(tint ?? .primary)
                 .textSelection(.enabled)
                 .font(monospaced ? .system(.body, design: .monospaced) : .body)
-        }
-    }
-
-    private var tintColor: Color {
-        switch recipe.compatibility {
-        case .platinum: return .blue
-        case .gold:     return .yellow
-        case .silver:   return .gray
-        case .bronze:   return .orange
-        case .broken:   return .red
         }
     }
 
@@ -248,11 +255,10 @@ struct GameDetailSheet: View {
         case .done:
             phaseRow(
                 systemImage: "checkmark.circle.fill",
-                text: String(localized: "game.detail.phase.done"),
-                tint: .green
+                text: String(localized: "game.detail.phase.done")
             )
         case .failed(let message):
-            phaseRow(systemImage: "exclamationmark.triangle.fill", text: message, tint: .orange)
+            phaseRow(systemImage: "exclamationmark.triangle.fill", text: message)
         }
     }
 
@@ -264,10 +270,12 @@ struct GameDetailSheet: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                ProgressView()
-                    .controlSize(.small)
-                Image(systemName: systemImage)
-                    .foregroundStyle(.secondary)
+                if indeterminateOnly {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: systemImage)
+                        .foregroundStyle(.secondary)
+                }
                 Text(verbatim: title)
                     .font(.headline)
                 Spacer()
@@ -278,7 +286,7 @@ struct GameDetailSheet: View {
                 }
             }
             if showsLinearProgress {
-                ProgressView(value: installer.progress ?? 0)
+                ProgressView(value: installer.progress)
                     .progressViewStyle(.linear)
             } else if !indeterminateOnly {
                 ProgressView()
@@ -293,13 +301,13 @@ struct GameDetailSheet: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+        .padding().background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
     }
 
     @ViewBuilder
-    private func phaseRow(systemImage: String, text: String, tint: Color = .secondary) -> some View {
+    private func phaseRow(systemImage: String, text: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: systemImage).foregroundStyle(tint)
+            Image(systemName: systemImage).foregroundStyle(Color.accentColor)
             Text(verbatim: text)
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -317,13 +325,19 @@ struct GameDetailSheet: View {
             if installedGame != nil {
                 Button("game.detail.uninstall", role: .destructive) { showUninstallConfirm = true }
                     .buttonStyle(.bordered)
+                    .disabled(isRunning)
                 Button {
                     play()
                 } label: {
-                    Label("game.detail.play", systemImage: "play.fill")
+                    if isRunning {
+                        Label("game.detail.running", systemImage: "hourglass")
+                    } else {
+                        Label("game.detail.play", systemImage: "play.fill")
+                    }
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
+                .disabled(isRunning)
             } else {
                 if installer.phase.isActive {
                     Button("game.detail.cancel") {
@@ -360,7 +374,9 @@ struct GameDetailSheet: View {
         case .nativeSeedingSteam: return String(localized: "game.detail.button.seedingSteam")
         case .downloadingDepot: return String(localized: "game.detail.button.depotDownload")
         case .materializingDepot: return String(localized: "game.detail.button.cloningDepot")
-        case .runningInstaller: return String(localized: "game.detail.button.startingSteam")
+        case .runningInstaller: return recipe.installer == .steam
+            ? String(localized: "game.detail.button.startingSteam")
+            : String(localized: "game.detail.phase.runningInstaller")
         default: return installButtonLabel
         }
     }
@@ -396,6 +412,7 @@ struct GameDetailSheet: View {
             return
         }
         installedGame = nil
+        installer.phase = .idle
         NotificationCenter.default.post(name: .macbottleInstalledGamesChanged, object: nil)
     }
 
@@ -406,15 +423,16 @@ struct GameDetailSheet: View {
             return
         }
         if let winPath = installed.mainExe, let exeURL = resolveMacURL(forWinPath: winPath, bottle: bottle) {
+            guard !isRunning else { return }
+            isRunning = true
             let recipe = self.recipe
-            Task.detached(priority: .userInitiated) {
+            Task {
+                defer { isRunning = false }
                 do {
-                    try await Wine.runProgram(
-                        at: exeURL,
-                        bottle: bottle,
-                        recipe: recipe,
-                        autoSelectEngine: true
-                    )
+                    let program = bottle.programs.first { $0.url == exeURL }
+                        ?? Program(url: exeURL, bottle: bottle)
+                    program.markLaunched()
+                    try await program.launchWithProgress(recipe: recipe)
                 } catch {
                     await MainActor.run {
                         installer.phase = .failed(message: String(
@@ -508,7 +526,7 @@ struct GameDetailSheet: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
+        .padding().background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private var canStartSteamInstall: Bool {

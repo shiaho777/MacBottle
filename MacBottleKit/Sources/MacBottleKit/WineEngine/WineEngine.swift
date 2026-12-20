@@ -93,13 +93,21 @@ public extension WineEngine {
     /// upstream build often does not, and installing
     /// `WINEDLLOVERRIDES` for DLLs that are not there breaks launches.
     var supportsDXVK: Bool {
-        let fileManager = FileManager.default
-        return fileManager.fileExists(atPath: dxvkFolder.path(percentEncoded: false))
-            && (fileManager.fileExists(
-                atPath: dxvkFolder.appending(path: "x64").path(percentEncoded: false)
-            ) || fileManager.fileExists(
-                atPath: dxvkFolder.appending(path: "x32").path(percentEncoded: false)
-            ))
+        supportsDXVK(for: .x64) || supportsDXVK(for: .x32)
+    }
+
+    internal func supportsDXVK(for architecture: Architecture?) -> Bool {
+        guard architecture?.isARM != true else { return false }
+        let arch = architecture == .x32 ? "x32" : "x64"
+        let folder = dxvkFolder.appending(path: arch)
+        guard RendererDeployment.validDLL(at: folder.appending(path: "d3d11.dll"), arch: arch) else { return false }
+        let dxgi = folder.appending(path: "dxgi.dll")
+        if FileManager.default.fileExists(atPath: dxgi.path) {
+            return RendererDeployment.validDLL(at: dxgi, arch: arch)
+        }
+        let wine = architecture == .x32 ? "i386-windows" : "x86_64-windows"
+        return RendererDeployment.validDLL(at: libraryRoot.appending(path: "Wine/lib/wine/\(wine)/dxgi.dll"),
+                                           arch: arch)
     }
 
     /// Optional DXMT payload, dropped into `Engines/<id>/DXMT`.
@@ -114,15 +122,53 @@ public extension WineEngine {
     }
 
     var supportsDXMT: Bool {
-        FileManager.default.fileExists(
-            atPath: dxmtFolder.appending(path: "x64/d3d11.dll").path(percentEncoded: false)
-        )
+        supportsDXMT(for: .x64) || supportsDXMT(for: .x32)
+    }
+
+    internal func supportsDXMT(for architecture: Architecture?) -> Bool {
+        guard architecture?.isARM != true else { return false }
+        let arch = architecture == .x32 ? "x32" : "x64"
+        return ["d3d11.dll", "dxgi.dll"].allSatisfy {
+            RendererDeployment.validDLL(at: dxmtFolder.appending(path: arch + "/" + $0), arch: arch)
+        }
     }
 
     var supportsVKD3D: Bool {
-        FileManager.default.fileExists(
-            atPath: vkd3dFolder.appending(path: "x64/d3d12.dll").path(percentEncoded: false)
-        )
+        vkd3dPayload != nil
+    }
+
+    internal var vkd3dPayload: [URL]? {
+        let folder = vkd3dFolder.appending(path: "x64")
+        let dxgi = folder.appending(path: "dxgi.dll")
+        let provider = FileManager.default.fileExists(atPath: dxgi.path)
+            ? dxgi : dxvkFolder.appending(path: "x64/dxgi.dll")
+        let files = [folder.appending(path: "d3d12.dll"), folder.appending(path: "d3d12core.dll"), provider]
+        return files.allSatisfy { RendererDeployment.validDLL(at: $0, arch: "x64") } ? files : nil
+    }
+
+    internal func supportsMetal(_ api: DXVersion?) -> Bool {
+        guard let local = self as? LocalPathEngine, local.supportsD3DMetalBridge else { return false }
+        guard api == .d3d12 else { return true }
+        return WineArchitecture.all.contains {
+            let module = libraryRoot.appending(path: "Wine/lib/wine/" + $0.unixDirectoryName + "/d3d12.so")
+            return FileManager.default.fileExists(atPath: module.path)
+        }
+    }
+
+    internal func hasBuiltinD3D12(for architecture: Architecture?) -> Bool {
+        let arm = architecture?.isARM == true
+        let arch = architecture == .x32 ? "i386" : (arm ? "aarch64" : "x86_64")
+        let folder = libraryRoot.appending(path: "Wine/lib/wine/\(arch)-windows")
+        return ["d3d12.dll", "dxgi.dll"].allSatisfy {
+            guard let cpu = PEFile.dllArchitecture(at: folder.appending(path: $0)) else { return false }
+            if arm { return cpu == architecture || cpu == .arm64X }
+            return cpu == (architecture == .x32 ? .x32 : .x64)
+        }
+    }
+
+    internal func canRunD3D12(for architecture: Architecture?) -> Bool {
+        let x64 = architecture?.isARM != true && architecture != .x32
+        return (x64 && (supportsMetal(.d3d12) || supportsVKD3D)) || hasBuiltinD3D12(for: architecture)
     }
 
     /// Verify a downloaded engine archive against an expected digest

@@ -150,7 +150,9 @@ struct ContentView: View {
                 selection = .library
             }
 
-            if !EngineInstaller.isEngineInstalled() {
+            if !EngineInstaller.isEngineInstalled() ||
+                (WineEngineRegistry.shared.current.requiresRosetta &&
+                 (!Rosetta2.isSupported || !Rosetta2.isRosettaInstalled)) {
                 showSetup = true
             }
             let task = Task.detached {

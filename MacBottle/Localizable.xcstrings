@@ -29060,19 +29060,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This launcher embeds a Java archive. Running it with the Mac's own JDK skips Rosetta translation, so the game executes as native arm64 code. Game files stay in this bottle."
+            "value": "Run this Java archive with a macOS JDK. Choose an arm64 JDK on Apple Silicon to avoid translation. Games that require Windows DLLs can use Wine."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个启动器内嵌了 Java 归档。用 Mac 自带/已安装的 JDK 运行可以跳过 Rosetta 转译，游戏会以原生 arm64 代码执行。游戏文件仍保留在这个容器里。"
+            "value": "使用 macOS JDK 运行这个 Java 归档。在 Apple 芯片上选择 arm64 JDK 可以省去转译。依赖 Windows DLL 的游戏可继续使用 Wine。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "這個啟動器內嵌了 Java 封存檔。用 Mac 已安裝的 JDK 執行可以跳過 Rosetta 轉譯，遊戲會以原生 arm64 程式碼執行。遊戲檔案仍保留在這個容器裡。"
+            "value": "使用 macOS JDK 執行這個 Java 封存檔。在 Apple 晶片上選擇 arm64 JDK 可以省去轉譯。依賴 Windows DLL 的遊戲可繼續使用 Wine。"
           }
         }
       }
@@ -29170,19 +29170,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Newest installed (automatic)"
+            "value": "Automatic (prefer native architecture)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "自动（最新已安装）"
+            "value": "自动（优先原生架构）"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "自動（最新已安裝）"
+            "value": "自動（優先原生架構）"
           }
         }
       }
@@ -29557,6 +29557,2184 @@
           "stringUnit": {
             "state": "translated",
             "value": "貢獻指南"
+          }
+        }
+      }
+    },
+    "runtime.trial": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ARM64/FEX trial"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ARM64/FEX 隔离试运行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ARM64/FEX 隔離試執行"
+          }
+        }
+      }
+    },
+    "runtime.trialExit %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit code %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出码 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結束代碼 %lld"
+          }
+        }
+      }
+    },
+    "runtime.trialLog": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open log"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟記錄"
+          }
+        }
+      }
+    },
+    "runtime.trialSelect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select the ARM64 MetalSharp-Wine application. This trial uses its own Windows prefix."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择 ARM64 版 MetalSharp-Wine 应用。本次试运行使用独立的 Windows 环境。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選取 ARM64 版 MetalSharp-Wine 應用程式。此次試執行使用獨立的 Windows 環境。"
+          }
+        }
+      }
+    },
+    "runtime.trialStart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try backend…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "试用图形后端…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "試用圖形後端⋯"
+          }
+        }
+      }
+    },
+    "runtime.frames %lld %.1f %.1f": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld frames · P95 %2$.1f ms · 1%% low %3$.1f FPS"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 帧 · P95 %2$.1f 毫秒 · 1%% Low %3$.1f FPS"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 幀 · P95 %2$.1f 毫秒 · 1%% Low %3$.1f FPS"
+          }
+        }
+      }
+    },
+    "runtime.busy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the running program before switching this bottle’s renderer or engine."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先关闭容器中正在运行的程序，再切换渲染器或引擎。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先關閉容器中正在執行的程式，再切換算繪器或引擎。"
+          }
+        }
+      }
+    },
+    "runtime.changed %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recorded engine build %@ is no longer installed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到记录中的引擎版本 %@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到記錄中的引擎版本 %@。"
+          }
+        }
+      }
+    },
+    "runtime.inherit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use bottle launch policy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟随容器的启动设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用容器的啟動設定"
+          }
+        }
+      }
+    },
+    "runtime.lastSuccessful": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last successful runtime"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次成功运行的引擎与配方"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次成功執行的引擎與配方"
+          }
+        }
+      }
+    },
+    "runtime.evidence": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local verification"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机验证"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機驗證"
+          }
+        }
+      }
+    },
+    "runtime.unverified": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unverified"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未验证"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未驗證"
+          }
+        }
+      }
+    },
+    "runtime.retest": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuration changed · Retest needed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "环境已变化，需复验"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "環境已變更，需複驗"
+          }
+        }
+      }
+    },
+    "runtime.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last launch failed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次启动失败"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次啟動失敗"
+          }
+        }
+      }
+    },
+    "runtime.launchOnly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exited normally · No frame evidence"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正常退出，暂无帧数据"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正常結束，暫無影格資料"
+          }
+        }
+      }
+    },
+    "runtime.programFrames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Program frame samples"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "程序帧时间样本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "程式影格時間樣本"
+          }
+        }
+      }
+    },
+    "runtime.displayFrames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metal display samples"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metal 显示帧样本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metal 顯示影格樣本"
+          }
+        }
+      }
+    },
+    "runtime.gameVersion": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Game build"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遊戲版本"
+          }
+        }
+      }
+    },
+    "runtime.recipeVersion": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recipe revision"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配方版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配方版本"
+          }
+        }
+      }
+    },
+    "runtime.machine": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chip and system"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "芯片与系统"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "晶片與系統"
+          }
+        }
+      }
+    },
+    "runtime.architectures": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac → Wine → Windows"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac → Wine → Windows"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac → Wine → Windows"
+          }
+        }
+      }
+    },
+    "runtime.configured": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requested translator and backend"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置的翻译器与后端"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定的轉譯器與後端"
+          }
+        }
+      }
+    },
+    "runtime.detected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Observed translator and backend"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到的翻译器与后端"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵測到的轉譯器與後端"
+          }
+        }
+      }
+    },
+    "runtime.fallback": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fallback"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回退情况"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回退情況"
+          }
+        }
+      }
+    },
+    "runtime.components": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Module evidence and component digests"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加载记录与组件摘要"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "載入記錄與元件摘要"
+          }
+        }
+      }
+    },
+    "runtime.evidenceHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This report describes one run. A dash means no direct evidence. Exit status alone cannot establish playability."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此报告仅记录当次运行。破折号表示缺少直接证据。正常退出不能单独证明游戏可玩。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此報告僅記錄當次執行。破折號表示缺少直接證據。正常結束無法單獨證明遊戲可玩。"
+          }
+        }
+      }
+    },
+    "runtime.longFrames %lld %.2f": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld FPS target · %.2f frames over twice the budget per sampled minute"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目标 %lld FPS · 每采样分钟有 %.2f 帧超出两倍预算"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目標 %lld FPS · 每分鐘取樣有 %.2f 個影格超過兩倍預算"
+          }
+        }
+      }
+    },
+    "runtime.allowEngineDefault": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow engine defaults when D3D12 support is unknown"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法确认 D3D12 支持时允许尝试引擎默认设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法確認 D3D12 支援時允許嘗試引擎預設值"
+          }
+        }
+      }
+    },
+    "runtime.noD3D12 %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No D3D12 backend found in %@. Select %@ or allow engine defaults in program settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未在 %@ 中检测到 D3D12 支持。请改用 %@，或在程序设置中允许尝试引擎默认设置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未在 %@ 中偵測到 D3D12 支援。請改用 %@，或在程式設定中允許嘗試引擎預設值。"
+          }
+        }
+      }
+    },
+    "runtime.incompatibleCPU %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ cannot run this program on this Mac. Check the CPU architecture and translator."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 无法在此 Mac 上运行该程序。请检查引擎架构和指令翻译器。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 無法在此 Mac 上執行該程式。請檢查引擎架構和指令翻譯器。"
+          }
+        }
+      }
+    },
+    "runtime.armEngineRequired": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose an Apple silicon Wine engine for this macOS version."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 macOS 版本需要 Apple 芯片原生 Wine 引擎。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 macOS 版本需要 Apple 晶片原生 Wine 引擎。"
+          }
+        }
+      }
+    },
+    "runtime.missing %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engine unavailable: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎不可用：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎無法使用：%@"
+          }
+        }
+      }
+    },
+    "runtime.programEngine": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wine engine"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wine 引擎"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wine 引擎"
+          }
+        }
+      }
+    },
+    "runtime.reuse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Launch with this runtime"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用此配置启动"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用此設定啟動"
+          }
+        }
+      }
+    },
+    "nativeJava.reclaimIdleHeap": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reclaim idle Java heap"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空闲时回收 Java 堆内存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閒置時回收 Java 堆積記憶體"
+          }
+        }
+      }
+    },
+    "nativeJava.reclaimIdleHeap.help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With a native HotSpot JDK 17 or later, G1 can return unused heap memory after periods without garbage collection. Custom JVM options take precedence."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 HotSpot JDK 17 或更新版本原生运行时，G1 可在一段时间没有垃圾回收后向系统归还闲置堆内存。自定义 JVM 参数优先。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 HotSpot JDK 17 或更新版本原生執行時，G1 可在一段時間沒有垃圾回收後將閒置堆積記憶體歸還給系統。自訂 JVM 參數優先。"
+          }
+        }
+      }
+    },
+    "nativeJava.limitGCWorkers": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limit Java garbage collection workers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "限制 Java 垃圾回收线程"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "限制 Java 垃圾回收執行緒"
+          }
+        }
+      }
+    },
+    "nativeJava.limitGCWorkers.help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With native HotSpot 17 or later and at least eight logical CPUs, G1 uses up to four parallel workers and one concurrent worker. This can reduce CPU use during garbage collection. Custom JVM options take precedence."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在至少有 8 个逻辑核心的 Mac 上，使用原生 HotSpot 17 或更新版本时，G1 最多使用 4 个并行回收线程和 1 个并发回收线程，可降低回收时的 CPU 占用。自定义 JVM 参数优先。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在至少有 8 個邏輯核心的 Mac 上，使用原生 HotSpot 17 或更新版本時，G1 最多使用 4 個平行回收執行緒和 1 個併發回收執行緒，可降低回收時的 CPU 使用量。自訂 JVM 參數優先。"
+          }
+        }
+      }
+    },
+    "nativeJava.recordGCPauses": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record Java GC pauses"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记录 Java GC 停顿"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記錄 Java GC 暫停"
+          }
+        }
+      }
+    },
+    "nativeJava.recordGCPauses.help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record garbage collection pause durations in the run log with native HotSpot 17 or later. Custom JVM logging settings take precedence."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用原生 HotSpot 17 或更新版本时，将垃圾回收停顿时长记入运行日志。自定义 JVM 日志设置优先。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用原生 HotSpot 17 或更新版本時，將垃圾回收暫停時間記入執行記錄。自訂 JVM 記錄設定優先。"
+          }
+        }
+      }
+    },
+    "nativeJava.cacheStartup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cache Java classes for faster startup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缓存 Java 类以加快启动"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快取 Java 類別以加快啟動"
+          }
+        }
+      }
+    },
+    "nativeJava.cacheStartup.help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On a supported native JDK, a successful run creates a cache on exit for the next launch. Custom JVM settings take precedence."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用兼容的原生 JDK 时，成功运行并退出后会生成缓存，供下次启动使用。自定义 JVM 参数优先。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用相容的原生 JDK 時，成功執行並結束後會產生快取，供下次啟動使用。自訂 JVM 參數優先。"
+          }
+        }
+      }
+    },
+    "runtime.importMetalTrace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import Metal frame timings…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入 Metal 帧时间…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入 Metal 畫面時間…"
+          }
+        }
+      }
+    },
+    "runtime.showMetalFrames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show imported Metal frame timings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示导入的 Metal 帧时间"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示匯入的 Metal 畫面時間"
+          }
+        }
+      }
+    },
+    "runtime.metalFramesSource %@ %d": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metal On Display · %@ (%d) · Time since recording started"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metal On Display · %@ (%d) · 时间从录制开始计算"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metal On Display · %@ (%d) · 時間從錄製開始計算"
+          }
+        }
+      }
+    },
+    "runtime.metalTracePicker": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a Game Performance Overview recording or its exported frame XML."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择 Game Performance Overview 的录制文件或导出的逐帧 XML。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇 Game Performance Overview 的錄製檔或匯出的逐幀 XML。"
+          }
+        }
+      }
+    },
+    "runtime.chooseMetalLayer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the Metal layer for this run"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择与本次运行对应的 Metal 图层"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇與本次執行對應的 Metal 圖層"
+          }
+        }
+      }
+    },
+    "runtime.metalLayerDetails %lld %@ %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording %lld · Layer 0x%@ · %lld frames"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录制 %lld · 图层 0x%@ · %lld 帧"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "錄製 %lld · 圖層 0x%@ · %lld 幀"
+          }
+        }
+      }
+    },
+    "runtime.metalTraceImportError": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not import Metal frame timings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法导入 Metal 帧时间"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法匯入 Metal 畫面時間"
+          }
+        }
+      }
+    },
+    "runtime.metalTraceExportError": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not export the trace. Install Xcode Instruments or import its Game Performance Overview XML."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法导出录制文件。请安装包含 Instruments 的 Xcode，或导入已导出的 Game Performance Overview XML。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法匯出錄製檔。請安裝包含 Instruments 的 Xcode，或匯入已匯出的 Game Performance Overview XML。"
+          }
+        }
+      }
+    },
+    "runtime.metalTraceNoFrames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The trace has no Metal layer with at least 100 On Display samples."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录制文件里没有包含至少 100 条 On Display 样本的 Metal 图层。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "錄製檔中沒有包含至少 100 筆 On Display 樣本的 Metal 圖層。"
+          }
+        }
+      }
+    },
+    "nativeJava.useByDefault": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use macOS Java for normal launches"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正常启动时使用 macOS Java"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一般啟動時使用 macOS Java"
+          }
+        }
+      }
+    },
+    "nativeJava.unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected macOS JDK is unavailable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到选定的 macOS JDK。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到所選的 macOS JDK。"
+          }
+        }
+      }
+    },
+    "runtime.dxvkShaderCompilation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DXVK shader compilation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DXVK 着色器编译"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DXVK 著色器編譯"
+          }
+        }
+      }
+    },
+    "runtime.compare": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare performance"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比较性能"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比較效能"
+          }
+        }
+      }
+    },
+    "runtime.compareUnavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select two successful runs of the same game build on the same runtime and device. Both runs need 100 or more frames from the same source and the same target frame rate."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择同一游戏、版本、运行环境和设备的两次成功记录。需使用相同的目标帧率，且同一来源各有至少 100 帧。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請選擇相同遊戲、版本、執行環境和裝置的兩次成功記錄。需使用相同的目標影格率，且同一來源各有至少 100 個影格。"
+          }
+        }
+      }
+    },
+    "runtime.compareHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare the same scene and graphics settings. Counts are samples. Slow frames exceed twice the target frame time."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请对照相同场景和画质。帧数为采样数，长帧指耗时超过目标帧预算两倍的帧。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請對照相同場景與畫質。影格數為取樣數，長影格指耗時超過目標影格預算兩倍的影格。"
+          }
+        }
+      }
+    },
+    "runtime.longFramesPerMinute": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slow frames per minute"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每分钟长帧数"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每分鐘長影格數"
+          }
+        }
+      }
+    },
+    "runtime.mvkMode": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MoltenVK tuning"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MoltenVK 性能设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MoltenVK 效能設定"
+          }
+        }
+      }
+    },
+    "runtime.mvkMode.default": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MacBottle default"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MacBottle 默认"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MacBottle 預設"
+          }
+        }
+      }
+    },
+    "runtime.mvkMode.driver": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use driver defaults"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟随驱动默认值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用驅動程式預設值"
+          }
+        }
+      }
+    },
+    "runtime.mvkMode.controlled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shader-controlled fast math"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由着色器控制快速数学优化"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由著色器控制快速數學最佳化"
+          }
+        }
+      }
+    },
+    "runtime.mvkMode.sync": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronous queue submission"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步提交队列"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步提交佇列"
+          }
+        }
+      }
+    },
+    "runtime.mvkMode.help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjust fast math and queue submission for this game. Explicit environment variables take precedence. Driver support varies by version."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅调整此游戏的快速数学优化和队列提交方式。显式环境变量优先，支持情况取决于驱动版本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅調整此遊戲的快速數學最佳化與佇列提交方式。明確設定的環境變數優先，支援情況取決於驅動程式版本。"
+          }
+        }
+      }
+    },
+    "runtime.mvkQueue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MoltenVK synchronous submission"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MoltenVK 同步提交"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MoltenVK 同步提交"
+          }
+        }
+      }
+    },
+    "runtime.dxvkCache": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reuse DXVK caches"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复用 DXVK 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重用 DXVK 快取"
+          }
+        }
+      }
+    },
+    "runtime.dxvkShaderCompilation.default": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use launch defaults"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟随启动配置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿用啟動設定"
+          }
+        }
+      }
+    },
+    "runtime.dxvkShaderCompilation.sync": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronous"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步编译"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步編譯"
+          }
+        }
+      }
+    },
+    "runtime.dxvkShaderCompilation.async": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asynchronous"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "异步编译"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非同步編譯"
+          }
+        }
+      }
+    },
+    "runtime.dxvkShaderCompilation.help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronous compilation waits for new shaders so their draws can complete. Asynchronous compilation can skip draws on some DXVK builds. Custom DXVK configuration files take precedence."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步编译会等待新着色器就绪，让绘制能正常完成。部分 DXVK 版本在异步编译时可能跳过绘制。自定义 DXVK 配置文件优先。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步編譯會等待新著色器就緒，讓繪製能正常完成。部分 DXVK 版本在非同步編譯時可能跳過繪製。自訂 DXVK 設定檔優先。"
+          }
+        }
+      }
+    },
+    "runtime.dxvkFrameQueue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DXVK frame queue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DXVK 帧队列"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DXVK 畫面佇列"
+          }
+        }
+      }
+    },
+    "runtime.dxvkQueueGameDefault": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use game settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟随游戏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟隨遊戲"
+          }
+        }
+      }
+    },
+    "runtime.dxvkQueueFrames %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to %lld frames"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多 %lld 帧"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多 %lld 幀"
+          }
+        }
+      }
+    },
+    "runtime.dxvkFrameQueue.help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limit how many frames DXVK can queue. A shorter queue can reduce display delay. A longer queue can improve CPU and GPU overlap. Custom DXVK configuration files take precedence."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "限制 DXVK 可排队的帧数。较短的队列可减少显示等待，较长的队列可提高 CPU 和 GPU 并行度。自定义 DXVK 配置文件优先。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "限制 DXVK 可排隊的畫面數。較短的佇列可減少顯示等待，較長的佇列可提高 CPU 與 GPU 並行度。自訂 DXVK 設定檔優先。"
+          }
+        }
+      }
+    },
+    "runtime.dxvkFrameLimit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DXVK frame limit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DXVK 帧率上限"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DXVK 幀率上限"
+          }
+        }
+      }
+    },
+    "runtime.dxvkFrameLimit.help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies when the game uses DXVK. A custom DXVK configuration or frame-rate environment variable takes priority."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏使用 DXVK 时生效。自定义 DXVK 配置文件或帧率环境变量优先生效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遊戲使用 DXVK 時生效。自訂的 DXVK 設定檔或幀率環境變數優先套用。"
+          }
+        }
+      }
+    },
+    "runtime.captureWindowsOutput": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture Windows program output"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "捕获 Windows 程序输出"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "擷取 Windows 程式輸出"
+          }
+        }
+      }
+    },
+    "runtime.captureWindowsOutput.help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Launch this EXE directly in Wine to collect its stdout and stderr, including any reported frame times. Turn this off for programs that require a separate console."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过 Wine 直接启动此 EXE，采集标准输出、错误输出以及程序报告的帧时间。需要独立控制台时可关闭。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透過 Wine 直接啟動此 EXE，擷取標準輸出、錯誤輸出與程式回報的影格時間。需要獨立主控台時可關閉。"
+          }
+        }
+      }
+    },
+    "runtime.gameFrameRate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use game settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用游戏设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用遊戲設定"
+          }
+        }
+      }
+    },
+    "nativeJava.minimum %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entry class requires Java %lld or later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入口类需要 Java %lld 或更高版本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入口類別需要 Java %lld 或更新版本。"
+          }
+        }
+      }
+    },
+    "nativeJava.check": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Java compatibility"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查 Java 兼容性"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢查 Java 相容性"
+          }
+        }
+      }
+    },
+    "nativeJava.glfwThread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The entry class uses GLFW. Java will run on the macOS first thread."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入口类使用 GLFW，将在 macOS 首线程运行 Java。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入口類別使用 GLFW，將在 macOS 首執行緒執行 Java。"
+          }
+        }
+      }
+    },
+    "nativeJava.missingLibraries %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not found in the JARs for this JDK architecture: %@. Supply matching libraries or use Wine."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在类路径的 JAR 中未找到适配此 JDK 架构的 %@。可以提供匹配的本地库，或使用 Wine。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在類別路徑的 JAR 中找不到適用此 JDK 架構的 %@。可提供相符的原生函式庫，或使用 Wine。"
+          }
+        }
+      }
+    },
+    "runtime.frameTail %.1f %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P99 %.1f ms · %lld frames over 33.3 ms"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P99 %.1f 毫秒 · 超过 33.3 毫秒的帧数 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P99 %.1f 毫秒 · 超過 33.3 毫秒的影格數 %lld"
+          }
+        }
+      }
+    },
+    "runtime.frameWorst %.1f %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Longest frame %.1f ms · observed at %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最长帧 %.1f 毫秒 · 在运行 %@ 时收到"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最長影格 %.1f 毫秒 · 在執行 %@ 時收到"
+          }
+        }
+      }
+    },
+    "runtime.frameWindows": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slow frames by interval"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按时段查看慢帧"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依時段查看慢影格"
+          }
+        }
+      }
+    },
+    "runtime.frameWindow %@ %lld %.1f": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From %@ · %lld slow frames · longest %.1f ms"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从 %@ 起 · %lld 个慢帧 · 最长 %.1f 毫秒"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自 %@ 起 · %lld 個慢影格 · 最長 %.1f 毫秒"
+          }
+        }
+      }
+    },
+    "runtime.javaGCPauses %lld %.1f %.1f": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GC pauses %1$lld · total %2$.1f ms · longest %3$.1f ms"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GC 停顿 %1$lld 次 · 累计 %2$.1f ms · 最长 %3$.1f ms"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GC 暫停 %1$lld 次 · 累計 %2$.1f ms · 最長 %3$.1f ms"
+          }
+        }
+      }
+    },
+    "runtime.javaGCFrame %.1f %@ %.1f": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slowest frame %1$.1f ms at %2$@ · GC overlap ≈ %3$.1f ms"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最长慢帧 %1$.1f ms（%2$@）· 与 GC 停顿重叠约 %3$.1f ms"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最長慢幀 %1$.1f ms（%2$@）· 與 GC 暫停重疊約 %3$.1f ms"
+          }
+        }
+      }
+    },
+    "runtime.javaGCFrame.help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uses the game’s frame-end timestamp and HotSpot’s pause timestamps. Overlap shows when both happened."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "根据游戏输出的帧结束时间和 HotSpot 的停顿时间计算重叠时长。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "根據遊戲輸出的畫面結束時間和 HotSpot 的暫停時間計算重疊時長。"
+          }
+        }
+      }
+    },
+    "runtime.noFrameSamples": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frame statistics require 100 reported frame intervals."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要程序输出至少 100 个逐帧时间样本，才能显示帧统计。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "程式須輸出至少 100 筆逐影格時間樣本，才能顯示影格統計。"
+          }
+        }
+      }
+    },
+    "nativeJava.noMain": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This JAR has no executable Main-Class in its manifest."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个 JAR 的清单中没有可直接运行的 Main-Class。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個 JAR 的資訊清單中沒有可直接執行的 Main-Class。"
+          }
+        }
+      }
+    },
+    "nativeJava.windowsLibraries %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The entry class loads native code. The JARs contain Windows libraries (%@) and no macOS libraries were found. Games that need these DLLs can use Wine."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入口类会加载本地代码。归档内找到 Windows 库（%@），未找到 macOS 库。依赖这些 DLL 的游戏可使用 Wine。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入口類別會載入原生程式碼。封存檔含 Windows 函式庫（%@），未找到 macOS 函式庫。依賴這些 DLL 的遊戲可使用 Wine。"
+          }
+        }
+      }
+    },
+    "setup.uninstallWine": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstall this Wine engine?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "卸载此 Wine 引擎？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解除安裝此 Wine 引擎？"
+          }
+        }
+      }
+    },
+    "setup.engine.choose": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up a Wine engine"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置 Wine 引擎"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定 Wine 引擎"
+          }
+        }
+      }
+    },
+    "game.detail.running": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行中"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行中"
+          }
+        }
+      }
+    },
+    "logs.confirm.program": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete all logs for this program?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除此程序的所有运行日志？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除此程式的所有執行記錄？"
+          }
+        }
+      }
+    },
+    "logs.confirm.bottle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete all logs in this bottle?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除此容器内的所有运行日志？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除此容器內的所有執行記錄？"
+          }
+        }
+      }
+    },
+    "run.noBottle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create or reconnect a bottle to open this file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请创建容器或重新连接已有容器，再打开此文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請建立容器或重新連接現有容器，再開啟此檔案。"
           }
         }
       }

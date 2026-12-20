@@ -128,16 +128,10 @@ public final class ProgramLaunchCoordinator {
     }
 
     nonisolated public static func silentExitFailureMessage(capture: ProgramRunCapture) -> String? {
-        guard let attrs = try? FileManager.default.attributesOfItem(
-            atPath: capture.fileURL.path(percentEncoded: false)
-        ), let size = (attrs[.size] as? NSNumber)?.uint64Value else {
-            return nil
-        }
-        let outputBytes = size > capture.outputStartOffset
-            ? size - capture.outputStartOffset
-            : 0
+        let seconds = Date().timeIntervalSince(capture.record.startedAt)
+        guard seconds < 5, let outputBytes = capture.outputByteCount() else { return nil }
         return silentExitFailureMessage(
-            secondsToExit: Date().timeIntervalSince(capture.record.startedAt),
+            secondsToExit: seconds,
             processOutputByteCount: outputBytes
         )
     }

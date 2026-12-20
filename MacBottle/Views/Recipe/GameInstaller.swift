@@ -179,6 +179,11 @@ final class GameInstaller {
                 mainExe: winPath
             )
             try registry.record(game)
+            if RecipeStore.shared.recipe(id: recipe.id) != nil {
+                let program = bottle.programs.first { $0.url == exeURL }
+                    ?? Program(url: exeURL, bottle: bottle)
+                if program.settings.recipeID == nil { program.settings.recipeID = recipe.id }
+            }
             phase = .done(game)
             statusDetail = String(localized: "game.install.done")
             progress = nil

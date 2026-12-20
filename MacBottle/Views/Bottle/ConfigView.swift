@@ -153,6 +153,7 @@ struct ConfigView: View {
                 Toggle(isOn: $bottle.settings.dxvkAsync) {
                     Text("config.dxvk.async")
                 }
+                .help(Text("runtime.dxvkShaderCompilation.help"))
                 .disabled(!bottle.settings.dxvk)
                 Picker("config.dxvkHud", selection: $bottle.settings.dxvkHud) {
                     Text("config.dxvkHud.full").tag(DXVKHUD.full)
