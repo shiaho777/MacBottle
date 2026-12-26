@@ -25,9 +25,9 @@ permissions:
 jobs:
   regenerate:
     name: Regenerate _index.json
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           # Need a token with write access for the commit-back step.

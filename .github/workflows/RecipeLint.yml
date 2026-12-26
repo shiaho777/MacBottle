@@ -27,7 +27,7 @@ jobs:
     # because MacBottleKit requires macOS 14.0 as a platform target.
     runs-on: macos-15-intel
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Delivery policy summary
         if: always()
