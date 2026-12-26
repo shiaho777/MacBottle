@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from statistics import median
 import re
 import shutil
 import signal
@@ -99,7 +100,10 @@ def stop(process, app, prefix, env):
             pass
     if prefix.is_dir():
         try:
-            subprocess.run([app / "Contents/MacOS/wineserver", "-k"], timeout=5,
+            server = app / "Contents/MacOS/wineserver"
+            if (app / "Contents/SharedSupport/wine/lib/wine/aarch64-unix/compatdb.so").is_file():
+                server = app.parent / "bin/wineserver"
+            subprocess.run([server, "-k"], timeout=5,
                            env=dict(env, WINEPREFIX=str(prefix)), check=False)
         except (OSError, subprocess.TimeoutExpired):
             pass
@@ -216,8 +220,61 @@ def probes(cli, app, tests, root, resources=False):
         print(name, json.dumps(stats), flush=True)
 
 
-def run(cli, app, root, name, version, v8=False, light=False):
-    home = root / ("home-" + version)
+def runtime_evidence(trial, folder, text, backend, api):
+    route = json.loads((trial / "route.json").read_text())
+    observation = json.loads((trial / "observation.json").read_text())
+    expected = "DXMT" if backend == "mach9-dxmt" else "Mullion"
+    required = {"d3d11.dll" if api == "d3d11" else "d3d12core.dll"}
+    required.add("compatdb.so" if backend in ("mach9-dxmt", "mach9-mullion") else "winemetal.so")
+    if (route.get("graphics") != expected or route.get("api") not in (None, api)
+            or observation.get("mappedBackends") != [expected] or observation.get("translator") != "FEX"
+            or type(observation.get("sampledPID")) is not int or observation["sampledPID"] <= 0
+            or not required.issubset(observation["modules"])):
+        raise RuntimeError("No matching mapped renderer or FEX evidence")
+    hashes = re.findall(r"^MacBottle trial components=([a-f0-9]{64})$", text, re.M)
+    if len(hashes) != 1:
+        raise RuntimeError("Missing or ambiguous component fingerprint")
+    for filename in ("observation.json", "route.json"):
+        shutil.copyfile(trial / filename, folder / filename)
+    return dict(backend=expected, components=hashes[0], pid=observation["sampledPID"])
+
+
+SERIES_PAIRS = 3
+
+
+def compare_series(root, mode):
+    samples = {}
+    keys = ("reportedFPS", "p99Milliseconds", "onePercentLowFPS", "readySeconds")
+    if mode == "pacing":
+        keys += ("footprintPeakBytes", "metalPeakBytes", "drawableMeanMs", "drawableMaxMs")
+    for side in ("control", "candidate"):
+        rows = [json.loads((root / f"{side}-{n}" / "stats.json").read_text()) for n in range(2 * SERIES_PAIRS)]
+        if len({item["runtime"]["components"] for item in rows}) != 1:
+            raise RuntimeError("Engine changed during comparison")
+        samples[side] = rows
+    control, candidate = samples.values()
+    same = control[0]["runtime"]["components"] == candidate[0]["runtime"]["components"]
+    if same != (mode == "pacing"):
+        raise RuntimeError("Pacing needs one identical build. Engine comparisons need distinct builds.")
+    pairs = []
+    for n, (left, right) in enumerate(zip(control, candidate)):
+        if any(left[k] != right[k] or left[k] != control[0][k]
+               for k in ("api", "version", "resolution", "asteroids", "antialiasing")):
+            raise RuntimeError("Workload mismatch")
+        pixels = subprocess.check_output(["/usr/bin/swift", Path(__file__).with_name("gravitymark-pixels.swift"),
+                                          root / f"control-{n}", root / f"candidate-{n}"], timeout=90)
+        pairs.append(dict(phase="warm" if n % 2 else "first", index=n, workspace=n // 2, image=json.loads(pixels)[0],
+                          candidateMinusControl={k: right[k] - left[k] for k in keys}))
+    summary = dict(benchmarkOnly=True, mode=mode, pairs=pairs, frameSource="program")
+    for phase in ("first", "warm"):
+        summary[phase + "MedianDelta"] = {
+            k: median(pair["candidateMinusControl"][k] for pair in pairs if pair["phase"] == phase) for k in keys
+        }
+    (root / "comparison.json").write_text(json.dumps(summary, indent=2, allow_nan=False))
+
+
+def run(cli, app, root, name, version, v8=False, light=False, comparison=None, workspace=None):
+    home = root / ("home-" + version + (f"-{workspace}" if workspace is not None else ""))
     home.mkdir(exist_ok=True)
     trial = home / "trial"
     folder = root / name
@@ -228,17 +285,23 @@ def run(cli, app, root, name, version, v8=False, light=False):
     files = [exe.parent / (name + ext) for ext in (".csv", ".png")]
     if any(f.exists() or f.is_symlink() for f in files):
         raise RuntimeError("Existing output files")
-    flags = FLAGS.split()
+    api = "d3d11" if comparison in ("d3d11", "upstream-d3d11") else "d3d12"
+    backend = "mach9-dxmt" if comparison == "d3d11" and version == "control" else "dxmt"
+    flags = FLAGS.replace("-d3d12", "-" + api).split()
     if light:
         for key, value in (("-width", "640"), ("-height", "360"), ("-asteroids", "20000")):
             flags[flags.index(key) + 1] = value
     mode = ["--mullion-mode", "v8", "--gpu-trace"] if v8 else ["--mullion-mode", "pool"]
-    args = [cli, "trial", "--engine-app", app, "--workspace", trial, "--backend", "dxmt",
+    if comparison and comparison != "pacing":
+        mode = []
+    if comparison == "pacing" and version == "candidate":
+        mode.append("--present-gate")
+    args = [cli, "trial", "--engine-app", app, "--workspace", trial, "--backend", backend,
             *mode, "--fex-disk-cache", exe, "--", *flags,
             "-times", files[0].name, "-image", files[1].name]
     text = capture(args, env, folder, app, trial, light=light)
     bridge = "v3" if v8 else version
-    if f"MacBottle Mullion ICB {bridge} mode=pool" not in text:
+    if (not comparison or v8) and f"MacBottle Mullion ICB {bridge} mode=pool" not in text:
         raise RuntimeError("Unconfirmed engine or failed run")
     logs = list(home.rglob("GravityMark.log"))
     if len(logs) != 1:
@@ -246,7 +309,9 @@ def run(cli, app, root, name, version, v8=False, light=False):
     shutil.copyfile(logs[0], folder / "GravityMark.log")
     for src, dst in zip(files, ("times.csv", "shot.png")):
         src.rename(folder / dst)
-    metrics = summarize(folder)
+    metrics = summarize(folder, api)
+    if comparison:
+        metrics["runtime"] = runtime_evidence(trial, folder, text, backend, api)
     if v8:
         if "MacBottle trial mullionMode=v8" not in text:
             raise RuntimeError("Missing v8 selection")
@@ -254,6 +319,11 @@ def run(cli, app, root, name, version, v8=False, light=False):
         if not metrics["gpu"]["managedSubmissions"]:
             raise RuntimeError("No managed ICB submissions")
         metrics["engine"] = engine_identity(app)
+        if comparison == "pacing":
+            waits = metrics["gpu"].get("drawable")
+            if not waits or waits["gate"] != (version == "candidate"):
+                raise RuntimeError("Missing or inconsistent drawable telemetry")
+            metrics.update(drawableMeanMs=waits["meanMs"], drawableMaxMs=waits["maxMs"])
     for key in ("footprint", "metal", "idle", "live", "active", "pinned"):
         peaks = re.findall(r"^MacBottle ICB (?:peak|pool allocations=).*?\b" + key + r"=(\d+)", text, re.M)
         metrics[key + "PeakBytes"] = max(map(int, peaks), default=None)
@@ -263,17 +333,21 @@ def run(cli, app, root, name, version, v8=False, light=False):
     with (folder / "shot.png").open("rb") as image:
         if image.read(8) != b"\x89PNG\r\n\x1a\n":
             raise RuntimeError("Invalid screenshot")
-    if not metrics["footprintPeakBytes"] or not metrics["metalPeakBytes"]:
+    if (not comparison or v8) and (not metrics["footprintPeakBytes"] or not metrics["metalPeakBytes"]):
         raise RuntimeError("Missing memory samples")
     (folder / "stats.json").write_text(json.dumps(metrics, indent=2))
     print(name, json.dumps(metrics), flush=True)
 
 
-def engine_identity(app):
+def engine_identity(app, paced=False):
     root = app / "Contents/lib/mullion"
     files = ["aarch64-unix/winemetal.so", "aarch64-windows/d3d12core.dll"]
     hashes = [hashlib.sha256((root / path).read_bytes()).hexdigest() for path in files]
-    if hashes != (root / "aarch64-unix/macbottle-icb-chunks-v8.sha256").read_text().split():
+    receipt = root / "aarch64-unix/macbottle-icb-chunks-v8.sha256"
+    proof = root / "aarch64-unix/macbottle-pacing.sha256"
+    if paced and (not proof.is_file() or proof.read_bytes() != receipt.read_bytes()):
+        raise ValueError("Expected a matching --chunks-paced build")
+    if hashes != receipt.read_text().split():
         raise ValueError("Mismatched v8 engine receipt")
     return dict(zip(files, hashes))
 
@@ -281,6 +355,8 @@ def engine_identity(app):
 def main():
     parser = argparse.ArgumentParser(description="Preflight only unless --run is specified")
     parser.add_argument("--run", nargs=5, type=Path, metavar=("CLI", "V2_APP", "V3_APP", "GAME_ROOT", "NEW_OUTPUT"))
+    parser.add_argument("--compare", choices=("d3d11", "upstream-d3d11", "upstream", "pacing"),
+                        help="Mach9 vs MetalSharp, two MetalSharp builds, or one paced v8 build twice")
     parser.add_argument("--v8", action="store_true", help="Compare two instrumented v8 bridges on the same core")
     parser.add_argument("--probes", nargs=4, type=Path, metavar=("CLI", "V8_APP", "TEST_DIR", "NEW_OUTPUT"))
     parser.add_argument("--resources", action="store_true", help="Run resource-probe.exe or compare distinct v8 resource allocators")
@@ -288,6 +364,8 @@ def main():
     parser.add_argument("--wait-ready", type=int, default=0, metavar="SECONDS",
                         help="Wait for stable memory before each run, never retry a stopped workload")
     args = parser.parse_args()
+    if args.compare and (not args.run or args.v8 or args.light or args.resources or args.probes):
+        parser.error("--compare requires --run without other experiment flags")
     if args.wait_ready < 0:
         parser.error("--wait-ready cannot be negative")
     if args.light and not (args.run and args.v8):
@@ -307,6 +385,12 @@ def main():
         preflight()
         return
     cli, control, candidate, game, root = [p.resolve() for p in args.run]
+    if args.compare == "pacing":
+        if control != candidate:
+            parser.error("Supply the same --chunks-paced engine twice")
+        engine_identity(control, paced=True)
+    elif args.compare and control == candidate:
+        parser.error("Supply two different engines")
     if args.v8:
         left, right = engine_identity(control), engine_identity(candidate)
         same_core = left["aarch64-windows/d3d12core.dll"] == right["aarch64-windows/d3d12core.dll"]
@@ -326,6 +410,17 @@ def main():
             raise RuntimeError("Insufficient disk space")
         root.mkdir(mode=0o700)
         subprocess.run(["/bin/cp", "-cR", game, root / "game"], check=True)
+        if args.compare:
+            engines = [("control", control), ("candidate", candidate)]
+            for n in range(2 * SERIES_PAIRS):
+                reverse = (n // 2 + n % 2) % 2
+                for role, app in (reversed(engines) if reverse else engines):
+                    wait_ready(check, args.wait_ready)
+                    run(cli, app, root, f"{role}-{n}", role, v8=args.compare == "pacing",
+                        comparison=args.compare, workspace=n // 2)
+                    time.sleep(10)
+            compare_series(root, args.compare)
+            return
         a, b = ("control", "candidate") if args.v8 else ("v2", "v3")
         for name, app in ((a + "-1", control), (b + "-1", candidate), (b + "-2", candidate), (a + "-2", control)):
             if name != a + "-1":

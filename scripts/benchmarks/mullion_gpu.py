@@ -152,6 +152,31 @@ def summarize_resources(text, pid):
                 largeBuffers=buffer_lifetimes(text, pid))
 
 
+def drawable_waits(text):
+    totals = {}
+    gates = set()
+    for line in text.splitlines():
+        if "MacBottle drawable " not in line:
+            continue
+        match = re.search(r"MacBottle drawable gate=([01]) thread=(\d+) frames=(\d+) totalNs=(\d+) maxNs=(\d+)", line)
+        if not match:
+            raise ValueError("Malformed drawable sample")
+        gate, thread, count, total, peak = map(int, match.groups())
+        old = totals.get(thread, (0, 0, 0))
+        if count <= old[0] or total < old[1] or peak < old[2] or peak > total:
+            raise ValueError("Inconsistent drawable counters")
+        gates.add(gate)
+        totals[thread] = count, total, peak
+    if not totals:
+        return None
+    if len(gates) != 1:
+        raise ValueError("Mixed Present configurations")
+    frames = sum(row[0] for row in totals.values())
+    return dict(gate=bool(gates.pop()), sampledFrames=frames,
+                meanMs=sum(row[1] for row in totals.values()) / frames / 1e6,
+                maxMs=max(row[2] for row in totals.values()) / 1e6)
+
+
 def summarize_gpu(text):
     rows = samples(text)
     valid = sum(row["samples"] for row in rows)
@@ -170,6 +195,9 @@ def summarize_gpu(text):
     high = max(row.get("peakFootprint", 0) for row in rows)
     if high:
         result["processPeakBytes"] = high
+    waits = drawable_waits(text)
+    if waits:
+        result["drawable"] = waits
     resources = summarize_resources(text, rows[0]["pid"])
     if resources:
         result["resources"] = resources

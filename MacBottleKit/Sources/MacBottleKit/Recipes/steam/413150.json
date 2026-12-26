@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "id": "steam.413150",
   "title": "Stardew Valley",
   "icon_url": "https://cdn.cloudflare.steamstatic.com/steam/apps/413150/header.jpg",
@@ -15,5 +15,8 @@
   },
   "registry": [],
   "compatibility": "platinum",
+  "dependency_reasons": {
+    "dotnet48": "Supplies the .NET Framework 4 runtime for the Windows build and legacy managed components."
+  },
   "notes": "A native macOS build exists. Use MacBottle only for SMAPI mods that require Windows dependencies."
 }

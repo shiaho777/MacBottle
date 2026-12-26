@@ -28,8 +28,8 @@ public enum RecipeValidator {
     public static func errors(for recipe: Recipe) -> [String] {
         var errors: [String] = []
 
-        if recipe.schema != 1 {
-            errors.append("unsupported schema \(recipe.schema); expected 1")
+        if ![1, 2].contains(recipe.schema) {
+            errors.append("unsupported schema \(recipe.schema); expected 1 or 2")
         }
         if !isValidID(recipe.id) {
             errors.append("id '\(recipe.id)' must look like <steam|gog|generic>.<stable-id>")
@@ -37,11 +37,13 @@ public enum RecipeValidator {
         if !isValidVersion(recipe.minMacOS) {
             errors.append("min_macos '\(recipe.minMacOS)' must be major.minor")
         }
+        errors += variantErrors(recipe)
         for row in recipe.measurements ?? [] {
             let fields = [row.chip, row.engineBuild, row.system, row.gameVersion]
             if fields.contains(where: { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
                 || row.engineBuild.hasSuffix("-unknown") || row.chip == "unknown"
-                || !GraphicsBackend(row.renderer).supportedAPIs.contains(recipe.dxVersion) {
+                || !GraphicsBackend(row.renderer).supportedAPIs.contains(row.api ?? recipe.dxVersion)
+                || !validMeasurement(row, schema: recipe.schema) {
                 errors.append("measurements require exact versions, hardware and a compatible renderer")
             }
         }
@@ -95,6 +97,50 @@ public enum RecipeValidator {
         guard problems.isEmpty else {
             throw RecipeValidationError.invalid(id: recipe.id, problems: problems)
         }
+    }
+
+    private static func validEntry(_ path: String) -> Bool {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        return path.lowercased().hasSuffix(".exe") && !path.contains("\\") && !path.contains(":")
+            && path.rangeOfCharacter(from: .controlCharacters) == nil && parts.last?.lowercased() != "steam.exe"
+            && !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." })
+    }
+
+    private static func validMeasurement(_ row: Recipe.Measurement, schema: Int) -> Bool {
+        if let executable = row.executable, !validEntry(executable) { return false }
+        if let source = row.source, !["program", "display"].contains(source) { return false }
+        if [row.averageFPS, row.p99Milliseconds].compactMap({ $0 }).contains(where: { !$0.isFinite || $0 <= 0 }) {
+            return false
+        }
+        return schema == 1 || (row.executable != nil && row.api != nil && row.source != nil
+            && row.engineID?.isEmpty == false && row.translator != nil && row.translator != .unknown)
+    }
+
+    private static func variantErrors(_ recipe: Recipe) -> [String] {
+        var problems: [String] = []
+        var ids = Set<String>()
+        var selectors = Set<[String]>()
+        for (verb, reason) in recipe.dependencyReasons ?? [:] {
+            if !recipe.winetricks.contains(verb) || reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                problems.append("Dependency reasons must describe a declared verb")
+            }
+        }
+        for rule in recipe.variants ?? [] {
+            let selector = [rule.executable.lowercased(), rule.api.rawValue, rule.architecture?.rawValue ?? "",
+                            rule.translator?.rawValue ?? "", rule.gameVersion ?? "", rule.engineID ?? "",
+                            rule.source.rawValue]
+            let fallback = rule.fallback ?? []
+            if recipe.schema != 2 || !ids.insert(rule.id).inserted || !selectors.insert(selector).inserted
+                || rule.id.isEmpty || !validEntry(rule.executable) || rule.architecture == .unknown
+                || rule.translator == .unknown || rule.gameVersion?.isEmpty == true || rule.engineID?.isEmpty == true
+                || !rule.graphics.supportedAPIs.contains(rule.api)
+                || Set(fallback + [rule.renderer]).count != fallback.count + 1
+                || fallback.contains(where: { !GraphicsBackend($0).supportedAPIs.contains(rule.api) })
+                || (rule.source == .candidate && rule.reference?.isEmpty != false) {
+                problems.append("Invalid or duplicate variant \(rule.id)")
+            }
+        }
+        return problems
     }
 
     private static func rendererErrors(for recipe: Recipe) -> [String] {

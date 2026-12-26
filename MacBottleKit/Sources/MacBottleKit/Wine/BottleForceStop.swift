@@ -162,6 +162,15 @@ public enum BottleForceStop {
         }
     }
 
+    static func inUse(_ bottle: Bottle) -> Bool {
+        BottleProcessRegistry.shared.registeredProcesses(for: bottle).contains(where: { $0.isRunning })
+            || !hostPIDs(matchingPrefix: bottle.url.standardizedFileURL.path).isEmpty
+    }
+
+    static func inUse(prefix: URL) -> Bool {
+        !hostPIDs(matchingPrefix: prefix.standardizedFileURL.path).isEmpty
+    }
+
     private static func hostPIDs(matchingPrefix prefix: String) -> [Int32] {
         candidatePIDs().filter { pid in
             guard let info = processInfo(pid: pid) else { return false }
@@ -180,6 +189,12 @@ public enum BottleForceStop {
         }
         if let current, matches(current) { return current }
         return candidatePIDs(gameName: request.game?.lastPathComponent.lowercased()).first(where: matches)
+    }
+
+    static func gameEnvironment(_ request: SteamLaunch, prefix: URL, pid: Int32) -> [String: String]? {
+        guard let info = processInfo(pid: pid),
+              request.matches(info.arguments, environment: info.environment, prefix: prefix) else { return nil }
+        return info.environment
     }
 
     private static func processInfo(pid: Int32) -> (arguments: [String], environment: [String: String])? {
@@ -250,5 +265,85 @@ public enum BottleForceStop {
         let pathLen = proc_pidpath(pid, &nameBytes, UInt32(nameBytes.count))
         guard pathLen > 0 else { return nil }
         return String(bytes: nameBytes.prefix(Int(pathLen)), encoding: .utf8)
+    }
+}
+
+extension RuntimeObservation {
+    static func mappedPaths(_ pid: Int32) async -> [URL] {
+        let arguments = ["-nP", "-a", "-p", String(pid), "-d", "txt", "-Fn"]
+        guard pid > 0, !Task.isCancelled,
+              let result = try? await ProcessRunner.run(executable: URL(filePath: "/usr/sbin/lsof"),
+                                                        arguments: arguments, timeout: .seconds(3)) else { return [] }
+        return result.standardOutputString.split(separator: "\n").compactMap { line in
+            guard line.hasPrefix("n/") else { return nil }
+            return URL(filePath: String(line.dropFirst())).standardizedFileURL
+        }
+    }
+
+    mutating func inspect(_ urls: [URL], snapshot: RuntimeSnapshot, root: URL, prefix: URL) {
+        let library = root.resolvingSymlinksInPath().path + "/"
+        let windows = prefix.appending(path: "drive_c/windows").resolvingSymlinksInPath().path + "/"
+        let known: Set<String> = ["d3dmetal", "wined3d.dll", "d3d9.dll", "d3d11.dll", "d3d12.dll",
+                                  "d3d12core.dll", "dxgi.dll", "winevulkan.dll", "libmoltenvk.dylib"]
+        var names = Set(modules)
+        var found = Set(mappedBackends ?? [])
+        for url in urls {
+            let name = url.lastPathComponent.lowercased()
+            guard known.contains(name) else { continue }
+            let file = url.resolvingSymlinksInPath()
+            guard file.path.hasPrefix(library) || file.path.hasPrefix(windows) else { continue }
+            names.insert(name)
+            guard let backend = Self.identify(name: name, file: file, snapshot: snapshot, root: library) else {
+                continue
+            }
+            found.insert(backend)
+        }
+        modules = names.sorted()
+        mappedBackends = found.sorted { $0.rawValue < $1.rawValue }
+        graphics = found.count == 1 ? found.first : nil
+    }
+
+    private static func identify(name: String, file: URL, snapshot: RuntimeSnapshot, root: String) -> GraphicsBackend? {
+        if name == "dxgi.dll" { return nil }
+        let options = snapshot.components.filter { $0.key.lowercased().hasSuffix("/" + name) }
+        guard let digest = RuntimeSnapshot.moduleDigest(file) else { return nil }
+        if ["d3d11.dll", "d3d9.dll"].contains(name) {
+            let bits = snapshot.route.program == .x32 ? "x32" : "x64"
+            let candidates: [GraphicsBackend] = [.dxmt, .dxvk]
+            let matches = candidates.filter { backend in
+                let base = URL(filePath: root).appending(path: backend.rawValue).appending(path: bits)
+                return RuntimeSnapshot.moduleDigest(base.appending(path: name)) == digest
+            }
+            if !matches.isEmpty { return matches.count == 1 ? matches.first : nil }
+        }
+        if name == "d3d12core.dll" || name == "d3d12.dll" {
+            let candidate = URL(filePath: root).appending(path: "VKD3D/x64/" + name)
+            if RuntimeSnapshot.moduleDigest(candidate) == digest { return .vkd3d }
+        }
+        guard let match = options.first(where: { $0.value == digest }) else { return nil }
+        let key = match.key.lowercased()
+        if key.hasPrefix("dxmt/") { return .dxmt }
+        if key.hasPrefix("dxvk/") { return .dxvk }
+        if key.hasPrefix("vkd3d/") { return .vkd3d }
+        guard file.path.hasPrefix(root) else { return nil }
+        if name == "libmoltenvk.dylib", snapshot.route.graphics == .moltenvk { return .moltenvk }
+        if name == "d3dmetal" { return .d3dmetal }
+        if name == "wined3d.dll" { return .wined3d }
+        if name == "d3d12core.dll" && snapshot.route.graphics == .builtinD3D12 { return .builtinD3D12 }
+        return nil
+    }
+
+    static func observeWine(_ process: Process, snapshot: RuntimeSnapshot, root: URL, prefix: URL) async -> Self? {
+        let pid = process.processIdentifier
+        var evidence = Self(processID: pid, differences: nil, scope: nil)
+        for delay in [1, 3, 8, 18, 35] {
+            do { try await Task.sleep(for: .seconds(delay)) } catch { break }
+            guard process.isRunning else { break }
+            let paths = await mappedPaths(pid)
+            guard process.isRunning else { break }
+            evidence.inspect(paths, snapshot: snapshot, root: root, prefix: prefix)
+            if evidence.graphics != nil || evidence.ambiguousMapping { break }
+        }
+        return evidence.modules.isEmpty ? nil : evidence
     }
 }

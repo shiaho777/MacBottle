@@ -70,6 +70,10 @@ public enum LaunchMode: String, Codable, Sendable {
     case command
 }
 
+public enum LearningGoal: String, Codable, CaseIterable, Sendable {
+    case balanced, smooth, throughput, stability, disabled
+}
+
 public struct ProgramSettings: Codable, Sendable, Equatable {
     public var locale: Locales = .auto
     public var environment: [String: String] = [:]
@@ -79,6 +83,9 @@ public struct ProgramSettings: Codable, Sendable, Equatable {
     public var dxvkAsync: Bool?
     public var moltenVKMode: MoltenVKMode?
     public var disableDXVKCache: Bool?
+    public var learningGoal: LearningGoal?
+    public var learningSince: Date?
+    public var workload: String?
     public var useNativeJava = false
     public var captureWindowsOutput = false
     public var allowEngineDefault = false
@@ -102,6 +109,7 @@ public struct ProgramSettings: Codable, Sendable, Equatable {
         case launchMode, launchCommand, nativeJavaHome, engineID, dxvkFrameLimit, useNativeJava, captureWindowsOutput
         case reclaimIdleJavaHeap, cacheJavaStartup, dxvkAsync, dxvkFrameQueueLimit
         case limitJavaGCWorkers, recordJavaGCPauses, allowEngineDefault
+        case learningGoal, learningSince, workload
     }
 
     public init(from decoder: Decoder) throws {
@@ -117,6 +125,9 @@ public struct ProgramSettings: Codable, Sendable, Equatable {
         self.dxvkAsync = try container.decodeIfPresent(Bool.self, forKey: .dxvkAsync)
         self.moltenVKMode = try container.decodeIfPresent(MoltenVKMode.self, forKey: .moltenVKMode)
         self.disableDXVKCache = try container.decodeIfPresent(Bool.self, forKey: .disableDXVKCache)
+        learningGoal = try container.decodeIfPresent(LearningGoal.self, forKey: .learningGoal)
+        learningSince = try container.decodeIfPresent(Date.self, forKey: .learningSince)
+        workload = try container.decodeIfPresent(String.self, forKey: .workload)
         self.allowEngineDefault = try container.decodeIfPresent(Bool.self, forKey: .allowEngineDefault) ?? false
         metalSharp = try container.decodeIfPresent(MetalSharpSelection.self, forKey: .metalSharp)
         self.engineID = try container.decodeIfPresent(String.self, forKey: .engineID)

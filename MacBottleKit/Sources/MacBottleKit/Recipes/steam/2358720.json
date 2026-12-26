@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "id": "steam.2358720",
   "title": "Black Myth: Wukong",
   "icon_url": "https://cdn.cloudflare.steamstatic.com/steam/apps/2358720/header.jpg",
@@ -13,5 +13,30 @@
   },
   "registry": [],
   "compatibility": "silver",
+  "variants": [
+    {
+      "id": "dx12",
+      "executable": "b1-Win64-Shipping.exe",
+      "architecture": "x64",
+      "api": "d3d12",
+      "renderer": "d3dmetal",
+      "source": "curated",
+      "translator": "Rosetta 2",
+      "fallback": [
+        "vkd3d"
+      ]
+    },
+    {
+      "id": "dx12-fex",
+      "executable": "b1-Win64-Shipping.exe",
+      "architecture": "x64",
+      "api": "d3d12",
+      "renderer": "vkd3d",
+      "source": "candidate",
+      "translator": "FEX",
+      "engineID": "metalsharp-arm64",
+      "reference": "metalsharp/MetalSharp@2c46f0eb3c1cb902bf6f6f7e8456e6f6bd073b53/configs/mtsp-rules-fex.toml"
+    }
+  ],
   "notes": "First launch compiles shaders for several minutes; do not close the app. M3 Pro and above required for 30fps at 1080p medium."
 }

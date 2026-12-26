@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "id": "steam.782330",
   "title": "DOOM Eternal",
   "icon_url": "https://cdn.cloudflare.steamstatic.com/steam/apps/782330/header.jpg",
@@ -13,5 +13,16 @@
   },
   "registry": [],
   "compatibility": "gold",
+  "variants": [
+    {
+      "id": "vulkan",
+      "executable": "DOOMEternalx64vk.exe",
+      "architecture": "x64",
+      "api": "vulkan",
+      "renderer": "moltenvk",
+      "source": "curated",
+      "issues": "The game uses Vulkan. A D3D12 profile does not confirm the active API."
+    }
+  ],
   "notes": "Launch with the Vulkan backend (default). Disable Bethesda launcher overlay for best stability."
 }

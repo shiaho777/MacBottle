@@ -51,6 +51,7 @@ struct GameDetailSheet: View {
                     phaseSection
                     if !isLocalInstaller {
                         metadataGrid
+                        RecipeVariantRows(recipe: recipe, program: nil)
                     }
                     if let notes = recipe.notes, !notes.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
@@ -150,7 +151,7 @@ struct GameDetailSheet: View {
             if !recipe.winetricks.isEmpty {
                 metadataRow(
                     "game.detail.metadata.winetricks",
-                    value: recipe.winetricks.joined(separator: ", "),
+                    value: recipe.dependencySummary,
                     monospaced: true
                 )
             }

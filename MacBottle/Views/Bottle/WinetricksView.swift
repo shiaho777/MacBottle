@@ -72,6 +72,11 @@ struct WinetricksView: View {
                         }
                         .padding(MacBottleTheme.pagePadding)
 
+                        Text("restore.scope")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, MacBottleTheme.pagePadding)
+                            .padding(.bottom, 10)
                         Divider()
 
                         if filteredVerbs.isEmpty {

@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "id": "steam.1174180",
   "title": "Red Dead Redemption 2",
   "icon_url": "https://cdn.cloudflare.steamstatic.com/steam/apps/1174180/header.jpg",
@@ -13,5 +13,39 @@
   },
   "registry": [],
   "compatibility": "silver",
+  "variants": [
+    {
+      "id": "vulkan",
+      "executable": "RDR2.exe",
+      "architecture": "x64",
+      "api": "vulkan",
+      "renderer": "moltenvk",
+      "source": "curated"
+    },
+    {
+      "id": "dx12",
+      "executable": "RDR2.exe",
+      "architecture": "x64",
+      "api": "d3d12",
+      "renderer": "d3dmetal",
+      "source": "curated",
+      "translator": "Rosetta 2",
+      "fallback": [
+        "vkd3d"
+      ]
+    },
+    {
+      "id": "dx12-fex",
+      "executable": "RDR2.exe",
+      "architecture": "x64",
+      "api": "d3d12",
+      "renderer": "dxmt",
+      "source": "candidate",
+      "translator": "FEX",
+      "issues": "Select D3D12 in the game before comparing with Vulkan.",
+      "engineID": "metalsharp-arm64",
+      "reference": "metalsharp/MetalSharp@2c46f0eb3c1cb902bf6f6f7e8456e6f6bd073b53/configs/mtsp-rules-fex.toml"
+    }
+  ],
   "notes": "M3 Pro or better recommended. Use the Rockstar launcher offline profile. Online (GTA Online) is blocked by BattlEye."
 }

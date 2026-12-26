@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "id": "steam.105600",
   "title": "Terraria",
   "icon_url": "https://cdn.cloudflare.steamstatic.com/steam/apps/105600/header.jpg",
@@ -15,5 +15,8 @@
   },
   "registry": [],
   "compatibility": "platinum",
+  "dependency_reasons": {
+    "dotnet48": "Supplies the .NET Framework 4 runtime for the Windows build and legacy managed components."
+  },
   "notes": "Lightweight 2D title, runs flawlessly. Multiplayer works cross-platform."
 }

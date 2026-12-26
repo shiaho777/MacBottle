@@ -23,7 +23,7 @@ jobs:
   SwiftLint:
     # Run on macOS so the lint environment matches the one developers see
     # locally when they build in Xcode.
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 

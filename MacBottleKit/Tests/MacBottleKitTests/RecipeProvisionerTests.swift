@@ -210,3 +210,51 @@ private actor CallLog {
         calls
     }
 }
+
+extension RecipeProvisionerTests {
+    @MainActor
+    func testRestoreRoundTripPreservesSavesAndRejectsConcurrentUse() async throws {
+        let bottle = prepareBottle()
+        let manager = BottleRecovery.shared
+        let metadata = bottle.url.appending(path: "Metadata.plist")
+        let registry = bottle.url.appending(path: "user.reg")
+        let save = bottle.url.appending(path: "game.sav")
+        var settings = bottle.settings
+        settings.engineID = "original"
+        try PropertyListEncoder().encode(settings).write(to: metadata)
+        try Data("before".utf8).write(to: registry)
+        let target = bottle.url.appending(path: "example.exe")
+        let program = ProgramSettings.settingsURL(for: target, bottle: bottle.url)
+        try FileManager.default.createDirectory(at: program.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        var options = ProgramSettings()
+        options.learningGoal = .smooth
+        try PropertyListEncoder().encode(options).write(to: program)
+        let point = try await manager.create(for: bottle, label: "before")
+        settings.engineID = "updated"
+        try PropertyListEncoder().encode(settings).write(to: metadata)
+        try Data("after".utf8).write(to: registry)
+        try Data("keep".utf8).write(to: save)
+        try FileManager.default.removeItem(at: program)
+        let lease = try RendererDeployment(prefix: bottle.url).recoveryLease(exclusive: false)
+        do {
+            try await manager.restore(point, to: bottle)
+            XCTFail("Restore accepted an active session")
+        } catch {
+            XCTAssertEqual(try Data(contentsOf: registry), Data("after".utf8))
+        }
+        try lease.close()
+        try await manager.restore(point, to: bottle)
+        XCTAssertEqual(bottle.settings.engineID, "original")
+        XCTAssertEqual(try ProgramSettings.saved(for: target, bottle: bottle.url)?.learningGoal, .smooth)
+        XCTAssertEqual(try Data(contentsOf: registry), Data("before".utf8))
+        let points = try await manager.points(for: bottle)
+        let undo = try XCTUnwrap(points.first { $0.reason == .undo })
+        try await manager.restore(undo, to: bottle)
+        XCTAssertEqual(bottle.settings.engineID, "updated")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: program.path))
+        XCTAssertEqual(try Data(contentsOf: registry), Data("after".utf8))
+        XCTAssertEqual(try Data(contentsOf: save), Data("keep".utf8))
+        for item in try await manager.points(for: bottle) { try await manager.delete(item, from: bottle) }
+    }
+}

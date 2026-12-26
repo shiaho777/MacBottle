@@ -92,8 +92,12 @@ extension Program {
         let recipe = replay.map { $0.recipe } ?? (explicitRecipe ?? settings.recipeID.flatMap {
             RecipeStore.shared.recipe(id: $0)
         })
+        let url = self.url
+        if let recipe, (recipe.id == "steam.3132990" && url.lastPathComponent.lowercased() != "b1_benchmark.exe")
+            || (recipe.id == "steam.2358720" && url.lastPathComponent.lowercased() == "b1_benchmark.exe") {
+            throw CocoaError(.fileReadInvalidFileName)
+        }
         let environment = generateEnvironment(recipe: recipe)
-        let url = url
         let bottle = bottle
         let name = name
         let bottleName = bottle.settings.name

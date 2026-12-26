@@ -34,11 +34,11 @@ MacBottleKit/Sources/MacBottleKit/Recipes/
 The filename stem should match the numeric id of the recipe's `id` field, so
 reviewers can find a file by platform id without grep.
 
-## Schema (v1)
+## Recipe schema
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `schema` | integer | yes | Must be `1`. |
+| `schema` | integer | yes | Use 1 for legacy recipes or 2 for runtime profiles. |
 | `id` | string | yes | `<platform>.<platformID>`. Pattern: `^(steam\|gog\|generic)\.[A-Za-z0-9_-]+$`. |
 | `title` | string | yes | 1-200 chars, human readable. |
 | `icon_url` | string | no | HTTPS URL to a cover image (JPEG/PNG). Steam header art is `https://cdn.cloudflare.steamstatic.com/steam/apps/<AppID>/header.jpg`. ~460×215 or square, under 200 KB recommended. |
@@ -52,6 +52,76 @@ reviewers can find a file by platform id without grep.
 | `registry` | object[] | no | See below. |
 | `compatibility` | enum | yes | `platinum` \| `gold` \| `silver` \| `bronze` \| `broken`. |
 | `notes` | string | no | Up to 2000 chars, Markdown allowed, shown to users. |
+
+### Runtime profiles
+
+Schema 2 keeps the base renderer and graphics API as defaults. See
+[the two Baldur's Gate 3 entry points](../MacBottleKit/Sources/MacBottleKit/Recipes/steam/1086940.json)
+and [the Witcher 3 directory-specific profiles](../MacBottleKit/Sources/MacBottleKit/Recipes/steam/292030.json).
+
+Each object in `variants` needs a unique `id`, `executable`, `api`, `renderer` and
+`source`. The executable is a case-insensitive path suffix starting on a path
+component boundary. Use a relative path with forward slashes to distinguish
+two binaries with the same filename. Optional selectors are `architecture`,
+`gameVersion`, `engineID` and `translator`. The translator values include
+`Rosetta 2`, `FEX`, `native` and `CrossArchitecture`. Missing version or
+architecture evidence disqualifies a rule that requires it.
+
+- `curated` entries can affect launch. Explicit API arguments take precedence
+  on matching entries, followed by an unambiguous PE import and a unique
+  curated API. The planner checks installed engines and compatible backends.
+  An explicit engine or replay remains pinned. Matching local history and
+  measured combinations precede recipe preferences.
+- `fallback` is an ordered list of alternate renderers for the same API. The
+  planner considers these when choosing a launch, including after a recorded
+  failure. It never restarts a failed game on its own.
+- `candidate` requires a `reference` and stays out of automatic selection.
+  An eligible standalone program can try a compatible MetalSharp candidate
+  explicitly. MetalSharp's `dxmt` option selects Mullion. Preserve the
+  distinction between that option and independent DXMT.
+- Use `issues` for profile-specific limitations. Map declared Winetricks verbs
+  to their purpose using `dependency_reasons`. The same installation plan is
+  shared by profiles in one store recipe.
+
+For schema 2, each `measurements` record also needs `executable`, `translator`,
+`api`, `engineID` and a frame `source` of `program` or `display`. Include
+`averageFPS` and `p99Milliseconds` only when measured. Benchmark executables
+belong to their own recipe. Profile IDs appear in the run details.
+
+### Cross-store identities
+
+The library accepts a dropped EXE or a file selected with Identify game.
+The local resolver reads Steam manifests, GOG metadata and Epic installation
+metadata. A store match can suggest a direct attachment in program settings.
+A filename match requires confirmation. Another store edition is displayed
+for reference and retains its own installation plan and performance history.
+
+The bundled product links are derived from the
+[UMU catalog](https://github.com/Open-Wine-Components/umu-database/blob/9f810cae33135004aca597e87e0a91415feaef5e/umu-database.csv).
+To prepare a refresh, use a local CSV and new output files.
+
+```sh
+python3 scripts/import-umu.py "$csv" candidates.json
+python3 scripts/import-umu.py "$csv" links.json --linked
+```
+
+Review the proposed records separately. Drafts deliberately leave macOS
+compatibility fields empty. Only reviewed product links belong in
+`MacBottleKit/Sources/MacBottleKit/Identities/umu.json`. Keep executable
+hints in `executables.json`. Neither file can run installation commands.
+
+### Recovery before installation
+
+In bottle settings, create a named restore point while the bottle is stopped.
+Automatic points cover explicit engine changes, manual Winetricks commands
+and pending recipe provisioning in existing bottles. The latest six automatic
+points are retained. Manual and pre-restore copies are kept until deleted.
+
+A restore replaces metadata, per-path program settings, the captured Wine
+registry hives and provisioning receipts. Registry-backed game settings also
+roll back. Game directories, external links, Wine binaries and files copied
+by installers are outside the snapshot. After an interrupted install, check
+the dependency status before retrying. Restoring creates a safety copy first.
 
 ### `registry` object shape
 

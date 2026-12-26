@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "id": "gog.1207658930",
   "title": "The Witcher 2: Assassins of Kings",
   "icon_url": "https://cdn.cloudflare.steamstatic.com/steam/apps/20920/header.jpg",
@@ -15,5 +15,8 @@
   },
   "registry": [],
   "compatibility": "gold",
+  "dependency_reasons": {
+    "vcrun2010": "Supplies the Visual C++ 2010 runtime when the game cannot load MSVCR100.dll or MSVCP100.dll."
+  },
   "notes": "GOG DRM-free installer. Disable ubersampling for best performance on Apple Silicon."
 }

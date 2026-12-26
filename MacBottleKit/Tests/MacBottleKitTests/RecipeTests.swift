@@ -296,3 +296,54 @@ final class RecipeTests: XCTestCase {
         XCTAssertEqual(RecipeValidator.errors(for: recipe), [])
     }
 }
+
+extension RecipeTests {
+    func testVariantSelectionRespectsExeArchitectureAndExplicitAPI() throws {
+        let recipe = try XCTUnwrap(RecipeStore.shared.recipe(id: "steam.1086940"))
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let program = directory.appending(path: "BG3_DX11.exe")
+        try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: 0x20b, to: program)
+        XCTAssertEqual(recipe.matchingEntries(for: program, arguments: "").map(\.id), ["dx11"])
+        XCTAssertTrue(recipe.matchingEntries(for: program, arguments: "-dx11 -vulkan").isEmpty)
+        XCTAssertTrue(recipe.entries(for: program, cpu: .x32).isEmpty)
+        let route = RuntimeRoute.trial(program: .x64, backend: .d3dmetal, crossArchitecture: false, api: .d3d11)
+        let rule = try XCTUnwrap(recipe.variant(for: program, route: route, engine: "fixture"))
+        XCTAssertEqual(rule.renderer, .d3dmetal)
+        XCTAssertEqual(rule.fallback, [.dxmt, .dxvk])
+        let data = try JSONEncoder().encode(recipe)
+        let json = try XCTUnwrap(String(data: data, encoding: .utf8))
+        let candidate = json.replacingOccurrences(of: "curated", with: "candidate")
+        let proposed = try JSONDecoder().decode(Recipe.self, from: Data(candidate.utf8))
+        XCTAssertNil(proposed.variant(for: program, route: route, engine: "fixture"))
+        let unsafe = json.replacingOccurrences(of: "bg3_dx11.exe", with: "..\\/bg3_dx11.exe")
+        let invalid = try JSONDecoder().decode(Recipe.self, from: Data(unsafe.utf8))
+        XCTAssertFalse(RecipeValidator.errors(for: invalid).isEmpty)
+    }
+
+    func testOfflineIdentitySeparatesRelatedAmbiguousAndBenchmark() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let recipes = Array(RecipeStore.shared.loadAll().values)
+        let game = root.appending(path: "Cyberpunk2077.exe")
+        try Data([1]).write(to: game)
+        XCTAssertEqual(GameIdentity.identify(game, recipes: recipes).first?.evidence, .executable)
+        let benchmark = root.appending(path: "b1_benchmark.exe")
+        try Data([2]).write(to: benchmark)
+        XCTAssertEqual(GameIdentity.identify(benchmark, recipes: recipes).map(\.recipe.id), ["steam.3132990"])
+        for identifier in ["1423049311", "1207658930"] {
+            let path = root.appending(path: "goggame-\(identifier).info")
+            try JSONEncoder().encode(["gameId": identifier]).write(to: path)
+            let matches = GameIdentity.identify(game, recipes: recipes)
+            if identifier == "1423049311" {
+                XCTAssertEqual(matches.first?.evidence, .related)
+                XCTAssertEqual(matches.first?.umuID, "umu-1091500")
+                XCTAssertEqual(matches.first?.recipe.id, "steam.1091500")
+            } else {
+                XCTAssertTrue(matches.isEmpty)
+            }
+        }
+    }
+}

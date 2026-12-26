@@ -41,6 +41,9 @@ struct RecipeLibraryView: View {
     @State private var installedIDs: Set<String> = []
     @State private var installedGames: [InstalledGame] = []
     @State private var query: String = ""
+    @State private var dropped: URL?
+    @State private var identifying = false
+    @State private var suggestions: [GameIdentity] = []
     @State private var filter: LibraryFilter = .all
     @State private var selectedRecipe: Recipe?
     @State private var installRequest: InstallRequest?
@@ -110,6 +113,12 @@ struct RecipeLibraryView: View {
             }
         }
         .background(AppBackground())
+        .dropDestination(for: URL.self) { items, _ in
+            guard items.count == 1, let file = items.first, file.isFileURL,
+                  file.pathExtension.lowercased() == "exe" else { return false }
+            identify(file)
+            return true
+        }
         .defaultScrollAnchor(.top)
         .id(resetToken)
         .navigationTitle("library.title")
@@ -123,6 +132,16 @@ struct RecipeLibraryView: View {
                     Label("library.installExe", systemImage: "plus.app")
                 }
                 .help("library.installExe")
+            }
+            ToolbarItem {
+                Button {
+                    let panel = NSOpenPanel()
+                    panel.allowedContentTypes = [UTType(filenameExtension: "exe") ?? .data]
+                    if panel.runModal() == .OK, let url = panel.url { identify(url) }
+                } label: {
+                    Label("identity.identify", systemImage: "doc.viewfinder")
+                }
+                .help("identity.drop")
             }
         }
         .task {
@@ -145,7 +164,25 @@ struct RecipeLibraryView: View {
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: MacBottleTheme.sectionSpacing) {
-                if query.isEmpty && filter == .all {
+                if let dropped {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(verbatim: dropped.lastPathComponent).font(.headline)
+                            Spacer()
+                            Button("game.detail.cancel") { self.dropped = nil }
+                        }
+                        if identifying {
+                            ProgressView().controlSize(.small)
+                        } else if suggestions.isEmpty {
+                            Text("identity.none").foregroundStyle(.secondary)
+                        }
+                        ForEach(suggestions, id: \.recipe.id) { match in
+                            IdentityRow(match: match) {
+                                Button("identity.details") { selectedRecipe = match.recipe }
+                            }
+                        }
+                    }
+                } else if query.isEmpty && filter == .all {
                     headerSection
                 }
                 libraryToolbar
@@ -250,6 +287,7 @@ struct RecipeLibraryView: View {
             let matchesQuery = query.isEmpty
                 || recipe.title.localizedCaseInsensitiveContains(query)
                 || recipe.id.localizedCaseInsensitiveContains(query)
+                || GameIdentity.aliases(for: recipe.id).contains { $0.localizedCaseInsensitiveContains(query) }
             return matchesQuery && filter.matches(recipe, installedIDs: installedIDs)
         }
     }
@@ -396,6 +434,19 @@ struct RecipeLibraryView: View {
         BottleVM.shared.bottles
             .first(where: { $0.url == url })?
             .settings.name ?? url.lastPathComponent
+    }
+
+    private func identify(_ file: URL) {
+        dropped = file
+        identifying = true
+        suggestions = []
+        let catalog = recipes
+        Task {
+            let found = await Task.detached { GameIdentity.identify(file, recipes: catalog) }.value
+            guard dropped == file else { return }
+            suggestions = found
+            identifying = false
+        }
     }
 
     private func pickInstaller() {

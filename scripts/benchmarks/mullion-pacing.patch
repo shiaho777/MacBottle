@@ -1,0 +1,32 @@
+--- a/src/d3d12/d3d12_command_queue.cpp
++++ b/src/d3d12/d3d12_command_queue.cpp
+@@ -597,4 +597,10 @@
+   bool
+   HoldsWork() final {
+-    return Holding();
++    static const bool paced = env::getEnvVar("MACBOTTLE_MULLION_PRESENT_GATE") == "1";
++    bool blocked;
++    {
++      std::lock_guard<mullion::mutex> guard(held_mutex_);
++      blocked = gate_->closed || (!paced && !held_.empty());
++    }
++    return blocked;
+   }
+@@ -3263,4 +3269,17 @@
+     if (!occluded && presenter->hasLayer()) {
+       auto pool = WMT::MakeAutoreleasePool();
++      static const bool timing = env::getEnvVar("MACBOTTLE_MULLION_GPU_TRACE") == "1";
++      static const bool paced = env::getEnvVar("MACBOTTLE_MULLION_PRESENT_GATE") == "1";
++      using Clock = std::chrono::steady_clock;
++      const auto start = timing ? Clock::now() : Clock::time_point{};
+       acquired = presenter->acquireDrawable(state);
++      if (timing) {
++        static thread_local uint64_t count = 0, total = 0, longest = 0;
++        auto ns = uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count());
++        total += ns;
++        longest = std::max(longest, ns);
++        if (++count % 128 == 0)
++          WARN("MacBottle drawable gate=", unsigned(paced), " thread=", GetCurrentThreadId(), " frames=", count,
++               " totalNs=", total, " maxNs=", longest);
++      }
+     }

@@ -581,6 +581,13 @@ public struct RuntimePerformance: Codable, Sendable, Hashable {
         public let onePercentLowFPS: Double
 
         public let recentCostMilliseconds: Double?
+        public var medianAverageMilliseconds: Double?
+        public var comparisonCost: Double?
+        public var variation: Double?
+        public var cachePhase: CachePhase?
+        public var readAhead: Bool?
+        public var targetFPS: Int?
+        public var limit: Int?
 
         public var medianCostMilliseconds: Double {
             0.3 * p95 + 0.4 * p99 + 0.3 * (1_000 / onePercentLowFPS)
@@ -597,6 +604,12 @@ public struct RuntimePerformance: Codable, Sendable, Hashable {
     public let completions: Int
     public let frames: Frames?
     public let compared: Bool
+    public var goal: LearningGoal?
+    public var closeToBest: Bool?
+    public var heldPrevious: Bool?
+    public var comparisonCount: Int?
+    public var skippedFrames: Int?
+    public var medianSpawnSeconds: Double?
 
     public var crashRate: Double { Double(crashes) / Double(max(1, attempts)) }
     public var startupRate: Double { Double(starts) / Double(max(1, attempts)) }
@@ -606,9 +619,18 @@ public struct RuntimePerformance: Codable, Sendable, Hashable {
         if crashRate != other.crashRate { return crashRate < other.crashRate }
         if startupRate != other.startupRate { return startupRate > other.startupRate }
         if completionRate != other.completionRate { return completionRate > other.completionRate }
-        if compared != other.compared { return compared }
-        if compared, let frames, let right = other.frames, frames.costMilliseconds != right.costMilliseconds {
-            return frames.costMilliseconds < right.costMilliseconds
+        if goal != .stability {
+            if compared != other.compared { return compared }
+            if compared, let frames, let right = other.frames {
+                if closeToBest != other.closeToBest { return closeToBest == true }
+                if closeToBest == true {
+                    if heldPrevious != other.heldPrevious { return heldPrevious == true }
+                } else {
+                    let leftCost = frames.comparisonCost ?? frames.costMilliseconds
+                    let rightCost = right.comparisonCost ?? right.costMilliseconds
+                    if leftCost != rightCost { return leftCost < rightCost }
+                }
+            }
         }
         if completions != other.completions { return completions > other.completions }
         return nil
@@ -621,18 +643,25 @@ struct PerformanceHistory {
         let process: String?
         let target: Int
         let limit: Int?
+        let phase: CachePhase
+        let readAhead: Bool
 
-        var order: String { "\(source)/\(process ?? "")/\(target)/\(limit ?? 0)" }
+        var order: String {
+            "\(phase.priority)/\(readAhead)/\(source)/\(process ?? "")/\(target)/\(limit ?? 0)"
+        }
     }
 
     private var attempts = 0
+    var full: Bool { attempts >= 12 }
     private var starts = 0
     private var crashes = 0
     private var completions = 0
+    private var spawn = [Double]()
+    private var skipped = 0
     private var series: [Series: [FrameTimeParser.Stats]] = [:]
 
     mutating func record(_ run: ProgramRunRecord, success: Bool) {
-        guard attempts < 12 else { return }
+        guard !full else { return }
         attempts += 1
         let display = run.metalFrameTrace
         if success || (run.frameStats?.sampleCount ?? 0) >= 100 || (display?.stats.sampleCount ?? 0) >= 100 {
@@ -641,19 +670,33 @@ struct PerformanceHistory {
         if run.crashDetected == true { crashes += 1 }
         guard success else { return }
         completions += 1
-        let limit = run.runtime?.snapshot?.frameLimit
-        append(display?.stats, source: "metalTrace", process: display?.processName, limit: limit)
-        append(run.frameStats, source: "program", process: nil, limit: limit)
+        if let value = run.spawnSeconds, value.isFinite, value > 0 { spawn.append(value) }
+        guard run.hasComparableBackend else {
+            if display != nil || run.frameStats != nil { skipped += 1 }
+            return
+        }
+        if let display, let pid = run.observation?.sampledPID ?? run.hostProcessID, display.processID == pid {
+            append(display.stats, source: "metalTrace", process: display.processName,
+                   run: run)
+        } else if display != nil {
+            skipped += 1
+        }
+        append(run.frameStats, source: "program", process: nil, run: run)
     }
 
-    private mutating func append(_ stats: FrameTimeParser.Stats?, source: String, process: String?, limit: Int?) {
+    private mutating func append(_ stats: FrameTimeParser.Stats?, source: String, process: String?,
+                                 run: ProgramRunRecord) {
         guard let stats, stats.source == source, let target = stats.targetFPS, target > 0,
               let seconds = stats.measuredSeconds, seconds.isFinite, seconds > 0,
               stats.sampleCount >= 300, seconds >= 5 || stats.sampleCount >= 1_200,
               let p99 = stats.p99Milliseconds, p99 >= stats.p95Milliseconds,
-              [stats.p95Milliseconds, p99, stats.onePercentLowFPS, 1_000 / stats.onePercentLowFPS]
-                .allSatisfy({ $0 > 0 && $0.isFinite }) else { return }
-        let key = Series(source: source, process: process, target: target, limit: limit)
+              [stats.p95Milliseconds, p99, stats.onePercentLowFPS, 1_000 / stats.onePercentLowFPS,
+               stats.averageMilliseconds].allSatisfy({ $0 > 0 && $0.isFinite }) else {
+            if stats != nil { skipped += 1 }
+            return
+        }
+        let key = Series(source: source, process: process, target: target, limit: run.runtime?.snapshot?.frameLimit,
+                         phase: run.cachePhase, readAhead: run.requestedReadAhead)
         series[key, default: []].append(stats)
     }
 
@@ -672,15 +715,16 @@ struct PerformanceHistory {
         }.first?.key
     }
 
-    func summary(comparing key: Series?) -> RuntimePerformance {
+    private func median(_ values: [Double]) -> Double {
+        let sorted = values.sorted()
+        return sorted[(values.count - 1) / 2] * 0.5 + sorted[values.count / 2] * 0.5
+    }
+
+    func summary(comparing key: Series?, goal: LearningGoal = .balanced) -> RuntimePerformance {
         let compared = key.map { qualified.contains($0) } ?? false
         let selected = compared ? key : qualified.sorted { $0.order < $1.order }.first
         let frames = selected.flatMap { key -> RuntimePerformance.Frames? in
             guard let samples = series[key] else { return nil }
-            func median(_ values: [Double]) -> Double {
-                let sorted = values.sorted()
-                return sorted[(values.count - 1) / 2] * 0.5 + sorted[values.count / 2] * 0.5
-            }
             func aggregate(_ runs: ArraySlice<FrameTimeParser.Stats>,
                            recent: Double? = nil) -> RuntimePerformance.Frames {
                 .init(source: key.source, sessions: runs.count,
@@ -690,10 +734,30 @@ struct PerformanceHistory {
                       recentCostMilliseconds: recent)
             }
             let recent = samples.count > 3 ? aggregate(samples.prefix(3)).medianCostMilliseconds : nil
-            return aggregate(samples[...], recent: recent)
+            var frames = aggregate(samples[...], recent: recent)
+            frames.medianAverageMilliseconds = median(samples.map(\.averageMilliseconds))
+            frames.targetFPS = key.target
+            frames.limit = key.limit
+            frames.cachePhase = key.phase
+            frames.readAhead = key.readAhead
+            let costs: [Double] = samples.map { stat in
+                let tail = stat.p99Milliseconds ?? stat.p95Milliseconds
+                let low = 1_000 / stat.onePercentLowFPS
+                switch goal {
+                case .throughput: return 0.7 * stat.averageMilliseconds + 0.2 * tail + 0.1 * low
+                case .smooth: return 0.6 * tail + 0.4 * low
+                default: return 0.3 * stat.p95Milliseconds + 0.4 * tail + 0.3 * low
+                }
+            }
+            let center = median(costs)
+            let score = max(center, median(Array(costs.prefix(3))))
+            frames.comparisonCost = goal == .balanced ? frames.costMilliseconds : score
+            frames.variation = median(costs.map { abs($0 - center) }) / center
+            return frames
         }
         return RuntimePerformance(attempts: attempts, starts: starts, crashes: crashes,
-                                  completions: completions, frames: frames, compared: compared)
+                                  completions: completions, frames: frames, compared: compared, goal: goal,
+                                  skippedFrames: skipped, medianSpawnSeconds: spawn.count > 1 ? median(spawn) : nil)
     }
 }
 

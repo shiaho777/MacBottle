@@ -24,7 +24,7 @@ import Foundation
 
 // MARK: - Domain types (mirrored from RemoteRecipeSource.swift minimally)
 
-struct IndexEntry: Codable {
+struct IndexEntry: Codable, Equatable {
     let id: String
     let path: String
     let sha: String
@@ -171,9 +171,19 @@ entries.sort { $0.id < $1.id }
 
 let formatter = ISO8601DateFormatter()
 formatter.formatOptions = [.withInternetDateTime]
+let previous = (try? Data(contentsOf: URL(fileURLWithPath: outputPath))).flatMap {
+    try? JSONDecoder().decode(Manifest.self, from: $0)
+}
+let timestamp: String
+if let previous, previous.schema == 1, previous.recipes == entries,
+   formatter.date(from: previous.generatedAt) != nil {
+    timestamp = previous.generatedAt
+} else {
+    timestamp = formatter.string(from: Date())
+}
 let manifest = Manifest(
     schema: 1,
-    generatedAt: formatter.string(from: Date()),
+    generatedAt: timestamp,
     recipes: entries
 )
 

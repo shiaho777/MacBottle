@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "id": "steam.1086940",
   "title": "Baldur's Gate 3",
   "icon_url": "https://cdn.cloudflare.steamstatic.com/steam/apps/1086940/header.jpg",
@@ -13,5 +13,27 @@
   },
   "registry": [],
   "compatibility": "gold",
+  "variants": [
+    {
+      "id": "vulkan",
+      "executable": "bg3.exe",
+      "architecture": "x64",
+      "api": "vulkan",
+      "renderer": "moltenvk",
+      "source": "curated"
+    },
+    {
+      "id": "dx11",
+      "executable": "bg3_dx11.exe",
+      "architecture": "x64",
+      "api": "d3d11",
+      "renderer": "d3dmetal",
+      "source": "curated",
+      "fallback": [
+        "dxmt",
+        "dxvk"
+      ]
+    }
+  ],
   "notes": "A native macOS build ships on Steam. Use MacBottle only if you want to run the Windows build for cross-save with Windows friends or for unreleased mods."
 }

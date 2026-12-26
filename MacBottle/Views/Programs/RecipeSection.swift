@@ -34,6 +34,7 @@ struct RecipeSection: View {
     /// the store changes (remote sync apply), so newly synced recipes are
     /// pickable without recreating the view.
     @State private var recipes: [Recipe] = []
+    @State private var matches: [GameIdentity] = []
 
     var body: some View {
         Section("recipe.section.header", isExpanded: $isExpanded) {
@@ -51,10 +52,18 @@ struct RecipeSection: View {
             if let recipe = attachedRecipe {
                 RecipeHeaderView(recipe: recipe)
                 RecipeDetailRows(recipe: recipe)
+                RecipeVariantRows(recipe: recipe, program: program)
             } else if program.settings.recipeID != nil {
                 Label("recipe.section.missing", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.secondary)
             } else {
+                ForEach(matches, id: \.recipe.id) { match in
+                    IdentityRow(match: match) {
+                        if match.evidence != .related {
+                            Button("identity.attach") { program.settings.recipeID = match.recipe.id }
+                        }
+                    }
+                }
                 Text("recipe.section.help")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -63,6 +72,12 @@ struct RecipeSection: View {
         }
         .task {
             reload()
+        }
+        .task(id: recipes) {
+            let url = program.url
+            let catalog = recipes
+            let found = await Task.detached { GameIdentity.identify(url, recipes: catalog) }.value
+            if !Task.isCancelled { matches = found }
         }
         .onReceive(NotificationCenter.default.publisher(for: .macbottleRecipesChanged)) { _ in
             reload()
@@ -105,7 +120,7 @@ private struct RecipeDetailRows: View {
         }
         if !recipe.winetricks.isEmpty {
             LabeledContent("recipe.section.winetricks") {
-                Text(verbatim: recipe.winetricks.joined(separator: ", "))
+                Text(verbatim: recipe.dependencySummary)
                     .font(.system(.callout, design: .monospaced))
             }
         }
@@ -184,6 +199,197 @@ private struct RecipeHeaderView: View {
             Image(systemName: "gamecontroller")
                 .font(.title2)
                 .foregroundStyle(.secondary)
+        }
+    }
+}
+
+extension Recipe {
+    var dependencySummary: String {
+        winetricks.map { verb in
+            if let reason = dependencyReasons?[verb] { return verb + " · " + reason }
+            return verb
+        }.joined(separator: "\n")
+    }
+}
+
+struct IdentityRow<Actions: View>: View {
+    let match: GameIdentity
+    @ViewBuilder let actions: () -> Actions
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: match.recipe.title).font(.headline)
+                Text(verbatim: [match.product, match.umuID, match.recipe.id].compactMap { $0 }
+                    .joined(separator: " · ")).font(.caption.monospaced())
+                switch match.evidence {
+                case .product: Text("identity.product")
+                case .executable: Text("identity.filename").foregroundStyle(.secondary)
+                case .related: Text("identity.related").foregroundStyle(.orange)
+                }
+            }
+            Spacer()
+            actions()
+        }
+    }
+}
+
+struct RecipeVariantRows: View {
+    let recipe: Recipe
+    let program: Program?
+    @State private var active = Set<String>()
+
+    var body: some View {
+        if let variants = recipe.variants, !variants.isEmpty {
+            DisclosureGroup("recipe.variants") {
+                ForEach(variants) { variant in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: variant.executable + " · " + variant.api.rawValue.uppercased())
+                            .font(.callout.weight(.medium))
+                        Text(verbatim: [variant.gameVersion, variant.architecture?.rawValue,
+                                        variant.translator?.rawValue, variant.engineID, variant.graphics.rawValue]
+                            .compactMap { $0 }.joined(separator: " · "))
+                        if let fallback = variant.fallback, !fallback.isEmpty {
+                            LabeledContent("recipe.fallback", value: fallback.map(\.rawValue).joined(separator: " → "))
+                        }
+                        if let issues = variant.issues { Text(verbatim: issues) }
+                        if variant.source == .candidate {
+                            Text("recipe.candidate").foregroundStyle(.orange)
+                            if let reference = variant.reference { Text(verbatim: reference).font(.caption) }
+                        }
+                        if active.contains(variant.id) { Text("recipe.entryMatch").foregroundStyle(.secondary) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 4)
+                }
+            }
+            .task(id: [recipe.id, program?.url.path ?? "", program?.settings.arguments ?? ""]) {
+                guard let program else { return }
+                let url = program.url
+                let args = program.settings.arguments
+                let rules = await Task.detached { [recipe] in recipe.matchingEntries(for: url, arguments: args) }.value
+                if !Task.isCancelled { active = Set(rules.map(\.id)) }
+            }
+        }
+        ForEach(recipe.measurements ?? [], id: \.self) { row in
+            VStack(alignment: .leading) {
+                Text(verbatim: [row.gameVersion, row.executable, row.api?.rawValue, row.translator?.rawValue,
+                                row.engineBuild, row.renderer.rawValue].compactMap { $0 }.joined(separator: " · "))
+                Text(verbatim: [row.chip, row.system, row.source, row.averageFPS.map { "\($0) FPS" },
+                                row.p99Milliseconds.map { "P99 \($0) ms" }].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption)
+            }
+        }
+    }
+}
+
+struct LearningControls: View {
+    @Bindable var program: Program
+
+    @AppStorage(LaunchEnginePolicy.autoSelectDefaultsKey) private var automatic = true
+
+    private var active: Bool {
+        func isAutomatic(_ value: String?) -> Bool {
+            guard let value else { return true }
+            return value.isEmpty || value == LaunchEnginePolicy.autoEngineToken
+        }
+        return automatic && isAutomatic(program.settings.engineID) && isAutomatic(program.bottle.settings.engineID)
+    }
+
+    private var goal: Binding<LearningGoal> {
+        Binding(get: { program.settings.learningGoal ?? .balanced },
+                set: { program.settings.learningGoal = $0 == .balanced ? nil : $0 })
+    }
+
+    var body: some View {
+        Picker("learning.goal", selection: goal) {
+            ForEach(LearningGoal.allCases, id: \.self) { value in
+                Text(LocalizedStringKey("learning." + value.rawValue)).tag(value)
+            }
+        }
+        if !active {
+            Text("learning.manual").font(.caption).foregroundStyle(.secondary)
+        }
+        if goal.wrappedValue != .disabled {
+            TextField("learning.workload", text: Binding(
+                get: { program.settings.workload ?? "" },
+                set: { program.settings.workload = $0.isEmpty ? nil : String($0.prefix(64)) }
+            ), prompt: Text("learning.example"))
+            .multilineTextAlignment(.trailing)
+            LabeledContent {
+                if let date = program.settings.learningSince {
+                    Text(date, format: .dateTime.month().day().hour().minute())
+                    Button("learning.restore") { program.settings.learningSince = nil }
+                } else {
+                    Button("learning.reset") { program.settings.learningSince = Date() }
+                }
+            } label: {
+                Text("learning.history")
+                Text("learning.help")
+            }
+        } else {
+            Text("learning.disabledHelp").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct LearningRecordRow: View {
+    let run: ProgramRunRecord
+    @State private var excluded: Bool?
+    @State private var failure: String?
+
+    var body: some View {
+        if let workload = run.runtime?.snapshot?.workload {
+            LabeledContent("learning.workload", value: workload)
+        }
+        Text(LocalizedStringKey("cache.phase." + run.cachePhase.rawValue))
+            .font(.caption).foregroundStyle(.secondary)
+        if run.requestedReadAhead {
+            let bytes = run.caches?.reduce(0) { $0 + ($1.readAheadBytes ?? 0) } ?? 0
+            let amount = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .binary)
+            LabeledContent("cache.requested", value: amount)
+        }
+        if run.status != .running, run.runtime?.metalSharp == nil, run.exitCode != nil {
+            Toggle("learning.exclude", isOn: Binding(
+                get: { excluded ?? run.excludedFromLearning ?? false },
+                set: { value in
+                    do {
+                        try ProgramRunLogStore.shared.excludeFromLearning(value, for: run)
+                        excluded = value
+                        failure = nil
+                    } catch {
+                        failure = error.localizedDescription
+                    }
+                }
+            ))
+            .help(Text("learning.excludeHelp"))
+            if let failure { Text(verbatim: failure).foregroundStyle(.red) }
+        }
+    }
+}
+
+struct LearningReason: View {
+    let metrics: RuntimePerformance
+
+    var body: some View {
+        if let goal = metrics.goal {
+            HStack {
+                Text(LocalizedStringKey("learning." + goal.rawValue))
+                if let count = metrics.comparisonCount, count > 1 {
+                    Text("learning.compared \(count)")
+                } else if goal != .stability {
+                    Text("learning.stabilityOnly")
+                }
+                if let seconds = metrics.medianSpawnSeconds, seconds >= 0, seconds < 86_400 {
+                    Text("learning.spawn \(Int(seconds * 1_000))")
+                }
+            }
+            if metrics.heldPrevious == true {
+                Text("learning.held").foregroundStyle(Color.accentColor)
+            }
+            if let skipped = metrics.skippedFrames, skipped > 0 {
+                Text("learning.skipped \(skipped)")
+            }
         }
     }
 }

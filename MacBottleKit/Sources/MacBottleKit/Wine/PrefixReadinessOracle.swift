@@ -215,6 +215,14 @@ public enum PrefixReadinessOracle {
     private static let baselineLock = NSLock()
     private static let maxBaselines = 128
 
+    static func invalidate(bottleKey: String) {
+        baselineLock.lock()
+        defer { baselineLock.unlock() }
+        var store = loadStoreLocked()
+        guard store.baselines.removeValue(forKey: bottleKey) != nil else { return }
+        try? JSONEncoder().encode(store).write(to: baselineURL, options: .atomic)
+    }
+
     public static func saveBaseline(
         bottleKey: String,
         engineBuildID: String,

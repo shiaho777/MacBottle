@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "id": "steam.1091500",
   "title": "Cyberpunk 2077",
   "icon_url": "https://cdn.cloudflare.steamstatic.com/steam/apps/1091500/header.jpg",
@@ -13,5 +13,30 @@
   },
   "registry": [],
   "compatibility": "silver",
+  "variants": [
+    {
+      "id": "dx12",
+      "executable": "Cyberpunk2077.exe",
+      "architecture": "x64",
+      "api": "d3d12",
+      "renderer": "d3dmetal",
+      "source": "curated",
+      "translator": "Rosetta 2",
+      "fallback": [
+        "vkd3d"
+      ]
+    },
+    {
+      "id": "dx12-fex",
+      "executable": "Cyberpunk2077.exe",
+      "architecture": "x64",
+      "api": "d3d12",
+      "renderer": "vkd3d",
+      "source": "candidate",
+      "translator": "FEX",
+      "engineID": "metalsharp-arm64",
+      "reference": "metalsharp/MetalSharp@2c46f0eb3c1cb902bf6f6f7e8456e6f6bd073b53/configs/mtsp-rules-fex.toml"
+    }
+  ],
   "notes": "Playable on M2 Pro and above. Disable ray tracing and reduce crowd density for stable framerate. Shader compilation during first 10 minutes causes stutter."
 }

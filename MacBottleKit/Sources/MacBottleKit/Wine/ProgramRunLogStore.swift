@@ -53,12 +53,11 @@ public struct LaunchRuntime: Codable, Hashable, Sendable {
     public let recipe: Recipe?
     public let snapshot: RuntimeSnapshot?
     public let metalSharp: MetalSharpSelection?
-
     init(metalSharp: MetalSharpSelection, version: String, snapshot: RuntimeSnapshot, recipe: Recipe?) {
         self.metalSharp = metalSharp
         self.snapshot = snapshot
         self.recipe = recipe
-        renderer = RecipeRenderer(rawValue: metalSharp.backend)
+        renderer = metalSharp.mach9 == nil ? RecipeRenderer(rawValue: metalSharp.backend) : nil
         engineID = metalSharp.runtimeID
         buildID = engineID + "-" + version
     }
@@ -98,6 +97,7 @@ public struct ProgramRunRecord: Codable, Identifiable, Hashable, Sendable {
     public var observation: RuntimeObservation?
     public var runtimeConfirmed: Bool?
     public var visualIssue: Bool?
+    public var excludedFromLearning: Bool?
     public var choiceSource: CompatibilityOption.Source?
     public var decisionMetrics: RuntimePerformance?
     public var crashDetected: Bool?
@@ -305,7 +305,8 @@ public final class ProgramRunLogStore {
                 }
             }
             handle.write(line: "Recipe: \(runtime.recipe?.id ?? "none")\n")
-            handle.write(line: "Requested renderer: \(runtime.recipe?.renderer.rawValue ?? "auto")\n")
+            let requested = runtime.recipe?.requestedRenderer(variantID: runtime.snapshot?.variantID)
+            handle.write(line: "Requested renderer: \(requested?.rawValue ?? "auto")\n")
             let renderer = runtime.snapshot?.route.graphics.rawValue ?? runtime.renderer?.rawValue ?? "engine default"
             handle.write(line: "Configured renderer: \(renderer)\n")
         }
@@ -890,19 +891,18 @@ extension ProgramRunLogStore {
     nonisolated static func history(url: URL, bottle: Bottle) -> [ProgramRunRecord] {
         loadIndexStatic(bottleKey: bottleKey(for: bottle), programKey: programKey(for: url)).runs
     }
-
+    public func excludeFromLearning(_ value: Bool, for run: ProgramRunRecord) throws {
+        try updateFinished(run) { $0.excludedFromLearning = value ? true : nil }
+    }
     public func setVisualIssue(_ value: Bool, for run: ProgramRunRecord) throws {
         try updateFinished(run) { $0.visualIssue = value }
     }
-
     public func attachMetalFrameTrace(_ layer: MetalFrameTrace.Layer, to run: ProgramRunRecord) throws {
         try updateFinished(run) { $0.metalFrameTrace = layer }
     }
-
     public func attachMetalOverview(_ overview: MetalOverview, to run: ProgramRunRecord) throws {
         try updateFinished(run) { $0.metalOverview = overview }
     }
-
     private func updateFinished(_ run: ProgramRunRecord, change: (inout ProgramRunRecord) -> Void) throws {
         var updated: ProgramRunRecord?
         try Self.mutateIndex(bottleKey: run.bottleKey, programKey: run.programKey) { index in

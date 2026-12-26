@@ -82,10 +82,10 @@ final class FileManagerDLLTests: XCTestCase {
 }
 
 final class RuntimeRecoveryTests: XCTestCase {
-    private let files = FileManager.default
+    let files = FileManager.default
     private var root: URL!
-    private var prefix: URL!
-    private var engine: LocalPathEngine!
+    var prefix: URL!
+    var engine: LocalPathEngine!
 
     override func setUpWithError() throws {
         root = files.temporaryDirectory.appending(path: UUID().uuidString)
@@ -101,7 +101,7 @@ final class RuntimeRecoveryTests: XCTestCase {
         try files.removeItem(at: root)
     }
 
-    private func writeDLL(_ label: String, at url: URL, arch: String = "x64") throws {
+    func writeDLL(_ label: String, at url: URL, arch: String = "x64") throws {
         try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: arch == "x32" ? 0x10b : 0x20b,
                                                    to: url, dll: true)
         let handle = try FileHandle(forWritingTo: url)
@@ -237,164 +237,6 @@ final class RuntimeRecoveryTests: XCTestCase {
         }
         let server = Wine.constructWineServerEnvironment(for: bottle, environment: ["WINEMSYNC": "0"])
         XCTAssertEqual(server["WINEMSYNC"], "0")
-    }
-
-    func testD3DMetalReadAheadIsBoundedAndSkipsUnrelatedFilesAndLinks() throws {
-        let folder = prefix.appending(path: "shaders.cache").resolvingSymlinksInPath()
-        XCTAssertEqual(RuntimeCacheAudit.prefetchD3DMetal(folder), 0)
-        let device = folder.appending(path: "gpu")
-        try files.createDirectory(at: device, withIntermediateDirectories: true)
-        let file = device.appending(path: "pipeline_cache.bin")
-        try Data(repeating: 5, count: 4096).write(to: file)
-        try Data(repeating: 4, count: 4096).write(to: device.appending(path: "backup_pipeline_cache.bin"))
-        try files.createSymbolicLink(at: device.appending(path: "stage_cache.bin"), withDestinationURL: file)
-        XCTAssertEqual(RuntimeCacheAudit.prefetchD3DMetal(folder, limit: 1024), 1024)
-        XCTAssertEqual(RuntimeCacheAudit.prefetchD3DMetal(folder), 4096)
-        XCTAssertEqual(try Data(contentsOf: file), Data(repeating: 5, count: 4096))
-    }
-
-    func testD3DMetalCountsSharedPipelineAndBytecodeFilesSeparately() throws {
-        let target = prefix.appending(path: "GravityMark.exe")
-        let cache = try XCTUnwrap(RuntimeCacheAudit.d3dMetalCache(for: target))
-        XCTAssertTrue(cache.path.hasSuffix("/d3dm/GravityMark.exe/shaders.cache"))
-        let bridge = LocalPathEngine(identifier: WineEngineCatalog.d3dMetalIdentifier,
-                                     displayName: "test", libraryRoot: prefix)
-        let route = RuntimeRoute.resolve(engine: bridge, decision: nil, renderer: nil, api: nil)
-        let snapshot = RuntimeSnapshot(url: target, engine: bridge, recipe: nil, route: route, settings: nil,
-                                       bottle: BottleSettings(), args: [], frameLimit: nil, frameQueue: nil)
-        let runtime = LaunchRuntime(engine: bridge, renderer: nil, recipe: nil, snapshot: snapshot)
-        let folder = prefix.appending(path: "shaders.cache")
-        let audit = RuntimeCacheAudit(prefix: prefix, runtime: runtime, environment: [:], d3dMetalCache: folder)
-        XCTAssertNil(audit.finish())
-        let device = folder.appending(path: "GPU")
-        try FileManager.default.createDirectory(at: device, withIntermediateDirectories: true)
-        for (kind, size) in [("pipeline", 3), ("bytecode", 5), ("stage", 7), ("backup_pipeline", 8)] {
-            try Data(repeating: 1, count: size).write(to: device.appending(path: kind + "_cache.bin"))
-        }
-        let reports = try XCTUnwrap(audit.finish())
-        XCTAssertEqual(reports.map(\.mode), [.engine, .engine])
-        XCTAssertEqual(reports.map(\.beforeBytes), [0, 0])
-        XCTAssertEqual(reports.map(\.afterBytes), [3, 5])
-        let reuse = RuntimeCacheAudit(prefix: prefix, runtime: runtime, environment: [:], d3dMetalCache: folder)
-        XCTAssertEqual(reuse.finish()?.map(\.beforeBytes), [3, 5])
-    }
-
-    func testCacheAuditSeparatesShadersAndReplayAndPreservesOverrides() throws {
-        let target = prefix.appending(path: "game.exe")
-        try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: 0x20b, to: target)
-        try writeDLL("DXVK_SHADER_CACHE_PATH", at: engine.dxvkFolder.appending(path: "x64/d3d11.dll"))
-        let route = RuntimeRoute.resolve(engine: engine, decision: nil, renderer: .dxvk, api: .d3d11)
-        let snapshot = RuntimeSnapshot(url: target, engine: engine, recipe: nil, route: route, settings: nil,
-                                       bottle: BottleSettings(), args: [], frameLimit: nil, frameQueue: 0)
-        let runtime = LaunchRuntime(engine: engine, renderer: .dxvk, recipe: nil, snapshot: snapshot)
-        var env = ["DXVK_STATE_CACHE": "0"]
-        try DXVKGameConf.configureTrial(prefix: prefix, executable: target, asynchronous: false, environment: &env)
-        let audit = RuntimeCacheAudit(prefix: prefix, runtime: runtime, environment: env)
-        let folder = prefix.appending(path: "drive_c/.macbottle/DXVKShaders")
-            .appending(path: RuntimeSnapshot.trialCacheID(target))
-        try Data([1, 2]).write(to: folder.appending(path: "abc.dxvk.bin"))
-        try Data([1, 2, 3]).write(to: folder.appending(path: "abc.dxvk.replay"))
-        let caches = try XCTUnwrap(audit.finish())
-        XCTAssertEqual(caches.map(\.beforeBytes), [nil, 0, 0])
-        XCTAssertEqual(caches.map(\.afterBytes), [nil, 2, 3])
-        env["DXVK_SHADER_CACHE_PATH"] = "D:\\other"
-        env["DXVK_PIPELINE_REPLAY"] = "0"
-        try DXVKGameConf.configureTrial(prefix: prefix, executable: target, asynchronous: false, environment: &env)
-        XCTAssertEqual(env["DXVK_SHADER_CACHE_PATH"], "D:\\other")
-        let custom = RuntimeCacheAudit(prefix: prefix, runtime: runtime, environment: env)
-        XCTAssertEqual(custom.finish()?.map(\.mode), [.disabled, .external, .disabled])
-    }
-
-    func testChunkSchedulingRequiresCompatibleBuildAndExclusiveModes() {
-        for build in RuntimeSnapshot.ChunkBuild.allCases {
-            XCTAssertEqual(build.supports(stream: true, compact: true, plan: false, adaptive: true),
-                           build == .adaptive || build == .fused)
-            XCTAssertEqual(build.supports(stream: true, compact: true, plan: true, adaptive: false),
-                           build == .planned || build == .adaptive || build == .fused)
-            XCTAssertEqual(build.supports(stream: true, compact: true, plan: true, adaptive: false, fuse: true),
-                           build == .fused)
-            XCTAssertFalse(build.supports(stream: true, compact: true, plan: false, adaptive: false, fuse: true))
-            XCTAssertFalse(build.supports(stream: true, compact: true, plan: true, adaptive: true, fuse: true))
-            XCTAssertEqual(build.supports(stream: true, compact: true, plan: false, adaptive: false), build != .fixed)
-            XCTAssertFalse(build.supports(stream: true, compact: true, plan: true, adaptive: true))
-            XCTAssertFalse(build.supports(stream: false, compact: true, plan: false, adaptive: true))
-            XCTAssertFalse(build.supports(stream: true, compact: false, plan: false, adaptive: true))
-        }
-    }
-
-    func testTrialCachePathsUseTheCorrectPlatformAndAreOptInForFEX() throws {
-        let target = prefix.appending(path: "game.exe")
-        try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: 0x20b, to: target)
-        let route = RuntimeRoute.trial(program: .x64, backend: .dxmt, crossArchitecture: false)
-        var env = [String: String]()
-        MetalSharpLaunch.configureCaches(route: route, prefix: prefix, target: target, environment: &env)
-        XCTAssertNil(env["FEX_DISKCACHEPATH"])
-        let root = prefix.appending(path: "drive_c/.macbottle")
-        let key = RuntimeSnapshot.trialCacheID(target)
-        let mullion = root.appending(path: "Mullion/\(key)")
-        XCTAssertEqual(env["MULLION_SHADER_CACHE_PATH"], mullion.path)
-        var icb = ["MACBOTTLE_MULLION_ICB": "1"]
-        MetalSharpLaunch.configureCaches(route: route, prefix: prefix, target: target, environment: &icb)
-        let variant = RuntimeSnapshot.trialCacheID(target, variant: "icb-v1")
-        XCTAssertNotEqual(key, variant)
-        XCTAssertEqual(icb["MULLION_SHADER_CACHE_PATH"], root.appending(path: "Mullion/\(variant)").path)
-        XCTAssertNil(MetalSharpPrefix.bootstrapEnvironment(icb)["MACBOTTLE_MULLION_ICB"])
-        var stream = ["MACBOTTLE_MULLION_ICB_STREAM": "1"]
-        MetalSharpLaunch.configureCaches(route: route, prefix: prefix, target: target,
-                                         chunkBuild: .stream, environment: &stream)
-        let streamKey = RuntimeSnapshot.trialCacheID(target, variant: "icb-chunks-v3")
-        XCTAssertEqual(stream["MULLION_SHADER_CACHE_PATH"], root.appending(path: "Mullion/\(streamKey)").path)
-        XCTAssertNil(MetalSharpPrefix.bootstrapEnvironment(stream)["MACBOTTLE_MULLION_ICB_STREAM"])
-        var grid = ["MACBOTTLE_MULLION_ICB_STREAM": "1"]
-        MetalSharpLaunch.configureCaches(route: route, prefix: prefix, target: target,
-                                         chunkBuild: .indirectGrid, environment: &grid)
-        let gridKey = RuntimeSnapshot.trialCacheID(target, variant: "icb-chunks-v4")
-        XCTAssertNotEqual(streamKey, gridKey)
-        XCTAssertEqual(grid["MULLION_SHADER_CACHE_PATH"], root.appending(path: "Mullion/\(gridKey)").path)
-        var cooperative = ["MACBOTTLE_MULLION_ICB_STREAM": "1"]
-        MetalSharpLaunch.configureCaches(route: route, prefix: prefix, target: target,
-                                         chunkBuild: .cooperative, environment: &cooperative)
-        let cooperativeKey = RuntimeSnapshot.trialCacheID(target, variant: "icb-chunks-v5")
-        XCTAssertNotEqual(gridKey, cooperativeKey)
-        XCTAssertEqual(cooperative["MULLION_SHADER_CACHE_PATH"], root.appending(path: "Mullion/\(cooperativeKey)").path)
-        var plan = ["MACBOTTLE_MULLION_ICB_PLAN": "1"]
-        MetalSharpLaunch.configureCaches(route: route, prefix: prefix, target: target,
-                                         chunkBuild: .planned, environment: &plan)
-        let planKey = RuntimeSnapshot.trialCacheID(target, variant: "icb-chunks-v6")
-        XCTAssertNotEqual(cooperativeKey, planKey)
-        XCTAssertEqual(plan["MULLION_SHADER_CACHE_PATH"], root.appending(path: "Mullion/\(planKey)").path)
-        XCTAssertNil(MetalSharpPrefix.bootstrapEnvironment(plan)["MACBOTTLE_MULLION_ICB_PLAN"])
-        var adaptive = ["MACBOTTLE_MULLION_ICB_ADAPTIVE": "1"]
-        MetalSharpLaunch.configureCaches(route: route, prefix: prefix, target: target,
-                                         chunkBuild: .adaptive, environment: &adaptive)
-        let adaptiveKey = RuntimeSnapshot.trialCacheID(target, variant: "icb-chunks-v7")
-        XCTAssertNotEqual(planKey, adaptiveKey)
-        XCTAssertEqual(adaptive["MULLION_SHADER_CACHE_PATH"], root.appending(path: "Mullion/\(adaptiveKey)").path)
-        XCTAssertNil(MetalSharpPrefix.bootstrapEnvironment(adaptive)["MACBOTTLE_MULLION_ICB_ADAPTIVE"])
-        var fused = ["MACBOTTLE_MULLION_ICB_FUSE": "1"]
-        MetalSharpLaunch.configureCaches(route: route, prefix: prefix, target: target,
-                                         chunkBuild: .fused, environment: &fused)
-        let fusedKey = RuntimeSnapshot.trialCacheID(target, variant: "icb-chunks-v8")
-        XCTAssertNotEqual(adaptiveKey, fusedKey)
-        XCTAssertEqual(fused["MULLION_SHADER_CACHE_PATH"], root.appending(path: "Mullion/\(fusedKey)").path)
-        XCTAssertNil(MetalSharpPrefix.bootstrapEnvironment(fused)["MACBOTTLE_MULLION_ICB_FUSE"])
-        env["FEX_DISKCACHE"] = "1"
-        MetalSharpLaunch.configureCaches(route: route, prefix: prefix, target: target, environment: &env)
-        XCTAssertEqual(env["FEX_DISKCACHEPATH"], "C:\\.macbottle\\FEX\\\(key)\\")
-        let selection = MetalSharpSelection(app: root, backend: "dxmt")
-        let snapshot = RuntimeSnapshot(url: target, selection: selection, recipe: nil, route: route,
-                                       settings: ProgramSettings(), bottle: BottleSettings(), args: [])
-        let runtime = LaunchRuntime(metalSharp: selection, version: "17", snapshot: snapshot, recipe: nil)
-        let audit = RuntimeCacheAudit(prefix: prefix, runtime: runtime, environment: env)
-        let version = root.appending(path: "FEX/\(key)/version")
-        try files.createDirectory(at: version, withIntermediateDirectories: true)
-        try Data([1, 2]).write(to: version.appending(path: "code.foz"))
-        try Data([3]).write(to: mullion.appending(path: "shader.bin"))
-        XCTAssertEqual(audit.finish()?.map(\.afterBytes), [2, 1])
-        env = ["FEX_DISKCACHEPATH": "D:\\custom", "FEX_DISKCACHE": "1", "MULLION_SHADER_CACHE": "0"]
-        MetalSharpLaunch.configureCaches(route: route, prefix: prefix, target: target, environment: &env)
-        XCTAssertEqual(env["FEX_DISKCACHEPATH"], "D:\\custom")
-        XCTAssertNil(env["MULLION_SHADER_CACHE_PATH"])
     }
 
     func testRuntimeSnapshotTracksGameRecipeComponentsAndSettings() throws {
@@ -1043,5 +885,60 @@ extension RuntimeRecoveryTests {
         XCTAssertFalse(ProgramRunFinalizer.detectedCrash(code: 143, signal: SIGTERM, capture: nil))
         XCTAssertFalse(ProgramRunFinalizer.detectedCrash(code: 255, signal: nil, capture: nil))
         XCTAssertFalse(ProgramRunFinalizer.detectedCrash(code: 1, signal: nil, capture: nil))
+    }
+}
+
+extension RuntimeRecoveryTests {
+    @MainActor
+    func testAutomaticPreferenceRequiresLikeForLikeHistoryAndKeepsCloseWinner() throws {
+        try installFixture()
+        let url = prefix.appending(path: "game.exe")
+        try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: 0x20b, to: url)
+        let bottle = Bottle(bottleUrl: prefix, inFlight: true)
+        defer { ProgramRunLogStore.shared.clearBottle(bottle) }
+        var settings = ProgramSettings()
+        let first = try measuredRun(bottle: bottle, url: url, renderer: .dxvk, milliseconds: 10)
+        var second = try measuredRun(bottle: bottle, url: url, renderer: .wined3d, milliseconds: 10.4)
+        second.choiceSource = .verified
+        func pair(_ run: ProgramRunRecord) -> [ProgramRunRecord] {
+            var next = run
+            next.id = UUID()
+            next.startedAt.addTimeInterval(1)
+            return [run, next]
+        }
+        func options(_ runs: [ProgramRunRecord]) -> [CompatibilityOption] {
+            let policy = CompatibilityPlanner.make(url: url, bottle: bottle.settings, settings: settings,
+                                                   recipe: nil, arguments: [])
+            return policy.ranked(engines: [engine], history: runs)
+        }
+        let history = pair(first) + pair(second)
+        let winner = try XCTUnwrap(options(history).first)
+        XCTAssertEqual(winner.renderer, .wined3d)
+        XCTAssertEqual(winner.performance?.heldPrevious, true)
+        XCTAssertEqual(winner.performance?.comparisonCount, 2)
+        XCTAssertFalse(options([first, first] + pair(second)).contains { $0.performance?.compared == true })
+        var changed = second
+        changed.excludedFromLearning = true
+        XCTAssertEqual(options(pair(first) + pair(changed)).first?.renderer, .dxvk)
+        changed = second
+        changed.caches = [.init(name: "DXVK", mode: .managed, beforeBytes: 10, afterBytes: 10)]
+        XCTAssertFalse(options(pair(first) + pair(changed)).contains { $0.performance?.compared == true })
+        changed.caches = nil
+        changed.observation = RuntimeObservation(processID: 42, differences: ["DXVK_CONFIG"], scope: nil)
+        XCTAssertEqual(options(pair(first) + pair(changed)).first?.renderer, .dxvk)
+        settings.learningGoal = .stability
+        XCTAssertEqual(options(history).first?.performance?.compared, false)
+        for goal in [LearningGoal.smooth, .throughput, .balanced] {
+            settings.learningGoal = goal
+            XCTAssertEqual(options(history).first?.performance?.goal, goal)
+        }
+        settings.learningGoal = .disabled
+        XCTAssertFalse(options(history).contains { $0.source == .verified })
+        settings.learningGoal = nil
+        settings.learningSince = Date.distantFuture
+        XCTAssertFalse(options(history).contains { $0.source == .verified })
+        settings.learningSince = nil
+        settings.workload = "different scene"
+        XCTAssertFalse(options(history).contains { $0.source == .verified })
     }
 }

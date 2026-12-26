@@ -32,12 +32,21 @@ public final class Program: Equatable, Hashable, Identifiable {
         url.lastPathComponent
     }
 
+    @ObservationIgnored private var reloading = false
     public var settings: ProgramSettings {
-        didSet { saveSettings() }
+        didSet { if !reloading { saveSettings() } }
+    }
+
+    func reloadAfterRestore() {
+        reloading = true
+        settings = (try? ProgramSettings.saved(for: url, bottle: bottle.url)) ?? ProgramSettings()
+        pinned = bottle.settings.pins.contains { $0.url == url }
+        reloading = false
     }
 
     public var pinned: Bool {
         didSet {
+            guard !reloading else { return }
             if pinned {
                 bottle.settings.pins.append(PinnedProgram(
                     name: name.replacingOccurrences(of: ".exe", with: ""),

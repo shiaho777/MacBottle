@@ -227,9 +227,10 @@ struct MetalSharpError: LocalizedError {
 }
 
 public enum MullionMode: String, Codable, Sendable, CaseIterable {
-    case standard, compat, pool, v8
+    case standard, compat, pool
+    case version8 = "v8"
 
-    var bridgeMode: Self { self == .v8 ? .pool : self }
+    var bridgeMode: Self { self == .version8 ? .pool : self }
 
     static func resolve(_ explicit: Self?, environment: [String: String]) -> Self {
         if let explicit { return explicit }
@@ -240,7 +241,7 @@ public enum MullionMode: String, Codable, Sendable, CaseIterable {
     func apply(to environment: inout [String: String]) {
         environment["MACBOTTLE_MULLION_ICB"] = self == .standard ? nil : "1"
         environment["MACBOTTLE_MULLION_ICB_POOL"] = bridgeMode == .pool ? "1" : nil
-        if self == .v8 { MullionV8.configure(&environment) }
+        if self == .version8 { MullionV8.configure(&environment) }
     }
 
     func validate(route: RuntimeRoute, version: String, components: [String: String], receipt: String?) throws {
@@ -255,7 +256,7 @@ public enum MullionMode: String, Codable, Sendable, CaseIterable {
               bridge.count == 64, core.count == 64,
               components[folder + "original.so"] == "a5b8110a016fc228e874197a8bf40127473e7da7b92b2a816a8a7770fe31737d",
               receipt == (core == originalCore ? bridge : "\(bridge)\n\(core)") else {
-            if self == .v8 { throw MullionV8.unavailable }
+            if self == .version8 { throw MullionV8.unavailable }
             throw MetalSharpError(String(localized: "runtime.icbMismatch",
                 defaultValue: "Choose a matching MacBottle ICB build of MetalSharp 17.0 or use standard Mullion."))
         }
@@ -289,16 +290,32 @@ public struct MetalSharpSelection: Codable, Hashable, Sendable {
                   componentID: try data.decodeIfPresent(String.self, forKey: .componentID))
     }
 
-    var runtimeID: String { mullionMode == .v8 ? MullionV8.identifier : "metalsharp-arm64" }
+    var runtimeID: String {
+        if mach9 != nil { return backend }
+        return mullionMode == .version8 ? MullionV8.identifier : "metalsharp-arm64"
+    }
 
     var version: String? {
         Bundle(url: app)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
     }
 
     func resolved(route: RuntimeRoute, version: String, environment: [String: String]) throws -> Self {
+        if let mach9 {
+            guard !crossArchitecture, mullionMode == nil,
+                  !environment.keys.contains(where: { $0.hasPrefix("MACBOTTLE_MULLION_") }) else {
+                throw Mach9Runtime.unsupported
+            }
+            let components = RuntimeSnapshot.metalSharpFiles(self, route: route)
+            try mach9.validate(components)
+            let fingerprint = RuntimeSnapshot.digest(components)
+            guard componentID == nil || componentID == fingerprint else {
+                throw MetalSharpError(String(localized: "runtime.armChanged"))
+            }
+            return Self(app: app, backend: backend, componentID: fingerprint)
+        }
         let mode = MullionMode.resolve(mullionMode, environment: environment)
         var environment = environment
-        if mode == .v8 {
+        if mode == .version8 {
             guard #available(macOS 26, *), route.mac == .aarch64, route.program == .x64,
                   route.translator == .fex, route.graphics == .mullion,
                   Bundle(url: app)?.bundleIdentifier == "com.metalsharp.wine" else {
@@ -307,7 +324,7 @@ public struct MetalSharpSelection: Codable, Hashable, Sendable {
             mode.apply(to: &environment)
         }
         let components = RuntimeSnapshot.metalSharpFiles(self, route: route)
-        if mode == .v8 {
+        if mode == .version8 {
             let required = ["MacOS/wine", "lib/wine/aarch64-windows/libarm64ecfex.dll",
                             "lib/mullion/aarch64-windows/d3d12.dll", RuntimeSnapshot.ChunkBuild.fused.receipt]
             guard required.allSatisfy({ components[$0] != nil }) else { throw MullionV8.unavailable }
@@ -321,15 +338,25 @@ public struct MetalSharpSelection: Codable, Hashable, Sendable {
         let fuse = environment["MACBOTTLE_MULLION_ICB_FUSE"] == "1"
         if chunks || compact || batch || stream || plan || adaptive || fuse {
             let builds = RuntimeSnapshot.ChunkBuild.allCases.filter { components[$0.receipt] != nil }
-            guard mode.bridgeMode == .pool, chunks, route.graphics == .mullion, builds.count == 1, let build = builds.first,
+            guard mode.bridgeMode == .pool, chunks, route.graphics == .mullion,
+                  builds.count == 1, let build = builds.first,
                   build.supports(stream: stream, compact: compact, plan: plan, adaptive: adaptive, fuse: fuse),
                   let core = components["lib/mullion/aarch64-windows/d3d12core.dll"],
                   let bridge = components["lib/mullion/aarch64-unix/winemetal.so"],
-                  let receipt = try? String(contentsOf: app.appending(path: "Contents/" + build.receipt), encoding: .utf8),
+                  let receipt = try? String(contentsOf: app.appending(path: "Contents/" + build.receipt),
+                                            encoding: .utf8),
                   receipt == bridge + "\n" + core + "\n" else {
-                if mode == .v8 { throw MullionV8.unavailable }
-                throw MetalSharpError("ICB options require pool mode and a matching chunk build. Streaming requires compact mode and v3+. "
+                if mode == .version8 { throw MullionV8.unavailable }
+                throw MetalSharpError("ICB options require pool mode and a matching chunk build. "
+                    + "Streaming requires compact mode and v3+. "
                     + "Use planning on v6+ or adaptive scheduling on v7+. Fusion requires planning on v8.")
+            }
+        }
+        if environment["MACBOTTLE_MULLION_PRESENT_GATE"] != nil {
+            guard mode == .version8, environment["MACBOTTLE_MULLION_PRESENT_GATE"] == "1",
+                  let proof = components[MullionV8.pacingReceipt],
+                  proof == components[RuntimeSnapshot.ChunkBuild.fused.receipt] else {
+                throw MetalSharpError("Present pacing requires a matching --chunks-paced v8 build.")
             }
         }
         let fingerprint = RuntimeSnapshot.digest(components)
@@ -355,7 +382,7 @@ public struct MetalSharpSelection: Codable, Hashable, Sendable {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let appKey = ProgramRunLogStore.programKey(for: app.appending(path: version))
         let key = ProgramRunLogStore.bottleKey(for: bottle) + "-" + ProgramRunLogStore.programKey(for: target)
-        let suffix = mullionMode == .v8 ? "-mullion-v8" : (crossArchitecture ? "-cross" : "")
+        let suffix = mullionMode == .version8 ? "-mullion-v8" : (crossArchitecture ? "-cross" : "")
         return root.appending(path: [key, appKey, backend].joined(separator: "-") + suffix)
     }
 
@@ -366,8 +393,20 @@ public struct MetalSharpSelection: Codable, Hashable, Sendable {
             let (process, lock) = try launch.prepare(target: target, arguments: arguments, directory: directory,
                                                      environment: settings.environment, capture: nil)
             defer { try? lock.close() }
+            let record = directory.appending(path: "observation.json")
+            if FileManager.default.fileExists(atPath: record.path) {
+                guard try record.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                    throw CocoaError(.fileWriteInvalidFileName)
+                }
+                try FileManager.default.removeItem(at: record)
+            }
             try process.run()
+            let sampling = Task.detached { await RuntimeObservation.observe(process, app: self.app) }
             process.waitUntilExit()
+            sampling.cancel()
+            if let observation = await sampling.value {
+                try JSONEncoder().encode(observation).write(to: record, options: .atomic)
+            }
             return process.terminationReason == .exit ? process.terminationStatus : 128 + process.terminationStatus
         }.value
     }
@@ -375,7 +414,8 @@ public struct MetalSharpSelection: Codable, Hashable, Sendable {
 
 enum MetalSharpPrefix {
     static func bootstrapEnvironment(_ environment: [String: String]) -> [String: String] {
-        let excluded = ["FEX_DISKCACHE", "MULLION_SHADER_CACHE", "DXVK_SHADER_CACHE",
+        let excluded = ["WINE_COMPATDB", "MACBOTTLE_MULLION_PRESENT_GATE", "MULLION_CACHE_ROOT",
+                        "DXMT_SHADER_CACHE", "FEX_DISKCACHE", "MULLION_SHADER_CACHE", "DXVK_SHADER_CACHE",
                         "METALSHARP_PIPELINE_CACHE", "DXVK_PIPELINE_REPLAY", "MACBOTTLE_MULLION_ICB",
                         "MACBOTTLE_MULLION_GPU_TRACE", KosmicKrispDriver.key]
         var boot = environment.filter { key, _ in !excluded.contains(where: key.hasPrefix) }
@@ -426,7 +466,7 @@ struct MetalSharpLaunch: Sendable {
     let mvkMode: String?
 
     init(selection: MetalSharpSelection, settings: ProgramSettings, strict: Bool = false) throws {
-        guard let backend = RecipeRenderer(rawValue: selection.backend),
+        guard let backend = RecipeRenderer(rawValue: selection.mach9 == nil ? selection.backend : "dxmt"),
               [.dxmt, .dxvk, .vkd3d, .d3dmetal].contains(backend) else {
             throw MetalSharpError("Unsupported MetalSharp graphics backend.")
         }
@@ -496,13 +536,16 @@ struct MetalSharpLaunch: Sendable {
     }
 
     static func configureCaches(route: RuntimeRoute, prefix: URL, target: URL,
-                                chunkBuild: RuntimeSnapshot.ChunkBuild? = nil, environment: inout [String: String]) {
+                                chunkBuild: RuntimeSnapshot.ChunkBuild? = nil, componentID: String? = nil,
+                                environment: inout [String: String]) {
         func folder(_ name: String) -> URL? {
             let variant = chunkBuild?.variant ?? "icb-v1"
             let icb = name == "Mullion" && (chunkBuild != nil || environment["MACBOTTLE_MULLION_ICB"] == "1")
+            let mode = icb ? variant : nil
+            let scope = componentID.map { RuntimeSnapshot.digest([$0, mode ?? ""]) } ?? mode
             let url = prefix.appending(path: "drive_c/.macbottle/\(name)")
-                .appending(path: RuntimeSnapshot.trialCacheID(target, variant: icb ? variant : nil))
-            guard (try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)) != nil
+                .appending(path: RuntimeSnapshot.trialCacheID(target, variant: scope))
+            guard (try? RuntimeCacheManager.prepare(url, prefix: prefix, executable: target)) != nil
             else { return nil }
             return url
         }
@@ -510,49 +553,23 @@ struct MetalSharpLaunch: Sendable {
            environment["FEX_DISKCACHEPATH"] == nil, let cache = folder("FEX") {
             environment["FEX_DISKCACHEPATH"] = WinePath.windowsPath(for: cache, inBottle: prefix) + "\\"
         }
+        if route.graphics == .dxmt, environment["DXMT_SHADER_CACHE"] != "0",
+           environment["DXMT_SHADER_CACHE_PATH"] == nil, let cache = folder("DXMT") {
+            environment["DXMT_SHADER_CACHE_PATH"] = cache.path
+        }
         if route.graphics == .mullion, environment["MULLION_SHADER_CACHE"] != "0",
-           environment["MULLION_SHADER_CACHE_PATH"] == nil, let cache = folder("Mullion") {
+           environment["MULLION_CACHE_ROOT"] == nil, environment["MULLION_SHADER_CACHE_PATH"] == nil,
+           let cache = folder("Mullion") {
             environment["MULLION_SHADER_CACHE_PATH"] = cache.path
+            environment["MULLION_CACHE_ROOT"] = cache.path
         }
     }
 
-    func prepare(target: URL, arguments: [String], directory: URL, environment overrides: [String: String],
-                 capture: ProgramRunCapture?) throws -> (Process, FileHandle) {
-        guard #available(macOS 15, *) else { throw MetalSharpError("ARM64/FEX requires macOS 15 or newer.") }
-        #if !arch(arm64)
-        throw MetalSharpError("Run the arm64 MacBottleCmd on Apple Silicon.")
-        #else
-        let mode = try validatedGraphicsMode()
+    private func lockWorkspace(_ directory: URL, version: String) throws -> FileHandle {
         let files = FileManager.default
-        let wine = app.appending(path: "Contents/MacOS/wine")
-        let fex = app.appending(path: "Contents/lib/wine/aarch64-windows/libarm64ecfex.dll")
-        guard Bundle(url: app)?.bundleIdentifier == "com.metalsharp.wine",
-              files.isExecutableFile(atPath: wine.path), files.fileExists(atPath: fex.path),
-              let version = Bundle(url: app)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-        else { throw MetalSharpError("Select an ARM64 MetalSharp-Wine app bundle with FEX installed.") }
-        let cpu = try validatedArchitecture(of: target, fex: fex)
-        let system = ProcessInfo.processInfo.operatingSystemVersion
-        if let minimum = Bundle(url: app)?.object(forInfoDictionaryKey: "LSMinimumSystemVersion") as? String,
-           minimum.compare("\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)",
-                           options: .numeric) == .orderedDescending {
-            throw MetalSharpError("MetalSharp Wine \(version) requires macOS \(minimum) or newer.")
-        }
-        guard RuntimeRoute.architectures(of: wine).contains(.aarch64),
-              let renderer = RecipeRenderer(rawValue: backend.rawValue) else {
-            throw MetalSharpError("The trial requires an arm64 Wine executable.")
-        }
-        let route = RuntimeRoute.trial(program: cpu, backend: renderer, crossArchitecture: crossArchitecture,
-                                       api: PEImportScanner.scan(url: target)?.requiredGraphicsAPI,
-                                       metalSharpMajor: version.split(separator: ".").first.flatMap { Int($0) })
-        if let fallback = route.fallback { throw MetalSharpError(fallback) }
-        try checkComponents(system: system, cpu: cpu)
-        let verified = try selection.resolved(route: route, version: version, environment: overrides)
-        let driver = try KosmicKrispDriver.resolve(overrides[KosmicKrispDriver.key],
-                                                   supported: backend == .dxvk || backend == .vkd3d,
-                                                   environment: overrides)
         let marker = directory.appending(path: ".macbottle-fex-trial.json")
         var identity = ["bundle": app.resolvingSymlinksInPath().path,
-                        "version": version, "backend": backend.rawValue]
+                        "version": version, "backend": selection.backend]
         if crossArchitecture { identity["translator"] = "CrossArchitecture" }
         if !files.fileExists(atPath: directory.path) {
             try files.createDirectory(at: directory, withIntermediateDirectories: false)
@@ -566,6 +583,49 @@ struct MetalSharpLaunch: Sendable {
         guard flock(lock.fileDescriptor, LOCK_EX | LOCK_NB) == 0 else {
             throw MetalSharpError("This trial is running. Wait for it to finish before starting another program.")
         }
+        return lock
+    }
+
+    func prepare(target: URL, arguments: [String], directory: URL, environment overrides: [String: String],
+                 capture: ProgramRunCapture?) throws -> (Process, FileHandle) {
+        guard #available(macOS 15, *) else { throw MetalSharpError("ARM64/FEX requires macOS 15 or newer.") }
+        #if !arch(arm64)
+        throw MetalSharpError("Run the arm64 MacBottleCmd on Apple Silicon.")
+        #else
+        let mode = try validatedGraphicsMode()
+        let files = FileManager.default
+        let mach9 = selection.mach9
+        let wine = mach9?.wine ?? app.appending(path: "Contents/MacOS/wine")
+        let library = mach9 == nil ? "lib/wine/" : Mach9Runtime.library
+        let fex = app.appending(path: "Contents/" + library + "aarch64-windows/libarm64ecfex.dll")
+        guard let version = selection.version, files.isExecutableFile(atPath: wine.path),
+              files.fileExists(atPath: fex.path) else {
+            if mach9 != nil { throw Mach9Runtime.incomplete }
+            throw MetalSharpError("Select an ARM64 MetalSharp-Wine app bundle with FEX installed.")
+        }
+        if mach9 == nil && Bundle(url: app)?.bundleIdentifier != "com.metalsharp.wine" {
+            throw MetalSharpError("Select an ARM64 MetalSharp-Wine app bundle with FEX installed.")
+        }
+        let cpu = try validatedArchitecture(of: target, fex: fex)
+        let system = ProcessInfo.processInfo.operatingSystemVersion
+        if let minimum = Bundle(url: app)?.object(forInfoDictionaryKey: "LSMinimumSystemVersion") as? String,
+           minimum.compare("\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)",
+                           options: .numeric) == .orderedDescending {
+            throw MetalSharpError("Wine \(version) requires macOS \(minimum) or newer.")
+        }
+        guard RuntimeRoute.architectures(of: wine).contains(.aarch64),
+              let renderer = RecipeRenderer(rawValue: backend.rawValue) else {
+            throw MetalSharpError("The trial requires an arm64 Wine executable.")
+        }
+        let route = try selection.route(cpu: cpu, renderer: renderer, target: target, version: version,
+                                        arguments: arguments, recipe: capture?.record.runtime?.recipe)
+        if let fallback = route.fallback { throw MetalSharpError(fallback) }
+        if mach9 == nil { try checkComponents(system: system, cpu: cpu) }
+        let verified = try selection.resolved(route: route, version: version, environment: overrides)
+        let driver = try KosmicKrispDriver.resolve(overrides[KosmicKrispDriver.key],
+                                                   supported: backend == .dxvk || backend == .vkd3d,
+                                                   environment: overrides)
+        let lock = try lockWorkspace(directory, version: version)
         let prefix = directory.appending(path: "prefix")
         let keys = ["HOME", "PATH", "TMPDIR", "LANG", "LC_ALL", "USER", "LOGNAME", "DISPLAY", "TERM"]
         var environment = ProcessInfo.processInfo.environment.filter { keys.contains($0.key) }
@@ -576,7 +636,14 @@ struct MetalSharpLaunch: Sendable {
         }
         verified.mullionMode?.apply(to: &environment)
         environment["WINEPREFIX"] = prefix.path
-        environment["GRAPHICS_BACKEND"] = backend.rawValue
+        if let mach9 {
+            guard environment["WINE_COMPATDB"] == nil && environment["WINE_COMPATDB_FILE"] == nil else {
+                throw MetalSharpError("Remove custom WINE_COMPATDB rules before using an isolated Mach9 trial.")
+            }
+            environment["WINE_COMPATDB"] = try mach9.rule(for: target)
+        } else {
+            environment["GRAPHICS_BACKEND"] = backend.rawValue
+        }
         if crossArchitecture { environment["METALSHARP_CROSSARCHITECTURE"] = "1" }
         let requested = route.translator.rawValue
         func report(_ message: String) {
@@ -584,13 +651,16 @@ struct MetalSharpLaunch: Sendable {
             handle.write(Data(("MacBottle trial " + message + "\n").utf8))
         }
         if let mode = verified.mullionMode { report("mullionMode=\(mode.rawValue)") }
-        report("engine=\(version) cpu=\(cpu) backend=\(backend.rawValue) requested=\(requested)")
+        report("engine=\(version) cpu=\(cpu) backend=\(selection.backend) requested=\(requested)")
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let routeData = try encoder.encode(route)
         if let json = String(data: routeData, encoding: .utf8) { report("route=" + json) }
         try routeData.write(to: directory.appending(path: "route.json"), options: .atomic)
-        if capture == nil { print("MetalSharp \(version) · \(backend.rawValue) · \(prefix.path)") }
+        if capture == nil { print("\(selection.runtimeID) \(version) · \(selection.backend) · \(prefix.path)") }
+        if let fingerprint = verified.componentID {
+            report("components=" + fingerprint)
+        }
         let started = ContinuousClock.now
         let initialized = try MetalSharpPrefix.initialize(in: directory) { args in
             report("stage=wineboot")
@@ -619,12 +689,14 @@ struct MetalSharpLaunch: Sendable {
         let build = RuntimeSnapshot.ChunkBuild.allCases.first {
             files.fileExists(atPath: app.appending(path: "Contents/" + $0.receipt).path)
         }
+        let cacheScope = RuntimeSnapshot.digest([version, verified.componentID ?? "", RuntimeSnapshot.digest(route),
+                                                 verified.mullionMode?.rawValue ?? "", mvkMode ?? ""])
         Self.configureCaches(route: route, prefix: prefix, target: target,
-                             chunkBuild: build, environment: &environment)
+                             chunkBuild: build, componentID: cacheScope, environment: &environment)
         if backend == .dxvk {
             try DXVKGameConf.configureTrial(prefix: prefix, executable: target, asynchronous: dxvkAsync,
                                             queue: dxvkQueue, frameLimit: dxvkFps, disableCache: noDxvkCache,
-                                            environment: &environment)
+                                            componentID: cacheScope, environment: &environment)
             report("dxvkAsync=\(dxvkAsync) queue=\(dxvkQueue) fps=\(dxvkFps ?? 0)")
         }
         if let driver {
@@ -680,9 +752,8 @@ extension MetalSharpSelection {
         guard let version else { throw MetalSharpError("The selected MetalSharp Wine app is unavailable.") }
         let backend = try MetalSharpLaunch(selection: self, settings: settings).backend
         let cpu = try PEFile(url: target).architecture
-        let route = RuntimeRoute.trial(program: cpu, backend: backend, crossArchitecture: crossArchitecture,
-                                       api: PEImportScanner.scan(url: target)?.requiredGraphicsAPI,
-                                       metalSharpMajor: version.split(separator: ".").first.flatMap { Int($0) })
+        let route = try self.route(cpu: cpu, renderer: backend, target: target, version: version,
+                                   arguments: arguments, recipe: recipe)
         let resolved = try resolved(route: route, version: version, environment: environment)
         settings.metalSharp = resolved
         let launch = try MetalSharpLaunch(selection: resolved, settings: settings)
@@ -702,18 +773,22 @@ extension MetalSharpSelection {
         do {
             let (process, lock) = try launch.prepare(target: target, arguments: arguments, directory: directory,
                                                      environment: environment, capture: capture)
-            defer { try? lock.close() }
+            defer {
+                try? lock.close()
+                RuntimeCacheManager.schedule(for: bottle)
+            }
             let audit = RuntimeCacheAudit(prefix: directory.appending(path: "prefix"), runtime: runtime,
-                                          environment: process.environment ?? [:])
+                                          environment: process.environment ?? [:], bottle: bottle)
             let events = try process.runStream(name: target.lastPathComponent, fileHandle: capture.fileHandle,
                                                quiet: true, systemLog: false, frameRecorder: capture.frames)
             BottleProcessRegistry.shared.register(process, bottle: bottle)
             await store.attachHostProcess(runID: id, processID: process.processIdentifier)
             await ProgramLaunchCoordinator.shared.observedProcess(programURL: target)
-            let observation = Task { await RuntimeObservation.observe(process, app: app) }
+            let observation = Task { await RuntimeObservation.observe(process, app: self.app) }
             for await _ in events {}
             observation.cancel()
-            let mapped = await observation.value
+            var mapped = await observation.value
+            if mach9 != nil { mapped?.scopedConfiguration = target.lastPathComponent }
             let code = process.terminationReason == .exit ? process.terminationStatus : 128 + process.terminationStatus
             let succeeded = await ProgramRunFinalizer.finalize(runID: id, capture: capture, programURL: target,
                                                    bottle: bottle, exitCode: code, cacheAudit: audit,
@@ -727,5 +802,49 @@ extension MetalSharpSelection {
             await store.finishRun(runID: id, exitCode: (error as? MetalSharpError)?.status ?? -1)
             throw error
         }
+    }
+}
+
+public enum MullionV8 {
+    public static let identifier = "mullion-v8"
+    static let pacingReceipt = "lib/mullion/aarch64-unix/macbottle-pacing.sha256"
+
+    public static var app: URL {
+        CrossOverEngine.applicationFolder.appending(path: "ARM64Engines")
+            .appending(path: identifier).appending(path: "MetalSharp-Wine.app", directoryHint: .isDirectory)
+    }
+
+    public static var available: Bool {
+        #if arch(arm64)
+        guard #available(macOS 26, *) else { return false }
+        let root = app.appending(path: "Contents")
+        let files = FileManager.default
+        return files.isExecutableFile(atPath: root.appending(path: "MacOS/wine").path)
+            && files.fileExists(atPath: root.appending(path: RuntimeSnapshot.ChunkBuild.fused.receipt).path)
+        #else
+        return false
+        #endif
+    }
+
+    public static func selection() async throws -> MetalSharpSelection {
+        try await Task.detached(priority: .userInitiated) {
+            let selection = MetalSharpSelection(app: app, backend: "dxmt", mullionMode: .version8)
+            guard available, let version = selection.version else { throw unavailable }
+            let route = RuntimeRoute.trial(program: .x64, backend: .dxmt, crossArchitecture: false)
+            return try selection.resolved(route: route, version: version, environment: [:])
+        }.value
+    }
+
+    static var unavailable: MetalSharpError {
+        MetalSharpError(String(localized: "runtime.v8Unavailable",
+            defaultValue: "Mullion v8 requires its engine, Apple silicon, macOS 26+ and an x64 Windows program."))
+    }
+
+    static func configure(_ environment: inout [String: String]) {
+        for flag in ["CHUNKS", "COMPACT", "STREAM", "PLAN", "FUSE"] {
+            environment["MACBOTTLE_MULLION_ICB_" + flag] = "1"
+        }
+        environment["MACBOTTLE_MULLION_ICB_ADAPTIVE"] = nil
+        environment["MACBOTTLE_MULLION_ICB_BATCH"] = nil
     }
 }

@@ -39,7 +39,7 @@ public enum LaunchEnginePolicy {
         public let engineID: String
         public let reason: String
         public let importProfile: PEImportProfile?
-        public let recipeRenderer: RecipeRenderer?
+        public internal(set) var recipeRenderer: RecipeRenderer?
         public let bottlePinned: Bool
         public internal(set) var graphicsAPI: DXVersion?
         var option: CompatibilityOption?
@@ -75,23 +75,28 @@ public enum LaunchEnginePolicy {
         arguments: [String] = []
     ) -> Decision {
         let profile = PEImportScanner.scan(url: executable)
-        let api = graphicsAPI(profile: profile, recipe: recipe, arguments: arguments)
+        let api = recipe?.api(for: executable, profile: profile, arguments: arguments)
+            ?? graphicsAPI(profile: profile, recipe: nil, arguments: arguments)
+        let generic = recipe?.entries(for: executable, cpu: profile?.architecture).first {
+            $0.source == .curated && $0.api == api && $0.translator == nil && $0.engineID == nil
+        }
+        let requested = generic?.renderer ?? recipe?.renderer
         func result(_ id: String, _ reason: String, pinned: Bool = false) -> Decision {
             Decision(engineID: id, reason: reason, importProfile: profile,
-                     recipeRenderer: recipe?.renderer, bottlePinned: pinned, graphicsAPI: api)
+                     recipeRenderer: requested, bottlePinned: pinned, graphicsAPI: api)
         }
         if let pinned = normalizedBottleEngineID(bottleEngineID) {
             return result(pinned, "bottle.engine=\(pinned)", pinned: true)
         }
         let modern = WineEngineCatalog.modernIdentifier
-        let renderer = recipe?.renderer ?? profile?.preferredRenderer
+        let renderer = requested ?? profile?.preferredRenderer
         if recipe == nil, profile?.architecture == .x32 { return result(modern, "classic32") }
         if renderer == .d3dmetal, profile?.architecture.isARM != true, profile?.architecture != .x32,
            canUseD3DMetalEngine(api: api) || (recipe == nil && !WineEngineCatalog.d3dMetalEngine().isInstalled()
                && canInstallD3DMetalEngine()) {
             return result(WineEngineCatalog.d3dMetalIdentifier, "d3dmetal")
         }
-        if api == .d3d12 || renderer == .vkd3d || renderer == .dxmt || recipe?.renderer == .dxvk {
+        if api == .d3d12 || renderer == .vkd3d || renderer == .dxmt || requested == .dxvk {
             let arch = profile?.architecture
             let candidates = [WineEngineRegistry.shared.current] + WineEngineCatalog.allEngines()
             var seen = Set<String>()
@@ -116,7 +121,7 @@ public enum LaunchEnginePolicy {
             }
             if let fallback { return result(fallback, "d3d12 fallback") }
         }
-        if let recipe { return result(modern, "recipe.renderer=\(recipe.renderer.rawValue)") }
+        if let requested { return result(modern, "recipe.renderer=\(requested.rawValue)") }
         if let profile { return result(modern, "pe.\(profile.primaryGraphicsAPI.rawValue)") }
         if bottleDXVKEnabled { return result(modern, "bottle.dxvk") }
         return result(WineEngineRegistry.shared.current.identifier, "keep-current")
@@ -176,7 +181,8 @@ public enum LaunchEnginePolicy {
                 throw planner.unavailable(engines: engines, stale: override != nil)
             }
             var result = Decision(engineID: option.engineID, reason: option.source.rawValue,
-                                  importProfile: planner.decision.importProfile, recipeRenderer: recipe?.renderer,
+                                  importProfile: planner.decision.importProfile,
+                                  recipeRenderer: planner.rule(engine)?.renderer ?? recipe?.renderer,
                                   bottlePinned: override != nil, graphicsAPI: planner.decision.graphicsAPI)
             result.option = override == nil ? option : option.selectedManually
             return AppliedLaunch(decision: result, engine: engine)
@@ -200,13 +206,15 @@ public enum LaunchEnginePolicy {
             ])
         }
         let profile = PEImportScanner.scan(url: program)
-        let api = graphicsAPI(profile: profile, recipe: recipe, arguments: arguments)
+        let api = replay?.snapshot?.route.api ?? recipe?.api(for: program, profile: profile, arguments: arguments)
+            ?? graphicsAPI(profile: profile, recipe: nil, arguments: arguments)
         var decision = Decision(engineID: id, reason: "Program selection", importProfile: profile,
                                 recipeRenderer: recipe?.renderer, bottlePinned: true, graphicsAPI: api)
         try engine.checkProgram(profile?.architecture)
         let options = try ProgramSettings.saved(for: program, bottle: bottle.url) ?? ProgramSettings()
         let planner = CompatibilityPlanner(url: program, bottle: settings, settings: options,
                                            recipe: recipe, arguments: arguments, decision: decision)
+        if let rule = planner.rule(engine) { decision.recipeRenderer = rule.renderer }
         decision.option = try planner.manual(engine, replay: replay)
         return AppliedLaunch(decision: decision, engine: engine)
     }
@@ -423,18 +431,19 @@ struct CompatibilityPlanner {
         var lastFailed: Bool?
         var history = PerformanceHistory()
         var lastSuccess = Date.distantPast
+        var lastAutomatic: Date?
 
-        mutating func include(_ run: ProgramRunRecord) {
+        mutating func include(_ run: ProgramRunRecord, learn: Bool) {
             if run.visualIssue == true { rejected = true }
-            guard run.exitCode != 137, run.exitCode != 143, run.exitCode != 130, run.exitCode != nil,
-                  run.visualIssue != true else { return }
+            guard learn, !history.full, run.hasEngineEvidence, run.visualIssue != true else { return }
             let scope = run.verificationScope
             guard scope != .unverified else { return }
-            if let observed = run.observation?.graphics, let configured = run.runtime?.snapshot?.route.graphics,
-               observed != configured, configured != .engineDefault, scope != .failed { return }
-            if lastFailed == nil { lastFailed = scope == .failed }
-            history.record(run, success: scope != .failed)
-            guard scope != .failed else { return }
+            if let actual = run.observation?.translator, actual != run.runtime?.snapshot?.route.translator { return }
+            let failed = scope == .failed || run.crashDetected == true || run.observation?.presentationFailed == true
+            if lastFailed == nil { lastFailed = failed }
+            history.record(run, success: !failed)
+            guard !failed else { return }
+            if run.choiceSource == .verified && lastAutomatic == nil { lastAutomatic = run.startedAt }
             lastSuccess = max(lastSuccess, run.startedAt)
         }
     }
@@ -442,20 +451,90 @@ struct CompatibilityPlanner {
     private func collect(_ history: [ProgramRunRecord], engines: [any WineEngine]) -> [Pair: Evidence] {
         var results: [Pair: Evidence] = [:]
         var checks: [LaunchRuntime: Bool] = [:]
+        let learn = settings.learningGoal != .disabled && recipe?.compatibility != .benchmark
+            && !["b1_benchmark.exe", "gravitymark.exe"].contains(url.lastPathComponent.lowercased())
+        var seen = Set<UUID>()
         for run in history.sorted(by: { $0.startedAt > $1.startedAt }) {
-            guard run.status != .running, let runtime = run.runtime, runtime.metalSharp == nil,
+            guard run.status != .running, let runtime = run.runtime,
+                  runtime.metalSharp == nil,
                   let snapshot = runtime.snapshot, snapshot.route.api == decision.graphicsAPI,
                   let engine = engines.first(where: { $0.identifier == runtime.engineID }) else { continue }
+            let eligible = learn && !snapshot.diagnostics && run.excludedFromLearning != true
+                && run.exitCode != nil && run.exitCode != 130 && run.exitCode != 137 && run.exitCode != 143
+                && run.startedAt >= (settings.learningSince ?? .distantPast)
+            guard eligible || run.visualIssue == true else { continue }
             if checks[runtime] == nil {
                 checks[runtime] = runtime.matches(engine: engine)
                     && snapshot.matchesSettings(settings, url: url, bottle: bottle, arguments: arguments)
                     && snapshot.matchesFiles(url: url, engine: engine, recipe: recipe)
             }
-            guard checks[runtime] == true else { continue }
+            guard checks[runtime] == true, seen.insert(run.id).inserted else { continue }
             let key = Pair(engine: runtime.engineID, renderer: runtime.renderer)
-            results[key, default: Evidence()].include(run)
+            results[key, default: Evidence()].include(run, learn: eligible)
         }
         return results
+    }
+
+    private func comparisonMetrics(_ evidence: [Pair: Evidence],
+                                   verified: [Pair: Evidence]) -> [Pair: RuntimePerformance] {
+        let goal = settings.learningGoal ?? .balanced
+        var result = evidence.mapValues { $0.history.summary(comparing: nil, goal: goal) }
+        guard goal != .stability else { return result }
+        let groups = Dictionary(grouping: verified.keys) { key -> [Double] in
+            guard let stats = result[key] else { return [] }
+            return [stats.crashRate, stats.startupRate, stats.completionRate]
+        }
+        for group in groups.values where group.count > 1 {
+            let histories = group.compactMap { verified[$0]?.history }
+            guard let series = PerformanceHistory.commonSeries(histories) else { continue }
+            var peers = [Pair: RuntimePerformance]()
+            for key in group {
+                guard let metrics = verified[key]?.history.summary(comparing: series, goal: goal),
+                      metrics.compared else { continue }
+                peers[key] = metrics
+            }
+            stabilize(&peers, verified: verified)
+            result.merge(peers) { _, measured in measured }
+        }
+        return result
+    }
+
+    private func stabilize(_ peers: inout [Pair: RuntimePerformance], verified: [Pair: Evidence]) {
+        guard let best = peers.values.min(by: { $0.preferred(over: $1) == true }),
+              let fastest = best.frames, let cost = fastest.comparisonCost else { return }
+        let close = peers.filter { _, performance in
+            guard let frames = performance.frames, let score = frames.comparisonCost else { return false }
+            let margin = min(fastest.sessions, frames.sessions) < 3 ? 0.10 : 0.05
+            let variation = max(fastest.variation ?? 0, frames.variation ?? 0)
+            return score <= cost * (1 + min(0.20, max(margin, variation)))
+        }
+        let previous = close.keys.compactMap { key in
+            verified[key]?.lastAutomatic.map { (key, $0) }
+        }.max { $0.1 < $1.1 }?.0
+        let count = peers.count
+        for key in Array(peers.keys) {
+            peers[key]?.comparisonCount = count
+            peers[key]?.closeToBest = close[key] != nil
+            peers[key]?.heldPrevious = close.count > 1 && key == previous
+        }
+    }
+
+    var compatibleDefault: RecipeRenderer? {
+        guard let recipe else { return nil }
+        guard let api = decision.graphicsAPI, recipe.variants != nil,
+              !GraphicsBackend(recipe.renderer).supportedAPIs.contains(api) else { return recipe.renderer }
+        switch api {
+        case .vulkan: return .moltenvk
+        case .d3d12, .d3d11: return .d3dmetal
+        case .d3d10, .d3d9: return .dxvk
+        case .opengl: return .wined3d
+        }
+    }
+
+    func rule(_ engine: any WineEngine) -> Recipe.Variant? {
+        guard let recipe, recipe.variants != nil else { return nil }
+        let route = RuntimeRoute.resolve(engine: engine, decision: decision, renderer: nil, api: decision.graphicsAPI)
+        return recipe.variant(for: url, route: route, engine: engine.identifier)
     }
 
     private func measurements() -> [Recipe.Measurement] {
@@ -464,6 +543,8 @@ struct CompatibilityPlanner {
         return rows.filter {
             $0.gameVersion == version && $0.system == RuntimeSnapshot.systemVersion
                 && $0.chip == RuntimeSnapshot.chipName
+                && ($0.api ?? recipe?.dxVersion) == decision.graphicsAPI
+                && ($0.executable.map { url.path.lowercased().hasSuffix("/" + $0.lowercased()) } ?? true)
         }
     }
 
@@ -487,8 +568,7 @@ struct CompatibilityPlanner {
         }
         let evidence = collect(history, engines: available)
         let verified = evidence.filter { $0.value.lastFailed == false && !$0.value.rejected }
-        let series = PerformanceHistory.commonSeries(verified.values.map(\.history))
-        let metrics = evidence.mapValues { $0.history.summary(comparing: series) }
+        let metrics = comparisonMetrics(evidence, verified: verified)
         let tested = measurements()
         let dxvk = RuntimeLaunchOptimizer.effectiveDXVKEnabled(
             profile: RuntimeLaunchOptimizer.profile(forExecutableAt: url), bottleDXVKEnabled: bottle.dxvk
@@ -528,11 +608,20 @@ struct CompatibilityPlanner {
             }
         }
         for row in tested {
-            if let engine = available.first(where: { Wine.buildID(for: $0) == row.engineBuild }) {
+            for engine in available where Wine.buildID(for: engine) == row.engineBuild {
+                let route = RuntimeRoute.resolve(engine: engine, decision: decision, renderer: row.renderer, api: api)
+                guard row.engineID == nil || row.engineID == engine.identifier,
+                      row.translator == nil || row.translator == route.translator else { continue }
                 add(engine, row.renderer, .measured)
             }
         }
         if let recipe {
+            let matches = available.compactMap { engine in rule(engine).map { (engine, $0) } }
+                .sorted { $0.1.specificity > $1.1.specificity }
+            for (engine, rule) in matches { add(engine, rule.renderer, .recipe) }
+            for (engine, rule) in matches {
+                for fallback in rule.fallback ?? [] { add(engine, fallback, .recipe) }
+            }
             for engine in available { add(engine, recipe.renderer, .recipe) }
         }
         if let profile, !profile.graphicsAPIs.isEmpty {
@@ -553,7 +642,7 @@ struct CompatibilityPlanner {
             }
         }
         for engine in available {
-            let choice = LaunchRuntime.renderer(requested: recipe?.renderer, engine: engine, dxvkDefault: dxvk,
+            let choice = LaunchRuntime.renderer(requested: compatibleDefault, engine: engine, dxvkDefault: dxvk,
                                                 detected: profile?.preferredRenderer, api: api, architecture: arch)
             add(engine, choice, .standard)
         }
@@ -607,8 +696,15 @@ extension CompatibilityPlanner {
         let dxvk = RuntimeLaunchOptimizer.effectiveDXVKEnabled(
             profile: RuntimeLaunchOptimizer.profile(forExecutableAt: url), bottleDXVKEnabled: bottle.dxvk
         )
+        let match = rule(engine)
+        let preferences = match.map { [$0.renderer] + ($0.fallback ?? []) } ?? []
+        let supported = preferences.first { renderer in
+            LaunchRuntime.renderer(requested: renderer, engine: engine, dxvkDefault: dxvk, detected: nil,
+                                   api: decision.graphicsAPI,
+                                   architecture: decision.importProfile?.architecture) == renderer
+        }
         let renderer = try replay.map { $0.renderer } ?? LaunchRuntime.plannedRenderer(
-            requested: recipe?.renderer, engine: engine, dxvkDefault: dxvk,
+            requested: supported ?? match?.renderer ?? compatibleDefault, engine: engine, dxvkDefault: dxvk,
             graphics: (decision.importProfile, decision.graphicsAPI),
             allowEngineDefault: settings.allowEngineDefault == true
         )

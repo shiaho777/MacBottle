@@ -1,8 +1,8 @@
 set -eu
 case "$#:${4:-}" in
-  3:|4:--chunks|4:--chunks-control|4:--chunks-buffers|4:--chunks-stages) ;;
+  3:|4:--chunks|4:--chunks-paced|4:--chunks-control|4:--chunks-buffers|4:--chunks-stages) ;;
   *)
-    echo "Usage: bash $0 MetalSharp-Wine.app mullion-source new-output-directory [--chunks|--chunks-control|--chunks-buffers|--chunks-stages]" >&2
+    echo "Usage: bash $0 MetalSharp-Wine.app mullion-source new-output-directory [--chunks|--chunks-paced|--chunks-control|--chunks-buffers|--chunks-stages]" >&2
     exit 2
     ;;
 esac
@@ -42,6 +42,9 @@ HASHES
   if [ "$4" = --chunks-buffers ]; then
     patch -s -F0 -p1 < "$here/mullion-buffer-storage.patch"
   fi
+  if [ "$4" = --chunks-paced ]; then
+    patch -s -F0 -p1 < "$here/mullion-pacing.patch"
+  fi
   patch -s -F0 -p1 < "$here/mullion-chunks.patch"
   if [ "$4" = --chunks-stages ]; then
     patch -s -F0 -p1 < "$here/mullion-indices.patch"
@@ -61,6 +64,9 @@ llvm-readobj --file-headers d3d12core.dll | grep 'Format: COFF-ARM64X'
 shasum -a 256 d3d12core.dll > allocator.sha256
 if [ "$#" = 4 ]; then
   cp allocator.sha256 chunks-v8.sha256
+  if [ "$4" = --chunks-paced ]; then
+    cp allocator.sha256 pacing.sha256
+  fi
   if [ "$4" = --chunks-stages ]; then
     cp allocator.sha256 stages.sha256
   fi

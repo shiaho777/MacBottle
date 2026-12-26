@@ -33,7 +33,6 @@ import Foundation
 /// fields may be added, existing fields are never renamed or removed. The
 /// `schema` field identifies the contract version.
 public struct Recipe: Codable, Hashable, Sendable, Identifiable {
-    /// Schema contract version. Currently always `1`.
     public let schema: Int
 
     /// Stable machine identifier. Convention: `<platform>.<platformID>`.
@@ -99,12 +98,60 @@ public struct Recipe: Codable, Hashable, Sendable, Identifiable {
     public let compatibility: CompatibilityTier
     public let measurements: [Measurement]?
 
+    public let variants: [Variant]?
+    public let dependencyReasons: [String: String]?
+
+    public enum VariantSource: String, Codable, Sendable {
+        case curated, candidate
+    }
+
+    public struct Variant: Codable, Hashable, Identifiable, Sendable {
+        public let id: String
+        public let executable: String
+        public let api: DXVersion
+        public let architecture: Architecture?
+        public let translator: CPUTranslator?
+        public let gameVersion: String?
+        public let engineID: String?
+        public let renderer: RecipeRenderer
+        public let fallback: [RecipeRenderer]?
+        public let issues: String?
+        public let source: VariantSource
+        public let reference: String?
+
+        public var graphics: GraphicsBackend {
+            if renderer == .dxmt && (engineID == "metalsharp-arm64" || engineID == "mach9-mullion") {
+                return .mullion
+            }
+            return GraphicsBackend(renderer)
+        }
+
+        func matches(_ url: URL, architecture cpu: Architecture?, version: String?) -> Bool {
+            let path = url.standardizedFileURL.path.lowercased()
+            return path.hasSuffix("/" + executable.lowercased())
+                && (architecture == nil || architecture == cpu)
+                && (gameVersion == nil || gameVersion == version)
+        }
+
+        var specificity: Int {
+            executable.split(separator: "/").count * 16 + (gameVersion == nil ? 0 : 8)
+                + (engineID == nil ? 0 : 4) + (translator == nil ? 0 : 2) + (architecture == nil ? 0 : 1)
+        }
+    }
+
     public struct Measurement: Codable, Hashable, Sendable {
         public let gameVersion: String
         public let chip: String
         public let system: String
         public let engineBuild: String
         public let renderer: RecipeRenderer
+        public var executable: String?
+        public var translator: CPUTranslator?
+        public var api: DXVersion?
+        public var engineID: String?
+        public var source: String?
+        public var averageFPS: Double?
+        public var p99Milliseconds: Double?
     }
 
     /// Free-form notes shown to the user in the UI. May contain Markdown.
@@ -126,6 +173,8 @@ public struct Recipe: Codable, Hashable, Sendable, Identifiable {
         registry: [RegistryEntry] = [],
         compatibility: CompatibilityTier,
         measurements: [Measurement]? = nil,
+        variants: [Variant]? = nil,
+        dependencyReasons: [String: String]? = nil,
         notes: String? = nil
     ) {
         self.schema = schema
@@ -142,6 +191,8 @@ public struct Recipe: Codable, Hashable, Sendable, Identifiable {
         self.registry = registry
         self.compatibility = compatibility
         self.measurements = measurements
+        self.variants = variants
+        self.dependencyReasons = dependencyReasons
         self.notes = notes
     }
 
@@ -162,6 +213,8 @@ public struct Recipe: Codable, Hashable, Sendable, Identifiable {
         case registry
         case compatibility
         case measurements
+        case variants
+        case dependencyReasons = "dependency_reasons"
         case notes
     }
 
@@ -181,6 +234,8 @@ public struct Recipe: Codable, Hashable, Sendable, Identifiable {
         self.registry = try container.decodeIfPresent([RegistryEntry].self, forKey: .registry) ?? []
         self.compatibility = try container.decode(CompatibilityTier.self, forKey: .compatibility)
         measurements = try container.decodeIfPresent([Measurement].self, forKey: .measurements)
+        variants = try container.decodeIfPresent([Variant].self, forKey: .variants)
+        dependencyReasons = try container.decodeIfPresent([String: String].self, forKey: .dependencyReasons)
         self.notes = try container.decodeIfPresent(String.self, forKey: .notes)
     }
 }
@@ -256,5 +311,50 @@ public struct RegistryEntry: Codable, Hashable, Sendable {
         self.key = key
         self.type = type
         self.value = value
+    }
+}
+
+extension Recipe {
+    func entries(for url: URL, cpu: Architecture?) -> [Variant] {
+        guard let variants, !variants.isEmpty else { return [] }
+        let version = variants.contains { $0.gameVersion != nil } ? RuntimeSnapshot.version(of: url, recipe: self) : nil
+        return variants.filter { $0.matches(url, architecture: cpu, version: version) }
+            .sorted { $0.specificity > $1.specificity }
+    }
+
+    func api(for url: URL, profile: PEImportProfile?, arguments: [String]) -> DXVersion {
+        let entries = entries(for: url, cpu: profile?.architecture).filter { $0.source == .curated }
+        guard !entries.isEmpty else {
+            return LaunchEnginePolicy.graphicsAPI(profile: profile, recipe: self, arguments: arguments) ?? dxVersion
+        }
+        for argument in arguments.reversed() {
+            switch argument.lowercased() {
+            case "-dx11", "-d3d11", "-force-d3d11": return .d3d11
+            case "-dx12", "-d3d12", "-force-d3d12": return .d3d12
+            case "-vulkan", "-force-vulkan": return .vulkan
+            default: continue
+            }
+        }
+        if let required = profile?.requiredGraphicsAPI { return required }
+        let unique = Set(entries.map(\.api))
+        return unique.count == 1 ? unique.first ?? dxVersion : dxVersion
+    }
+
+    func variant(for url: URL, route: RuntimeRoute, engine: String) -> Variant? {
+        entries(for: url, cpu: route.program).first {
+            $0.source == .curated && $0.api == route.api
+                && ($0.engineID == nil || $0.engineID == engine)
+                && ($0.translator == nil || $0.translator == route.translator)
+        }
+    }
+
+    func requestedRenderer(variantID: String?) -> RecipeRenderer {
+        variants?.first { $0.id == variantID }?.renderer ?? renderer
+    }
+
+    public func matchingEntries(for url: URL, arguments: String) -> [Variant] {
+        let profile = PEImportScanner.scan(url: url)
+        let api = api(for: url, profile: profile, arguments: ShellArgumentParser.parse(arguments))
+        return entries(for: url, cpu: profile?.architecture).filter { $0.api == api }
     }
 }

@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "id": "steam.3132990",
   "title": "Black Myth: Wukong Benchmark Tool",
   "icon_url": "https://cdn.cloudflare.steamstatic.com/steam/apps/3132990/header.jpg",
@@ -12,5 +12,18 @@
   "env": {},
   "registry": [],
   "compatibility": "benchmark",
+  "variants": [
+    {
+      "id": "benchmark",
+      "executable": "b1_benchmark.exe",
+      "architecture": "x64",
+      "api": "d3d12",
+      "renderer": "d3dmetal",
+      "source": "curated",
+      "fallback": [
+        "vkd3d"
+      ]
+    }
+  ],
   "notes": "Standalone Steam benchmark. Use the standard launch mode for D3D12 testing. Lock resolution, quality, upscaling, frame generation and frame limit for each series. Record the build and verify the graphics API. Results apply only to this tool."
 }

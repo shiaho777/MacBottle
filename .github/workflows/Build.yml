@@ -78,6 +78,9 @@ jobs:
         working-directory: MacBottleKit
         run: swift test
 
+      - name: Check runtime comparison and import tools
+        run: python3 -B scripts/benchmarks/check-runtime.py
+
       - name: Delivery policy summary
         if: always()
         run: |

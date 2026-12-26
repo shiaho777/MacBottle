@@ -88,3 +88,7 @@ for version in v8 v7 v6 v5 v4 v3 v2; do
     break
   fi
 done
+if [ -f "$(dirname "$core")/pacing.sha256" ]; then
+  cmp "$(dirname "$core")/pacing.sha256" "$(dirname "$core")/allocator.sha256"
+  cp "$m/macbottle-icb-v3.sha256" "$m/macbottle-pacing.sha256"
+fi

@@ -214,7 +214,7 @@ public class Wine {
                 try await planLaunch(url: url, bottle: bottle, recipe: effectiveRecipe,
                                      applyDXVK: applyDXVK, engineDecision: decision, launchEngine: launchEngine,
                                      environment: environment, args: args, replay: replay,
-                                     directCommand: directCommand, prepare: prepare)
+                                     directCommand: directCommand, steam: steam != nil, prepare: prepare)
             }
         } catch {
             if captureRunLog {
@@ -269,6 +269,7 @@ public class Wine {
         args: [String],
         replay: LaunchRuntime?,
         directCommand: Bool,
+        steam: Bool,
         prepare: (@Sendable () async throws -> Void)?
     ) async throws -> ZeroPathLaunchContext {
         let profile = RuntimeLaunchOptimizer.profile(forExecutableAt: url)
@@ -291,6 +292,9 @@ public class Wine {
                 (renderer == .dxvk || renderer == .vkd3d || renderer == .moltenvk),
             environment: environment, inherited: ProcessInfo.processInfo.environment
         )
+        if let recipe, prepare != nil {
+            try await BottleRecovery.shared.beforeProvisioning(recipe, bottle: bottle)
+        }
         let lease = try RendererDeployment(prefix: bottle.url).activate(
             renderer: renderer, engine: launchEngine, architecture: imports?.architecture
         )
@@ -329,9 +333,11 @@ public class Wine {
                                              cacheID: snapshot?.cacheID,
                                              supportsShaderCache: snapshot?.shaderCache == true,
                                              disabled: settings?.disableDXVKCache == true)
-            DXVKGameConf.configure(executable: url, bottle: bottle.url, frameLimit: settings?.dxvkFrameLimit,
-                                   environment: &environment, asynchronousCompilation: asynchronous,
-                                   frameQueueLimit: queueLimit)
+            if !steam || !managed || snapshot == nil {
+                DXVKGameConf.configure(executable: url, bottle: bottle.url, frameLimit: settings?.dxvkFrameLimit,
+                                       environment: &environment, asynchronousCompilation: asynchronous,
+                                       frameQueueLimit: queueLimit)
+            }
             let arch = imports?.architecture == .x32 ? "x32" : "x64"
             for dll in ["dxgi", "d3d11", "d3d10core", "d3d9"] {
                 let path = launchEngine.dxvkFolder.appending(path: arch + "/" + dll + ".dll")
@@ -340,7 +346,10 @@ public class Wine {
                     "\(dll)=\(order)", into: environment["WINEDLLOVERRIDES"]
                 )
             }
-        case .dxmt: RendererEnvironment.applyDXMT(to: &environment)
+        case .dxmt:
+            RendererEnvironment.applyDXMT(to: &environment)
+            DXVKGameConf.configureDXMT(prefix: bottle.url, executable: url, snapshot: snapshot,
+                                        environment: &environment, inherited: inherited)
         case .vkd3d: RendererEnvironment.applyVKD3D(to: &environment)
         case .moltenvk:
             if driver == nil {
@@ -468,7 +477,8 @@ public class Wine {
         }
         let audit = capture.map { _ in
             let merged = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
-            return RuntimeCacheAudit(prefix: bottle.url, runtime: runtime, environment: merged, d3dMetalCache: cache)
+            return RuntimeCacheAudit(prefix: bottle.url, runtime: runtime, environment: merged,
+                                     d3dMetalCache: cache, bottle: bottle)
         }
         let stream = try await Self.spawnRunProgramStream(
             url: url,
@@ -484,10 +494,15 @@ public class Wine {
         let readyViaZeroPath = plan.readinessSkipped
         let dispatchSeconds = Date().timeIntervalSince(context.launchStart)
         let consume: () async -> Int32? = {
-            defer { try? context.lease.close() }
+            defer {
+                try? context.lease.close()
+                RuntimeCacheManager.schedule(for: bottle)
+            }
             var exitCode: Int32?
             var signal: Int32?
             var heartbeatTask: Task<Void, Never>?
+            var observation: Task<RuntimeObservation?, Never>?
+            defer { observation?.cancel() }
             var sawProcessStart = false
 
             for await output in stream {
@@ -502,6 +517,13 @@ public class Wine {
                                 runID: runID,
                                 processID: pid
                             )
+                        }
+                        if let snapshot = context.runtime.snapshot {
+                            let root = context.launchEngine.libraryRoot
+                            observation = Task {
+                                await RuntimeObservation.observeWine(process, snapshot: snapshot,
+                                                                     root: root, prefix: bottle.url)
+                            }
                         }
                         let trackedPID = pid
                         let trackedRunID = runID
@@ -534,6 +556,8 @@ public class Wine {
                 }
             }
             heartbeatTask?.cancel()
+            observation?.cancel()
+            let mapped = await observation?.value
             let successful = await ProgramRunFinalizer.finalize(
                 runID: runID,
                 capture: capture,
@@ -541,6 +565,7 @@ public class Wine {
                 bottle: bottle,
                 exitCode: exitCode,
                 cacheAudit: audit,
+                mapped: mapped,
                 signal: signal
             )
             if sawProcessStart, successful {

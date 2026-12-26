@@ -18,13 +18,16 @@ def frame_stats(intervals):
                 over100ms=sum(t > 100 for t in intervals), over60FPSBudget=sum(t > 1000 / 60 for t in intervals))
 
 
-def summarize(folder):
+def summarize(folder, expected_api="d3d12"):
     log = (folder / "GravityMark.log").read_text(encoding="utf-8-sig")
     log = re.split(r"^GravityMark [0-9.]+ Started ", log, flags=re.M)[-1]
-    ready = re.findall(r"GravityMark ([0-9.]+) Direct3D12 is Ready in ([0-9.]+) s", log)
-    if len(ready) != 1 or log.count("Benchmark Finished") != 1 or "API: Direct3D12" not in log:
-        raise ValueError("Expected one completed Direct3D12 run")
-    version, seconds = ready[0]
+    api = {"d3d11": "Direct3D11", "d3d12": "Direct3D12"}[expected_api]
+    ready = re.findall(r"GravityMark ([0-9.]+) (Direct3D\d+) is Ready in ([0-9.]+) s", log)
+    if len(ready) != 1 or log.count("Benchmark Finished") != 1 or ready[0][1] != api:
+        raise ValueError(f"Expected one completed {api} run")
+    if set(re.findall(r"API: (Direct3D\d+)", log)) != {api}:
+        raise ValueError("Unexpected or ambiguous graphics API")
+    version, _, seconds = ready[0]
     if f"GravityMark {version} Done" not in log:
         raise ValueError("Incomplete benchmark log")
     fields = dict(re.findall(r"ms: (Score|Time|FPS|Resolution|Antialiasing|Asteroids): (.+)$", log, re.M))
@@ -58,17 +61,17 @@ def summarize(folder):
     fps = float(fields["FPS"])
     if not math.isfinite(fps) or abs(count / duration - fps) > 0.1:
         raise ValueError("Frame rate does not match the benchmark log")
-    return dict(benchmarkOnly=True, version=version, api="d3d12", resolution=fields["Resolution"],
+    return dict(benchmarkOnly=True, version=version, api=expected_api, resolution=fields["Resolution"],
                 antialiasing=fields["Antialiasing"], asteroids=int(fields["Asteroids"].replace(",", "")),
                 readySeconds=float(seconds), reportedFPS=fps, **frame_stats(intervals),
                 afterFiveSeconds=frame_stats(steady) if steady else None,
                 scenesAfterFiveSeconds={key: frame_stats(values) for key, values in scenes.items()})
 
 
-def repeated(folders):
+def repeated(folders, expected_api="d3d12"):
     if len({path.resolve() for path in folders}) != len(folders):
         raise ValueError("Each run needs its own folder")
-    runs = [summarize(folder) for folder in folders]
+    runs = [summarize(folder, expected_api) for folder in folders]
     workload = ("version", "api", "resolution", "antialiasing", "asteroids")
     if any(run[key] != runs[0][key] for run in runs for key in workload):
         raise ValueError("Mismatched GravityMark workloads")
@@ -78,12 +81,13 @@ def repeated(folders):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Check GravityMark D3D12 logs and frame intervals")
+    parser = argparse.ArgumentParser(description="Check GravityMark D3D11/D3D12 logs and frame intervals")
+    parser.add_argument("--api", choices=("d3d11", "d3d12"), default="d3d12")
     parser.add_argument("folder", type=Path, help="Directory containing GravityMark.log and times.csv")
     parser.add_argument("--repeat", type=Path, action="append", help="Another run under the same conditions")
     args = parser.parse_args()
     try:
-        result = repeated([args.folder, *args.repeat]) if args.repeat else summarize(args.folder)
+        result = repeated([args.folder, *args.repeat], args.api) if args.repeat else summarize(args.folder, args.api)
         print(json.dumps(result, indent=2, allow_nan=False))
     except (KeyError, ValueError, OSError) as error:
         parser.error(str(error))

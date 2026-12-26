@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "id": "steam.1245620",
   "title": "Elden Ring",
   "icon_url": "https://cdn.cloudflare.steamstatic.com/steam/apps/1245620/header.jpg",
@@ -13,5 +13,30 @@
   },
   "registry": [],
   "compatibility": "gold",
+  "variants": [
+    {
+      "id": "dx12",
+      "executable": "eldenring.exe",
+      "architecture": "x64",
+      "api": "d3d12",
+      "renderer": "d3dmetal",
+      "source": "curated",
+      "translator": "Rosetta 2",
+      "fallback": [
+        "vkd3d"
+      ]
+    },
+    {
+      "id": "dx12-fex",
+      "executable": "eldenring.exe",
+      "architecture": "x64",
+      "api": "d3d12",
+      "renderer": "vkd3d",
+      "source": "candidate",
+      "translator": "FEX",
+      "engineID": "metalsharp-arm64",
+      "reference": "metalsharp/MetalSharp@2c46f0eb3c1cb902bf6f6f7e8456e6f6bd073b53/configs/mtsp-rules-fex.toml"
+    }
+  ],
   "notes": "Runs at 60fps on M3 Pro or better at medium settings. Offline mode is recommended; online play via EAC is not supported on macOS."
 }

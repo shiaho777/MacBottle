@@ -42,11 +42,16 @@ struct MacBottle: AsyncParsableCommand {
 }
 
 enum TrialMullion: String, ExpressibleByArgument {
-    case standard, compat, pool, v8
+    case standard, compat, pool
+    case version8 = "v8"
     var mode: MullionMode? { MullionMode(rawValue: rawValue) }
 }
 
-enum TrialBackend: String, ExpressibleByArgument { case dxmt, dxvk, vkd3d, d3dmetal }
+enum TrialBackend: String, ExpressibleByArgument {
+    case dxmt, dxvk, vkd3d, d3dmetal
+    case mach9DXMT = "mach9-dxmt"
+    case mach9Mullion = "mach9-mullion"
+}
 
 extension MacBottle {
     struct MetalFrames: AsyncParsableCommand {
@@ -196,10 +201,12 @@ extension MacBottle {
         @Argument var path: String
         @Option(help: "Run an available engine:renderer once, for example crossover:dxvk.")
         var tryCombination: String?
-        @Option(help: "Mullion mode: standard, compat, pool or v8. The experimental v8 mode requires a matching v8 app.")
+        @Option(help: "Mullion mode: standard, compat, pool or v8. Use a matching app for v8.")
         var mullionMode: TrialMullion?
-        @Option(help: "Run in a separate ARM64 prefix using this MetalSharp-Wine.app.") var arm64App: String?
-        @Option(help: "ARM64 graphics backend (dxmt selects Mullion).") var backend: TrialBackend?
+        @Option(help: "Run in a separate ARM64 prefix using MetalSharp-Wine.app or Mach9 wine.app.")
+        var arm64App: String?
+        @Option(help: "dxmt selects MetalSharp Mullion. mach9-dxmt selects independent DXMT.")
+        var backend: TrialBackend?
         @Flag(help: "Use CrossArchitecture with --arm64-app.") var crossArchitecture = false
         @Argument(parsing: .captureForPassthrough) var args: [String] = []
 
@@ -256,16 +263,19 @@ extension MacBottle {
     struct Trial: AsyncParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Run a Windows program in an ARM64/FEX trial.")
 
-        @Option(help: "Mullion mode: standard, compat, pool or v8. The experimental v8 mode requires a matching v8 app.")
+        @Option(help: "Mullion mode: standard, compat, pool or v8. Use a matching app for v8.")
         var mullionMode: TrialMullion?
-        @Option(help: "Path to the ARM64 MetalSharp-Wine app bundle.") var engineApp: String
+        @Option(help: "Path to MetalSharp-Wine.app or the Mach9 runtime wine.app.") var engineApp: String
         @Option(help: "New trial directory or a matching existing trial.") var workspace: String
-        @Option(help: "Graphics backend.") var backend: TrialBackend = .dxmt
+        @Option(help: "dxmt selects MetalSharp Mullion. Use mach9-dxmt or mach9-mullion with Mach9 wine.app.")
+        var backend: TrialBackend = .dxmt
         @Flag(help: "Allow DXVK to skip draws while a shader pipeline compiles.") var dxvkAsync = false
         @Option(help: "Maximum DXVK frame queue depth. Zero keeps the game default.") var dxvkQueue = 0
         @Option(help: "Limit the DXVK frame rate.") var dxvkFps: Int?
         @Flag(help: "Disable DXVK caches for this run.") var noDxvkCache = false
         @Flag(help: "Request an isolated FEX translation cache.") var fexDiskCache = false
+        @Flag(help: "Use fence-only Present pacing with a --chunks-paced v8 build.")
+        var presentGate = false
         @Flag(help: "Log submission timings and memory from an instrumented Mullion bridge.") var gpuTrace = false
         @Flag(help: "Request the experimental MetalSharp D3DMetal pipeline cache.") var pipelineCache = false
         @Flag(help: "Disable Mullion shader caching for this run.") var noMullionCache = false
@@ -287,8 +297,14 @@ extension MacBottle {
                 || (noMullionCache && backend != .dxmt) || (noPipelineReplay && backend != .dxvk) {
                 throw ValidationError("The requested cache does not match this translator or graphics backend.")
             }
+            if presentGate {
+                guard backend == .dxmt, mullionMode == .version8 else {
+                    throw ValidationError("Present pacing requires --backend dxmt --mullion-mode v8.")
+                }
+                settings.environment["MACBOTTLE_MULLION_PRESENT_GATE"] = "1"
+            }
             if gpuTrace {
-                guard backend == .dxmt, mullionMode == .v8 || mullionMode == .pool else {
+                guard backend == .dxmt, mullionMode == .version8 || mullionMode == .pool else {
                     throw ValidationError("GPU tracing requires --backend dxmt and --mullion-mode v8 or pool.")
                 }
                 settings.environment["MACBOTTLE_MULLION_GPU_TRACE"] = "1"

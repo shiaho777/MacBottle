@@ -29,16 +29,44 @@ enum LoadingState {
 }
 
 struct ConfigView: View {
+    let bottle: Bottle
+    @State private var revision = UUID()
+
+    var body: some View {
+        BottleConfiguration(bottle: bottle, restored: { revision = UUID() })
+            .id(revision)
+    }
+}
+
+private struct BottleConfiguration: View {
+    @Bindable var bottle: Bottle
+    let restored: () -> Void
+    @State private var changing = false
+    @State private var recoveryError: String?
+    @State private var points: [BottleRestorePoint] = []
+
     private var bottleEngineSelection: Binding<String> {
         Binding(
             get: { bottle.settings.engineID ?? LaunchEnginePolicy.autoEngineToken },
             set: { newValue in
-                bottle.settings.engineID = (newValue == LaunchEnginePolicy.autoEngineToken) ? nil : newValue
+                let id = newValue == LaunchEnginePolicy.autoEngineToken ? nil : newValue
+                guard id != bottle.settings.engineID, !changing else { return }
+                changing = true
+                recoveryError = nil
+                Task {
+                    defer { changing = false }
+                    do {
+                        try await BottleRecovery.shared.create(for: bottle, reason: .engine)
+                        bottle.settings.engineID = id
+                        points = try await BottleRecovery.shared.points(for: bottle)
+                    } catch {
+                        recoveryError = error.localizedDescription
+                    }
+                }
             }
         )
     }
 
-    @Bindable var bottle: Bottle
     @State private var buildVersion: Int = 0
     @State private var retinaMode: Bool = false
     @State private var dpiConfig: Int = 96
@@ -55,6 +83,9 @@ struct ConfigView: View {
 
     var body: some View {
         Form {
+            RestoreSection(bottle: bottle, points: $points, changing: $changing,
+                           failure: $recoveryError, restored: restored)
+            RuntimeCacheSection(bottle: bottle).disabled(changing)
             Section("config.title.wine", isExpanded: $wineSectionExpanded) {
                 SettingItemView(title: "config.winVersion", loadingState: winVersionLoadingState) {
                     Picker("config.winVersion", selection: $bottle.settings.windowsVersion) {
@@ -255,6 +286,7 @@ struct ConfigView: View {
                 }
             }
         }
+        .disabled(changing)
         .appGroupedForm()
         .animation(.macBottleDefault, value: wineSectionExpanded)
         .animation(.macBottleDefault, value: dxvkSectionExpanded)
@@ -298,7 +330,7 @@ struct ConfigView: View {
             }
         }
         .onChange(of: bottle.settings.windowsVersion) { _, newValue in
-            if winVersionLoadingState == .success {
+            if !changing && winVersionLoadingState == .success {
                 winVersionLoadingState = .loading
                 buildVersionLoadingState = .loading
                 Task(priority: .userInitiated) {
@@ -446,5 +478,288 @@ struct SettingItemView<Content: View>: View {
                 }
             }.animation(.default, value: loadingState)
         }
+    }
+}
+
+private struct RestoreSection: View {
+    let bottle: Bottle
+    @Binding var points: [BottleRestorePoint]
+    @Binding var changing: Bool
+    @Binding var failure: String?
+    let restored: () -> Void
+    @State private var label = ""
+    @State private var target: BottleRestorePoint?
+    @State private var deleting = false
+    @State private var confirming = false
+
+    var body: some View {
+        Section("restore.title") {
+            HStack {
+                TextField("restore.name", text: $label)
+                if changing { ProgressView().controlSize(.small) }
+                Button("restore.create") { perform(nil) }
+            }
+            Text("restore.scope").font(.caption).foregroundStyle(.secondary)
+            if let failure { Text(verbatim: failure).foregroundStyle(.red) }
+            if !points.isEmpty {
+                DisclosureGroup("restore.history") {
+                    ForEach(points) { point in row(point) }
+                }
+            }
+        }
+        .task(id: bottle.url) {
+            do {
+                points = try await BottleRecovery.shared.points(for: bottle)
+            } catch {
+                failure = error.localizedDescription
+            }
+        }
+        .alert(deleting ? Text("restore.delete") : Text("restore.apply"), isPresented: $confirming,
+               presenting: target) { point in
+            Button(role: .destructive) { perform(point) } label: {
+                if deleting { Text("restore.delete") } else { Text("restore.apply") }
+            }
+            Button("game.detail.cancel", role: .cancel) {}
+        } message: { point in
+            Text(verbatim: point.created.formatted() + "\n" + (deleting
+                ? String(localized: "restore.deleteWarning") : String(localized: "restore.warning")))
+        }
+    }
+
+    private func row(_ point: BottleRestorePoint) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    switch point.reason {
+                    case .manual: Text("restore.manual")
+                    case .engine: Text("restore.engine")
+                    case .dependencies: Text("restore.dependencies")
+                    case .undo: Text("restore.undo")
+                    }
+                    if !point.label.isEmpty { Text(verbatim: point.label).lineLimit(1) }
+                }
+                let engine = point.engine ?? String(localized: "config.engineBinding.auto")
+                Text(verbatim: [point.created.formatted(), engine,
+                                ByteCountFormatter.string(fromByteCount: point.byteCount, countStyle: .file)]
+                    .joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("restore.apply") {
+                deleting = false
+                target = point
+                confirming = true
+            }
+            Button(role: .destructive) {
+                deleting = true
+                target = point
+                confirming = true
+            } label: {
+                Label("restore.delete", systemImage: "trash").labelStyle(.iconOnly)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func perform(_ point: BottleRestorePoint?) {
+        guard !changing else { return }
+        changing = true
+        failure = nil
+        Task {
+            defer { changing = false }
+            do {
+                if let point {
+                    if deleting {
+                        try await BottleRecovery.shared.delete(point, from: bottle)
+                    } else {
+                        try await BottleRecovery.shared.restore(point, to: bottle)
+                        restored()
+                        return
+                    }
+                } else {
+                    try await BottleRecovery.shared.create(for: bottle, label: label)
+                    label = ""
+                }
+                points = try await BottleRecovery.shared.points(for: bottle)
+            } catch {
+                failure = error.localizedDescription
+                if let refreshed = try? await BottleRecovery.shared.points(for: bottle) { points = refreshed }
+            }
+        }
+    }
+}
+
+private struct RuntimeCacheSection: View {
+    let bottle: Bottle
+    @State private var showing = false
+    @AppStorage private var limit: Int
+    @AppStorage private var readAhead: Bool
+
+    init(bottle: Bottle) {
+        self.bottle = bottle
+        _limit = AppStorage(wrappedValue: 0, RuntimeCacheManager.limitKey(for: bottle))
+        _readAhead = AppStorage(wrappedValue: false, RuntimeCacheManager.readAheadKey(for: bottle))
+    }
+
+    var body: some View {
+        Section("cache.title") {
+            Toggle(isOn: $readAhead) {
+                Text("cache.readAhead")
+                Text("cache.readAheadHelp")
+            }
+            Picker("cache.limit", selection: $limit) {
+                Text("cache.off").tag(0)
+                ForEach([1, 2, 4, 8, 16, 32, 64], id: \.self) { amount in
+                    Text(verbatim: "\(amount) GiB").tag(amount)
+                }
+            }
+            LabeledContent {
+                Button("cache.manage") { showing = true }
+                    .sheet(isPresented: $showing) {
+                        CacheManagerView(bottle: bottle, limit: limit)
+                    }
+            } label: {
+                Text("cache.policy")
+                Text("cache.policyHelp")
+            }
+        }
+    }
+}
+
+private struct CacheManagerView: View {
+    let bottle: Bottle
+    let limit: Int
+    @Environment(\.dismiss) private var dismiss
+    @State private var entries = [RuntimeCacheFolder]()
+    @State private var pending = [RuntimeCacheFolder]()
+    @State private var working = false
+    @State private var message: String?
+    @State private var confirming = false
+
+    private var stale: [RuntimeCacheFolder] {
+        let cutoff = Date().addingTimeInterval(-30 * 86_400)
+        return entries.filter { !$0.pinned && $0.lastUsed < cutoff }
+    }
+
+    private func size(_ items: [RuntimeCacheFolder]) -> String {
+        let bytes = items.reduce(Int64(0)) { $0 + Int64($1.bytes) }
+        return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .binary)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("cache.title").font(.title2.bold())
+                Spacer()
+                if working { ProgressView().controlSize(.small) }
+                Text(verbatim: size(entries) + (limit > 0 ? " / \(limit) GiB" : ""))
+                    .monospacedDigit()
+                Button { Task { await refresh() } } label: {
+                    Label("cache.refresh", systemImage: "arrow.clockwise")
+                }
+                .disabled(working)
+            }
+            Text("cache.scope").font(.callout).foregroundStyle(.secondary)
+            List(entries) { entry in
+                row(entry)
+            }
+            .overlay {
+                if entries.isEmpty && !working {
+                    ContentUnavailableView("cache.emptyList", systemImage: "internaldrive")
+                }
+            }
+            .disabled(working)
+            if let message {
+                Text(verbatim: message).foregroundStyle(.red).font(.callout)
+            }
+            HStack {
+                Button("cache.clearOld") { confirm(stale) }
+                    .disabled(stale.isEmpty || working)
+                if !stale.isEmpty { Text(verbatim: size(stale)).foregroundStyle(.secondary) }
+                Spacer()
+                Button("cache.done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(working)
+            }
+        }
+        .padding(20)
+        .frame(width: 660, height: 490)
+        .interactiveDismissDisabled(working)
+        .task { await refresh() }
+        .confirmationDialog("cache.confirm", isPresented: $confirming, titleVisibility: .visible) {
+            Button("cache.remove", role: .destructive) {
+                let selected = pending
+                Task { await update(selected, pinned: nil) }
+            }
+            Button("cache.cancel", role: .cancel) {}
+        } message: {
+            Text("cache.warning \(pending.count) \(size(pending))")
+        }
+    }
+
+    private func row(_ entry: RuntimeCacheFolder) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(verbatim: entry.game).lineLimit(1).truncationMode(.middle)
+                    if entry.trial { Text("cache.trial").font(.caption).foregroundStyle(.secondary) }
+                }
+                HStack {
+                    Text(verbatim: "\(entry.kind) · \(entry.generation)")
+                    Text("cache.used")
+                    Text(entry.lastUsed, format: .dateTime.year().month().day().hour().minute())
+                }
+                .foregroundStyle(.secondary)
+                .font(.caption)
+            }
+            Spacer()
+            Text(verbatim: size([entry])).monospacedDigit()
+            Button {
+                Task { await update([entry], pinned: !entry.pinned) }
+            } label: {
+                Label(LocalizedStringKey(entry.pinned ? "cache.unpin" : "cache.pin"),
+                      systemImage: entry.pinned ? "pin.fill" : "pin")
+            }
+            .help(Text(LocalizedStringKey(entry.pinned ? "cache.unpin" : "cache.pin")))
+            Button(role: .destructive) { confirm([entry]) } label: {
+                Label("cache.remove", systemImage: "trash")
+            }
+            .disabled(entry.pinned)
+            .help(Text("cache.remove"))
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+        .padding(.vertical, 4)
+    }
+
+    private func confirm(_ items: [RuntimeCacheFolder]) {
+        pending = items
+        confirming = true
+    }
+
+    private func refresh() async {
+        guard !working else { return }
+        working = true
+        message = nil
+        entries = await RuntimeCacheManager.shared.inventory(for: bottle)
+        working = false
+    }
+
+    private func update(_ items: [RuntimeCacheFolder], pinned: Bool?) async {
+        guard !working else { return }
+        working = true
+        message = nil
+        do {
+            for item in items {
+                if let pinned {
+                    try await RuntimeCacheManager.shared.setPinned(pinned, entry: item, for: bottle)
+                } else {
+                    try await RuntimeCacheManager.shared.remove(item, for: bottle)
+                }
+            }
+        } catch {
+            message = String(localized: "cache.failed") + " " + error.localizedDescription
+        }
+        entries = await RuntimeCacheManager.shared.inventory(for: bottle)
+        working = false
     }
 }

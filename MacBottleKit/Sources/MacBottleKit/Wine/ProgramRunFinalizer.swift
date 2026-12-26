@@ -99,11 +99,13 @@ public struct RuntimeSnapshot: Codable, Hashable, Sendable {
     public let gameVersion: String?
     public let gameBuild: String?
     public let recipeRevision: String?
+    public let variantID: String?
     public let system: String
     public let chip: String
     public let gpu: String
     public let components: [String: String]
     public let settingsDigest: String
+    public let workload: String?
     public let frameLimit: Int?
     public let frameQueue: Int?
     public let shaderCache: Bool
@@ -154,13 +156,20 @@ public struct RuntimeSnapshot: Codable, Hashable, Sendable {
         if let item = cached.withLock({ $0[path] }), item.stamp == stamp { return item }
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), !data.isEmpty else { return nil }
         let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        let shaderCache = path.hasSuffix(".dll") && data.range(of: Data("DXVK_SHADER_CACHE_PATH".utf8)) != nil
+        let shaderCache = path.hasSuffix(".dll") && ["DXVK_SHADER_CACHE_PATH", "DXMT_SHADER_CACHE_PATH"]
+            .contains { data.range(of: Data($0.utf8)) != nil }
         let entry = Component(stamp: stamp, digest: digest, shaderCache: shaderCache)
         cached.withLock { cache in
             if cache.count >= 128 { cache.removeAll(keepingCapacity: true) }
             cache[path] = entry
         }
         return entry
+    }
+
+    static func moduleDigest(_ url: URL) -> String? {
+        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+              values.isRegularFile == true, let size = values.fileSize, size <= 128 * 1024 * 1024 else { return nil }
+        return component(url)?.digest
     }
 
     private static func componentFiles(engine: any WineEngine, route: RuntimeRoute) -> [URL] {
@@ -218,8 +227,10 @@ public struct RuntimeSnapshot: Codable, Hashable, Sendable {
         options.lastLaunchedAt = nil
         options.engineID = nil
         options.recipeID = nil
+        options.learningGoal = nil
+        options.learningSince = nil
         let host = ProcessInfo.processInfo.environment.filter { key, _ in
-            ["DXVK_", "VKD3D_", "MVK_CONFIG_", "D3DM_", "WINE", "MTL_", "MULLION_", "FEX_",
+            ["DXVK_", "DXMT_", "VKD3D_", "MVK_CONFIG_", "D3DM_", "WINE", "MTL_", "MULLION_", "FEX_",
              "METALSHARP_"].contains {
                 key.hasPrefix($0)
             }
@@ -236,6 +247,7 @@ public struct RuntimeSnapshot: Codable, Hashable, Sendable {
          bottle: BottleSettings, args: [String], frameLimit: Int?, frameQueue: Int?,
          moltenVK: MoltenVKConfiguration? = nil, dxvkAsync: Bool? = nil) {
         self.route = route
+        workload = settings?.workload
         self.moltenVK = moltenVK
         kosmicKrispRequested = settings?.environment[KosmicKrispDriver.key] == nil ? nil : true
         self.dxvkAsync = dxvkAsync
@@ -247,9 +259,10 @@ public struct RuntimeSnapshot: Codable, Hashable, Sendable {
         gameVersion = version
         gameBuild = Self.stamp(url).map { Self.digest([$0, version ?? ""]) }
         recipeRevision = recipe.map(Self.digest)
+        variantID = recipe?.variant(for: url, route: route, engine: engine.identifier)?.id
         let result = Self.inspect(engine, route: route)
         components = result.0
-        shaderCache = result.1 && route.graphics == .dxvk
+        shaderCache = result.1 && [.dxvk, .dxmt].contains(route.graphics)
         settingsDigest = Self.configuration(url: url, settings: settings, bottle: bottle, args: args)
         self.frameLimit = frameLimit
         self.frameQueue = frameQueue
@@ -259,6 +272,7 @@ public struct RuntimeSnapshot: Codable, Hashable, Sendable {
     init(url: URL, selection: MetalSharpSelection, recipe: Recipe?, route: RuntimeRoute,
          settings: ProgramSettings, bottle: BottleSettings, args: [String]) {
         self.route = route
+        workload = settings.workload
         system = Self.systemVersion
         chip = Self.chipName
         gpu = Self.gpuName
@@ -266,6 +280,7 @@ public struct RuntimeSnapshot: Codable, Hashable, Sendable {
         gameVersion = version
         gameBuild = Self.stamp(url).map { Self.digest([$0, version ?? ""]) }
         recipeRevision = recipe.map(Self.digest)
+        variantID = recipe?.variant(for: url, route: route, engine: selection.runtimeID)?.id
         components = Self.metalSharpFiles(selection, route: route)
         settingsDigest = Self.configuration(url: url, settings: settings, bottle: bottle, args: args)
         let dxvk = route.graphics == .dxvk
@@ -305,6 +320,13 @@ public struct RuntimeSnapshot: Codable, Hashable, Sendable {
 
     static func metalSharpFiles(_ selection: MetalSharpSelection, route: RuntimeRoute) -> [String: String] {
         let root = selection.app.appending(path: "Contents")
+        if let mach9 = selection.mach9 {
+            var result: [String: String] = [:]
+            for path in mach9.binaries + ["Info.plist", "MacOS/wine", "_CodeSignature/CodeResources"] {
+                result[path] = component(root.appending(path: path))?.digest
+            }
+            return result
+        }
         var paths = ["MacOS/wine", "Info.plist", "_CodeSignature/CodeResources", "lib/wine/aarch64-unix/ntdll.so"]
         if route.translator == .fex {
             let dll = route.program == .x32 ? "libwow64fex.dll" : "libarm64ecfex.dll"
@@ -313,6 +335,7 @@ public struct RuntimeSnapshot: Codable, Hashable, Sendable {
         let arch = route.program == .x32 ? "i386-windows" : "aarch64-windows"
         let dxvk = route.program == .x32 ? "i386-windows" : "x86_64-windows"
         if route.graphics == .mullion {
+            paths.append(MullionV8.pacingReceipt)
             paths += ChunkBuild.allCases.map(\.receipt)
             paths += ["lib/mullion/aarch64-unix/winemetal.so", "lib/mullion/aarch64-unix/original.so"]
             paths += ["dxgi", "d3d9", "d3d11", "d3d12", "d3d12core"].map { "lib/mullion/\(arch)/\($0).dll" }
@@ -370,7 +393,9 @@ public struct RuntimeSnapshot: Codable, Hashable, Sendable {
     }
 
     var cacheID: String {
-        let keys = [gameBuild ?? "", system, chip, gpu, route.graphics.rawValue, Self.digest(components)]
+        let keys = [gameBuild ?? "", system, chip, gpu, route.graphics.rawValue, Self.digest(components),
+                    route.program.rawValue, route.translator.rawValue, route.api?.rawValue ?? "",
+                    variantID ?? "", Self.digest(moltenVK), Self.digest(dxvkAsync)]
         return Self.digest(kosmicKrispRequested == true ? keys + ["KosmicKrisp", settingsDigest] : keys)
     }
 
@@ -393,6 +418,19 @@ public struct RuntimeObservation: Codable, Sendable, Hashable {
     public var translator: CPUTranslator?
     public var graphics: GraphicsBackend?
     public var modules: [String] = []
+    public var sampledPID: Int32?
+    public var environmentDifferences: [String]?
+    public var mappedBackends: [GraphicsBackend]?
+    public var scopedConfiguration: String?
+
+    public var ambiguousMapping: Bool { (mappedBackends?.count ?? 0) > 1 }
+
+    init(processID: Int32, differences: [String]?, scope: String?) {
+        sampledPID = processID
+        environmentDifferences = differences
+        scopedConfiguration = scope
+    }
+
     public var cacheMessages: [String]?
     public var presentationFailed: Bool?
     public var mullionMode: MullionMode?
@@ -413,6 +451,10 @@ public struct RuntimeObservation: Codable, Sendable, Hashable {
     func confirms(_ selection: MetalSharpSelection, route: RuntimeRoute) -> Bool {
         guard presentationFailed != true, route.translator == .native || route.translator == translator,
               graphics == route.graphics else { return false }
+        if let mach9 = selection.mach9 {
+            return modules.contains("compatdb.so") && modules.contains(mach9.hybrid ? "d3d12core.dll" : "d3d11.dll")
+                && mappedBackends == [route.graphics]
+        }
         guard let mode = selection.mullionMode, mode != .standard else { return true }
         return mode.bridgeMode == mullionMode && modules.contains("winemetal.so") && modules.contains("d3d12core.dll")
     }
@@ -520,33 +562,62 @@ public struct RuntimeObservation: Codable, Sendable, Hashable {
         return nil
     }
 
+    private mutating func observeMach9(_ item: String, backends: inout Set<GraphicsBackend>) -> Bool {
+        switch item {
+        case "aarch64-unix/compatdb.so": break
+        case "aarch64-windows/xtajit64.dll", "aarch64-windows/libarm64ecfex.dll",
+             "aarch64-unix/libarm64ecfex.so": translator = .fex
+        case "dxgi/dxmt/aarch64-windows/d3d11.dll": backends.insert(.dxmt)
+        case "d3d12/mullion/aarch64-windows/d3d12core.dll": backends.insert(.mullion)
+        case "dxgi/dxmt/aarch64-windows/d3d12core.dll": backends.insert(.vkd3d)
+        default: return false
+        }
+        return true
+    }
+
     init?(mappedFiles: [String]) {
         var names = Set<String>()
+        var backends = Set<GraphicsBackend>()
+        var mach9 = Set<GraphicsBackend>()
         for file in mappedFiles {
             let path = file.lowercased()
             let name = URL(filePath: path).lastPathComponent
+            if path.hasPrefix(Mach9Runtime.library.lowercased()) {
+                if observeMach9(String(path.dropFirst(Mach9Runtime.library.count)), backends: &mach9) {
+                    names.insert(name)
+                }
+                continue
+            }
             switch name {
             case "libarm64ecfex.dll", "libwow64fex.dll": translator = .fex
             case "crossarchitecture": translator = .crossArchitecture
-            case "d3dmetal": graphics = .d3dmetal
+            case "d3dmetal": backends.insert(.d3dmetal)
             case "winemetal.so" where path == "lib/mullion/aarch64-unix/winemetal.so": break
             case "d3d12.dll", "d3d12core.dll", "d3d11.dll", "d3d9.dll":
-                if path.hasPrefix("lib/mullion/") { graphics = .mullion }
-                if path.hasPrefix("lib/dxvk/"), graphics == nil { graphics = .dxvk }
-                if path.hasPrefix("lib/vkd3d-proton/") { graphics = .vkd3d }
+                if path.hasPrefix("lib/mullion/") { backends.insert(.mullion) }
+                if path.hasPrefix("lib/dxvk/") { backends.insert(.dxvk) }
+                if path.hasPrefix("lib/vkd3d-proton/") { backends.insert(.vkd3d) }
             case "dxgi.dll", "libmoltenvk.dylib", "winevulkan.dll": break
             default: continue
             }
             names.insert(name)
         }
         guard !names.isEmpty else { return nil }
+        if mach9.count > 1 { mach9.remove(.dxmt) }
+        backends.formUnion(mach9)
+        mappedBackends = backends.sorted { $0.rawValue < $1.rawValue }
+        graphics = backends.count == 1 ? backends.first : nil
         modules = names.sorted()
     }
 
     func merging(_ other: Self?) -> Self {
         guard let other else { return self }
         var combined = self
-        combined.graphics = graphics ?? other.graphics
+        let detected = graphics ?? other.graphics
+        if let previous = other.mappedBackends {
+            combined.mappedBackends = Set((mappedBackends ?? []) + previous).sorted { $0.rawValue < $1.rawValue }
+        }
+        combined.graphics = combined.ambiguousMapping ? nil : detected
         combined.translator = translator ?? other.translator
         combined.modules = Array(Set(modules + other.modules)).sorted()
         combined.cacheMessages = cacheMessages ?? other.cacheMessages
@@ -573,21 +644,24 @@ public struct RuntimeObservation: Codable, Sendable, Hashable {
     static func observe(_ process: Process, app: URL) async -> Self? {
         let root = app.resolvingSymlinksInPath().appending(path: "Contents").path + "/"
         var evidence: Self?
-        for delay in [3, 12, 25, 35, 45] {
+        var previous: GraphicsBackend?
+        for delay in [1, 3, 11, 25, 35, 45] {
             do { try await Task.sleep(for: .seconds(delay)) } catch { break }
             guard process.isRunning else { break }
-            let args = ["-nP", "-a", "-p", String(process.processIdentifier), "-d", "txt", "-Fn"]
-            guard let result = try? await ProcessRunner.run(executable: URL(filePath: "/usr/sbin/lsof"),
-                                                           arguments: args, timeout: .seconds(3)) else { break }
-            let paths = result.standardOutputString.split(separator: "\n").compactMap { line -> String? in
-                guard line.hasPrefix("n/"), line.contains("/Contents/") else { return nil }
-                let path = URL(filePath: String(line.dropFirst())).standardizedFileURL.path
+            let urls = await mappedPaths(process.processIdentifier)
+            guard process.isRunning else { break }
+            let paths = urls.compactMap { file -> String? in
+                let path = file.resolvingSymlinksInPath().path
                 guard path.hasPrefix(root) else { return nil }
                 return String(path.dropFirst(root.count))
             }
             if let mapped = Self(mappedFiles: paths) { evidence = mapped.merging(evidence) }
-            if let evidence, evidence.translator != nil, evidence.graphics != nil,
-               evidence.graphics != .mullion || evidence.modules.contains("winemetal.so") { break }
+            evidence?.sampledPID = process.processIdentifier
+            if evidence?.ambiguousMapping == true { break }
+            if let current = evidence?.graphics, current == previous, evidence?.translator != nil,
+               current != .mullion || evidence?.modules.contains("winemetal.so") == true
+                || evidence?.modules.contains("compatdb.so") == true { break }
+            previous = evidence?.graphics
         }
         return evidence
     }
@@ -627,6 +701,10 @@ public enum VerificationScope: String, Sendable {
 
 public extension ProgramRunRecord {
     var hasEngineEvidence: Bool {
+        if let observation, let expected = runtime?.snapshot?.route.graphics {
+            if observation.ambiguousMapping || observation.environmentDifferences?.isEmpty == false { return false }
+            if let actual = observation.graphics, expected != .engineDefault, actual != expected { return false }
+        }
         guard let selection = runtime?.metalSharp else { return true }
         guard let route = runtime?.snapshot?.route else { return false }
         return observation?.confirms(selection, route: route) == true
@@ -638,7 +716,7 @@ public extension ProgramRunRecord {
               runtime.snapshot?.gameBuild != nil, runtime.hasKnownBuild,
               runtime.snapshot?.components.isEmpty == false, status != .running else { return .unverified }
         if status == .finished, exitCode == nil { return .unverified }
-        if status == .finished, exitCode == 0, runtime.metalSharp != nil,
+        if status == .finished, exitCode == 0,
            !hasEngineEvidence, visualIssue != true { return .unverified }
         guard status == .finished, exitCode == 0, runtimeConfirmed == true, visualIssue != true else {
             return .failed
@@ -654,7 +732,7 @@ public extension ProgramRunRecord {
               let lhs = runtime?.snapshot, let rhs = other.runtime?.snapshot,
               lhs.gameBuild == rhs.gameBuild, lhs.recipeRevision == rhs.recipeRevision, lhs.system == rhs.system,
               lhs.gpu == rhs.gpu, lhs.chip == rhs.chip, lhs.components == rhs.components, lhs.route == rhs.route,
-              lhs.diagnostics == rhs.diagnostics, lhs.frameLimit == rhs.frameLimit,
+              lhs.diagnostics == rhs.diagnostics, lhs.frameLimit == rhs.frameLimit, lhs.workload == rhs.workload,
               display == false || metalFrameTrace?.processName == other.metalFrameTrace?.processName else {
             return nil
         }

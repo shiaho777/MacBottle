@@ -159,7 +159,10 @@ public struct SteamLaunch: Sendable {
     }
 
     func run(context: Wine.ZeroPathLaunchContext, bottle: Bottle, args: [String]) async throws -> Int32 {
-        defer { try? context.lease.close() }
+        defer {
+            try? context.lease.close()
+            RuntimeCacheManager.schedule(for: bottle)
+        }
         guard let game else { throw CocoaError(.fileNoSuchFile) }
         let capture = try ProgramRunLogStore.prepareRunCapture(
             programURL: game, bottle: bottle, runtime: context.runtime, choice: context.choice
@@ -168,6 +171,8 @@ public struct SteamLaunch: Sendable {
         let store = await ProgramRunLogStore.shared
         await store.adoptPreparedCapture(capture)
         defer { try? capture.fileHandle.close() }
+        var sampling: Task<RuntimeObservation?, Never>?
+        defer { sampling?.cancel() }
         do {
             guard BottleForceStop.gamePID(self, prefix: bottle.url) == nil else {
                 throw NSError(domain: "MacBottle.Steam", code: 1, userInfo: [
@@ -179,11 +184,23 @@ public struct SteamLaunch: Sendable {
             process.executableURL = context.launchEngine.wineBinary
             process.arguments = [client.path] + arguments(args)
             process.currentDirectoryURL = client.deletingLastPathComponent()
-            process.environment = Wine.constructWineEnvironment(
+            var environment = Wine.constructWineEnvironment(
                 for: bottle, environment: context.resolvedEnvironment, executableURL: game,
                 engine: context.launchEngine, useBottleDXVK: context.runtime.renderer == .dxvk,
                 moltenVK: context.moltenVK
             )
+            let rule = try DXVKGameConf.scopeSteam(game: game, prefix: bottle.url, runtime: context.runtime,
+                                                     environment: &environment)
+            defer { rule?.release() }
+            if rule != nil {
+                environment["DXVK_ASYNC"] = context.resolvedEnvironment["DXVK_ASYNC"]
+                    ?? ProcessInfo.processInfo.environment["DXVK_ASYNC"]
+            }
+            let scope = rule?.name
+            process.environment = environment
+            let audit = RuntimeCacheAudit(prefix: bottle.url, runtime: context.runtime,
+                                          environment: environment, bottle: bottle)
+            let requested = environment.filter { Self.watchedKeys.contains($0.key) }
             process.standardOutput = FileHandle.nullDevice
             process.standardError = FileHandle.nullDevice
             try process.run()
@@ -198,6 +215,13 @@ public struct SteamLaunch: Sendable {
                         capture.fileHandle.write(line: "Game pid \(pid)\n")
                         await store.attachHostProcess(runID: id, processID: pid)
                         if current == nil { await ProgramLaunchCoordinator.shared.observedProcess(programURL: game) }
+                        sampling?.cancel()
+                        let root = context.launchEngine.libraryRoot
+                        let snapshot = context.runtime.snapshot
+                        sampling = Task {
+                            await sample(pid: pid, prefix: bottle.url, root: root, snapshot: snapshot,
+                                         rule: (requested, scope))
+                        }
                         current = pid
                     }
                 } else if current != nil {
@@ -205,7 +229,10 @@ public struct SteamLaunch: Sendable {
                     missingSince = firstMiss
                     if ContinuousClock.now >= firstMiss + .seconds(2) {
                         capture.fileHandle.write(line: "Steam game ended. Exit code unavailable.\n")
-                        await store.finishRun(runID: id, exitCode: nil)
+                        sampling?.cancel()
+                        let observed = await sampling?.value
+                        let caches = observed?.environmentDifferences?.isEmpty == true ? audit.finish() : nil
+                        await store.finishRun(runID: id, exitCode: nil, observation: observed, caches: caches)
                         return 0
                     }
                 } else if !process.isRunning && process.terminationStatus != 0 {
@@ -222,5 +249,29 @@ public struct SteamLaunch: Sendable {
             await store.finishRun(runID: id, exitCode: -1)
             throw error
         }
+    }
+}
+
+private extension SteamLaunch {
+    static let watchedKeys = ["DXVK_CONFIG_FILE", "DXVK_CONFIG", "DXVK_ASYNC", "DXVK_FRAME_RATE",
+                              "DXVK_SHADER_CACHE_PATH", "DXVK_STATE_CACHE_PATH", "DXMT_SHADER_CACHE_PATH",
+                              "DXVK_SHADER_CACHE", "DXVK_STATE_CACHE", "DXVK_PIPELINE_REPLAY", "DXMT_SHADER_CACHE",
+                              "WINEDLLOVERRIDES", "WINEESYNC", "WINEMSYNC", "VKD3D_CONFIG", "WINE_COMPATDB_FILE"]
+
+    func sample(pid: Int32, prefix: URL, root: URL, snapshot: RuntimeSnapshot?,
+                rule: (environment: [String: String], name: String?)) async -> RuntimeObservation? {
+        guard let actual = BottleForceStop.gameEnvironment(self, prefix: prefix, pid: pid) else { return nil }
+        let differences = Self.watchedKeys.filter { rule.environment[$0] != actual[$0] }
+        var evidence = RuntimeObservation(processID: pid, differences: differences, scope: rule.name)
+        guard let snapshot else { return evidence }
+        for delay in [1, 3, 8, 18, 35] {
+            do { try await Task.sleep(for: .seconds(delay)) } catch { break }
+            guard BottleForceStop.gameEnvironment(self, prefix: prefix, pid: pid) != nil else { break }
+            let paths = await RuntimeObservation.mappedPaths(pid)
+            guard BottleForceStop.gameEnvironment(self, prefix: prefix, pid: pid) != nil else { break }
+            evidence.inspect(paths, snapshot: snapshot, root: root, prefix: prefix)
+            if evidence.graphics != nil || evidence.ambiguousMapping { break }
+        }
+        return evidence
     }
 }

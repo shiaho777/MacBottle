@@ -285,6 +285,12 @@ struct RendererDeployment {
         return url
     }
 
+    func recoveryLease(exclusive: Bool) throws -> FileHandle {
+        let lease = try lock(".macbottle-renderer-session", (exclusive ? LOCK_EX : LOCK_SH) | LOCK_NB)
+        guard !exists(prefix.appending(path: pendingName)) else { throw POSIXError(.EBUSY) }
+        return lease
+    }
+
     private func lock(_ name: String, _ mode: Int32) throws -> FileHandle {
         let descriptor = open(prefix.appending(path: name).path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0o600)
         guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }

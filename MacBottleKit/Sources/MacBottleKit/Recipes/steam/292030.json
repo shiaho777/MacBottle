@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "id": "steam.292030",
   "title": "The Witcher 3: Wild Hunt",
   "icon_url": "https://cdn.cloudflare.steamstatic.com/steam/apps/292030/header.jpg",
@@ -14,5 +14,41 @@
   },
   "registry": [],
   "compatibility": "gold",
+  "variants": [
+    {
+      "id": "classic",
+      "executable": "bin/x64/witcher3.exe",
+      "architecture": "x64",
+      "api": "d3d11",
+      "renderer": "d3dmetal",
+      "source": "curated",
+      "fallback": [
+        "dxmt",
+        "dxvk"
+      ]
+    },
+    {
+      "id": "next-gen",
+      "executable": "bin/x64_dx12/witcher3.exe",
+      "architecture": "x64",
+      "api": "d3d12",
+      "renderer": "d3dmetal",
+      "source": "curated",
+      "fallback": [
+        "vkd3d"
+      ]
+    },
+    {
+      "id": "next-gen-fex",
+      "executable": "bin/x64_dx12/witcher3.exe",
+      "architecture": "x64",
+      "api": "d3d12",
+      "renderer": "vkd3d",
+      "source": "candidate",
+      "translator": "FEX",
+      "engineID": "metalsharp-arm64",
+      "reference": "metalsharp/MetalSharp@2c46f0eb3c1cb902bf6f6f7e8456e6f6bd073b53/configs/mtsp-rules-fex.toml"
+    }
+  ],
   "notes": "Runs well with D3DMetal on Apple Silicon. Next-gen update (v4.x) requires DX12 — switch renderer if issues arise."
 }

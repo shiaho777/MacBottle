@@ -804,7 +804,7 @@ struct RuntimeVerificationView: View {
                     }
                 }
             }
-            .frame(height: min(CGFloat(available.count) * 98, 360))
+            .frame(height: min(CGFloat(available.count) * 148, 360))
             .disabled(ProgramLaunchCoordinator.shared.isLaunching(programURL: url))
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -874,14 +874,20 @@ private struct RuntimeDetails: View {
                 }
             }
             if let errorText { Text(verbatim: errorText).foregroundStyle(.red) }
+            if let observation = run.observation, let pid = observation.sampledPID {
+                ProcessEvidenceView(observation: observation, pid: pid, expected: route.graphics,
+                                    unknownExit: run.exitCode == nil && run.status != .running)
+            }
             if let source = run.choiceSource { Text(source.label).foregroundStyle(.secondary) }
             if let metrics = run.decisionMetrics { PerformanceSummary(metrics: metrics) }
+            LearningRecordRow(run: run).id(run.id)
             if run.crashDetected == true { Text("compat.crash").foregroundStyle(.red) }
             if run.visualIssue == true { Text("compat.reported") }
             Divider()
             LabeledContent("runtime.gameVersion", value: snapshot.gameVersion ?? short(snapshot.gameBuild))
             if let id = runtime.recipe?.id {
-                LabeledContent("runtime.recipeVersion", value: id + " · " + short(snapshot.recipeRevision))
+                let rule = snapshot.variantID.map { " · " + $0 } ?? ""
+                LabeledContent("runtime.recipeVersion", value: id + rule + " · " + short(snapshot.recipeRevision))
             }
             LabeledContent("runtime.programEngine", value: runtime.buildID)
             LabeledContent("runtime.machine", value: snapshot.chip + " · " + snapshot.system)

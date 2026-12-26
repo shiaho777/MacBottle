@@ -25,7 +25,7 @@ jobs:
     # Recipes are validated by decoding every JSON file through the real
     # Swift `Recipe` type, which is the canonical schema. Running on macOS
     # because MacBottleKit requires macOS 14.0 as a platform target.
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 

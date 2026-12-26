@@ -27,11 +27,20 @@ public final class Bottle: Equatable, Hashable, Identifiable {
     nonisolated public let url: URL
     private let metadataURL: URL
     nonisolated private let settingsStore: LockedBox<BottleSettings>
+    @ObservationIgnored private var reloading = false
     public var settings: BottleSettings {
         didSet {
             settingsStore.withLock { [settings] in $0 = settings }
-            saveSettings()
+            if !reloading { saveSettings() }
         }
+    }
+
+    func reloadAfterRestore(_ restored: BottleSettings) {
+        reloading = true
+        settings = restored
+        reloading = false
+        for program in programs { program.reloadAfterRestore() }
+        programsScannedAt = nil
     }
 
     nonisolated public var settingsSnapshot: BottleSettings {

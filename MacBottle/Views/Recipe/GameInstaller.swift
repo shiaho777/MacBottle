@@ -159,6 +159,14 @@ final class GameInstaller {
         }
 
         statusDetail = String(localized: "game.install.applyingRecipe")
+        if reusedSteamBottle {
+            do {
+                try await BottleRecovery.shared.beforeProvisioning(recipe, bottle: bottle)
+            } catch {
+                fail(error.localizedDescription)
+                return
+            }
+        }
         await applyRecipeSettings(to: bottle, shared: reusedSteamBottle)
         if Task.isCancelled { return }
 

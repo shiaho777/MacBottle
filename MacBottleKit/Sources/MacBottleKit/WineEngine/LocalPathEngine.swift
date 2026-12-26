@@ -114,3 +114,76 @@ public struct LocalPathEngine: WineEngine, Sendable, Equatable {
         }
     }
 }
+
+struct Mach9Runtime {
+    static let incomplete = MetalSharpError(String(localized: "runtime.mach9Incomplete",
+        defaultValue: "Choose the full Mach9 runtime with its original bin, lib and wine.app layout."))
+    static let unsupported = MetalSharpError(String(localized: "runtime.mach9Unsupported",
+        defaultValue: "Use an x64 D3D11 or D3D12 game with FEX and no MetalSharp options."))
+    static let tree = "SharedSupport/wine"
+    static let library = tree + "/lib/wine/"
+    let app: URL
+    let hybrid: Bool
+
+    var wine: URL { app.deletingLastPathComponent().appending(path: "bin/wine") }
+    var binaries: [String] {
+        let common = ["aarch64-unix/compatdb.so", "aarch64-unix/ntdll.so", "aarch64-unix/libarm64ecfex.so",
+                      "aarch64-windows/xtajit64.dll", "aarch64-windows/libarm64ecfex.dll",
+                      "dxgi/dxmt/aarch64-windows/dxgi.dll",
+                      "dxgi/dxmt/aarch64-windows/d3d11.dll", "aarch64-unix/winemetal.so"]
+        let extra = hybrid ? ["d3d12/mullion/aarch64-windows/d3d12.dll",
+                              "d3d12/mullion/aarch64-windows/d3d12core.dll",
+                              "d3d12/mullion/aarch64-unix/mullionmetal.so"] : []
+        return [Self.tree + "/bin/wine"] + (common + extra).map { Self.library + $0 }
+    }
+
+    func validate(_ components: [String: String]) throws {
+        let target = app.appending(path: "Contents/" + Self.tree + "/bin/wine")
+        guard wine.resolvingSymlinksInPath().path == target.resolvingSymlinksInPath().path,
+              FileManager.default.isExecutableFile(atPath: wine.path),
+              binaries.allSatisfy({ components[$0] != nil }) else {
+            throw Self.incomplete
+        }
+    }
+
+    func rule(for target: URL) throws -> String {
+        let name = target.lastPathComponent
+        guard target.pathExtension.lowercased() == "exe", !name.contains("*"),
+              name.rangeOfCharacter(from: .controlCharacters) == nil else {
+            throw CocoaError(.fileReadInvalidFileName)
+        }
+        let escaped = name.replacingOccurrences(of: "%", with: "%25").replacingOccurrences(of: ";", with: "%3B")
+        return "exe=" + escaped + ";dxgi=" + (hybrid ? "dxmt-mullion" : "dxmt-vkd3d")
+    }
+
+    func route(cpu: Architecture, api: DXVersion?) throws -> RuntimeRoute {
+        let requested: DXVersion = hybrid ? .d3d12 : .d3d11
+        guard cpu == .x64, api == nil || api == requested else {
+            throw Self.unsupported
+        }
+        return RuntimeRoute(mac: .aarch64, wine: .aarch64, program: cpu, translator: .fex,
+                            graphics: hybrid ? .mullion : .dxmt, api: requested, fallback: nil)
+    }
+}
+
+extension MetalSharpSelection {
+    var mach9: Mach9Runtime? {
+        guard backend == "mach9-dxmt" || backend == "mach9-mullion" else { return nil }
+        return Mach9Runtime(app: app, hybrid: backend == "mach9-mullion")
+    }
+
+    func route(cpu: Architecture, renderer: RecipeRenderer, target: URL, version: String,
+               arguments: [String], recipe: Recipe? = nil) throws -> RuntimeRoute {
+        let profile = PEImportScanner.scan(url: target)
+        let detected: DXVersion?
+        if let recipe, recipe.variants != nil {
+            detected = recipe.api(for: target, profile: profile, arguments: arguments)
+        } else {
+            detected = LaunchEnginePolicy.graphicsAPI(profile: profile, recipe: nil, arguments: arguments)
+        }
+        if let mach9 { return try mach9.route(cpu: cpu, api: detected) }
+        return RuntimeRoute.trial(program: cpu, backend: renderer, crossArchitecture: crossArchitecture,
+                                  api: detected,
+                                  metalSharpMajor: version.split(separator: ".").first.flatMap { Int($0) })
+    }
+}

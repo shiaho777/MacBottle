@@ -163,3 +163,101 @@ final class SteamLibraryMarkerTests: XCTestCase {
         XCTAssertNil(SteamLibraryMarker.find(in: [shared]))
     }
 }
+
+extension SteamLibraryMarkerTests {
+    func testSteamRulesKeepConcurrentGamesAndReleaseOnlyTheirOwnSection() throws {
+        let directory = try XCTUnwrap(workDir)
+        let first = try SteamDXVKRule(folder: directory, name: "one.exe", options: ["dxgi.maxFrameRate = 60"])
+        let second = try SteamDXVKRule(folder: directory, name: "two.exe", options: ["dxgi.maxFrameRate = 90"])
+        XCTAssertThrowsError(try SteamDXVKRule(folder: directory, name: "ONE.exe", options: []))
+        let both = try String(contentsOf: first.file, encoding: .utf8)
+        XCTAssertTrue(both.contains("[one.exe]"))
+        XCTAssertTrue(both.contains("[two.exe]"))
+        first.release()
+        let remaining = try String(contentsOf: first.file, encoding: .utf8)
+        XCTAssertFalse(remaining.contains("one.exe"))
+        XCTAssertTrue(remaining.contains("dxgi.maxFrameRate = 90"))
+        second.release()
+        XCTAssertFalse(try String(contentsOf: first.file, encoding: .utf8).contains("two.exe"))
+    }
+
+    func testIsolatedMach9RulesCannotChangeAPIOrTargetAnotherExecutable() throws {
+        let directory = try XCTUnwrap(workDir)
+        let target = directory.appending(path: "Game;100%.exe")
+        let direct = Mach9Runtime(app: directory, hybrid: false)
+        let hybrid = Mach9Runtime(app: directory, hybrid: true)
+        XCTAssertEqual(try direct.rule(for: target), "exe=Game%3B100%25.exe;dxgi=dxmt-vkd3d")
+        XCTAssertEqual(try hybrid.route(cpu: .x64, api: .d3d12).graphics, .mullion)
+        XCTAssertEqual(try direct.route(cpu: .x64, api: .d3d11).graphics, .dxmt)
+        XCTAssertThrowsError(try direct.route(cpu: .x64, api: .d3d12))
+        XCTAssertThrowsError(try hybrid.route(cpu: .x32, api: .d3d12))
+        XCTAssertThrowsError(try direct.rule(for: directory.appending(path: "*.exe")))
+        XCTAssertThrowsError(try hybrid.validate([:]))
+    }
+
+    func testMach9EvidenceRequiresAnUnambiguousD3D12CoreInEitherOrder() throws {
+        let app = try XCTUnwrap(workDir)
+        let direct = MetalSharpSelection(app: app, backend: "mach9-dxmt")
+        let hybrid = MetalSharpSelection(app: app, backend: "mach9-mullion")
+        let route11 = try XCTUnwrap(direct.mach9).route(cpu: .x64, api: .d3d11)
+        let route12 = try XCTUnwrap(hybrid.mach9).route(cpu: .x64, api: .d3d12)
+        let root = Mach9Runtime.library
+        let common = [root + "aarch64-unix/compatdb.so", root + "aarch64-unix/libarm64ecfex.so"]
+        let dxmt = root + "dxgi/dxmt/aarch64-windows/d3d11.dll"
+        let mullion = root + "d3d12/mullion/aarch64-windows/d3d12core.dll"
+        let vkd3d = root + "dxgi/dxmt/aarch64-windows/d3d12core.dll"
+        let first = try XCTUnwrap(RuntimeObservation(mappedFiles: common + [dxmt]))
+        XCTAssertTrue(first.confirms(direct, route: route11))
+        XCTAssertFalse(first.confirms(hybrid, route: route12))
+        for paths in [[dxmt, mullion], [mullion, dxmt]] {
+            let observation = try XCTUnwrap(RuntimeObservation(mappedFiles: common + paths))
+            XCTAssertTrue(observation.confirms(hybrid, route: route12))
+            XCTAssertFalse(observation.confirms(direct, route: route11))
+        }
+        for paths in [[mullion, vkd3d], [vkd3d, mullion]] {
+            let observation = try XCTUnwrap(RuntimeObservation(mappedFiles: common + paths))
+            XCTAssertTrue(observation.ambiguousMapping)
+            XCTAssertNil(observation.graphics)
+            XCTAssertFalse(observation.confirms(hybrid, route: route12))
+        }
+    }
+}
+
+extension SteamLibraryMarkerTests {
+    func testFindsGamePIDByPrefixAndExecutableAndStopsTrackingAfterExit() throws {
+        let prefix = try XCTUnwrap(workDir)
+        let steam = prefix.appending(path: "drive_c/Program Files/Steam/Steam.exe")
+        let game = prefix.appending(path: "drive_c/Games/Named Game.exe")
+        let wine = prefix.appending(path: "wine-fixture")
+        try FileManager.default.createDirectory(at: steam.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: game.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data([1]).write(to: steam)
+        try Data([2]).write(to: game)
+        try FileManager.default.copyItem(at: URL(filePath: "/bin/cat"), to: wine)
+        let request = try XCTUnwrap(SteamLaunch(prefix: prefix, recipe: XCTUnwrap(RecipeStore.shared.recipe(
+            id: "steam.220"
+        )), game: game))
+        let process = Process()
+        let pipe = Pipe()
+        process.executableURL = wine
+        process.arguments = ["-", game.path]
+        process.environment = ["SteamAppId": "220", "WINEPREFIX": prefix.path, "DXVK_ASYNC": "0"]
+        process.standardInput = pipe
+        process.standardOutput = FileHandle.nullDevice
+        try process.run()
+        defer {
+            try? pipe.fileHandleForWriting.close()
+            if process.isRunning { process.terminate() }
+            process.waitUntilExit()
+        }
+        let pid = process.processIdentifier
+        XCTAssertEqual(BottleForceStop.gamePID(request, prefix: prefix), pid)
+        let actual = BottleForceStop.gameEnvironment(request, prefix: prefix, pid: pid)
+        XCTAssertEqual(actual?["DXVK_ASYNC"], "0")
+        XCTAssertNil(BottleForceStop.gamePID(request, prefix: game.deletingLastPathComponent(), current: pid))
+        try pipe.fileHandleForWriting.close()
+        process.waitUntilExit()
+        XCTAssertNil(BottleForceStop.gamePID(request, prefix: prefix, current: pid))
+    }
+}

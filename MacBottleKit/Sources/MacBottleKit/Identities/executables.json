@@ -1,0 +1,22 @@
+{
+  "generic.pvz-hybrid-edition": ["pvzHE-Launcher.exe"],
+  "gog.1207658930": ["witcher2.exe"],
+  "steam.105600": ["Terraria.exe"],
+  "steam.1086940": ["bg3.exe", "bg3_dx11.exe"],
+  "steam.1091500": ["Cyberpunk2077.exe"],
+  "steam.1174180": ["RDR2.exe"],
+  "steam.1245620": ["eldenring.exe"],
+  "steam.220": ["hl2.exe"],
+  "steam.2358720": ["b1-Win64-Shipping.exe"],
+  "steam.271590": ["GTA5.exe"],
+  "steam.292030": ["witcher3.exe"],
+  "steam.3132990": ["b1_benchmark.exe"],
+  "steam.367520": ["hollow_knight.exe"],
+  "steam.374320": ["DarkSoulsIII.exe"],
+  "steam.413150": ["Stardew Valley.exe"],
+  "steam.489830": ["SkyrimSE.exe"],
+  "steam.582010": ["MonsterHunterWorld.exe"],
+  "steam.632470": ["disco.exe"],
+  "steam.782330": ["DOOMEternalx64vk.exe"],
+  "steam.990080": ["HogwartsLegacy.exe"]
+}

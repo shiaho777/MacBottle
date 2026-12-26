@@ -325,3 +325,273 @@ final class DXVKGameConfTests: XCTestCase {
         )
     }
 }
+
+extension RuntimeRecoveryTests {
+    func testD3DMetalReadAheadIsBoundedAndSkipsUnrelatedFilesAndLinks() throws {
+        let folder = prefix.appending(path: "shaders.cache").resolvingSymlinksInPath()
+        XCTAssertEqual(RuntimeCacheAudit.prefetchD3DMetal(folder), 0)
+        let device = folder.appending(path: "gpu")
+        try files.createDirectory(at: device, withIntermediateDirectories: true)
+        let file = device.appending(path: "pipeline_cache.bin")
+        try Data(repeating: 5, count: 4096).write(to: file)
+        try Data(repeating: 4, count: 4096).write(to: device.appending(path: "backup_pipeline_cache.bin"))
+        try files.createSymbolicLink(at: device.appending(path: "stage_cache.bin"), withDestinationURL: file)
+        XCTAssertEqual(RuntimeCacheAudit.prefetchD3DMetal(folder, limit: 1024), 1024)
+        XCTAssertEqual(RuntimeCacheAudit.prefetchD3DMetal(folder), 4096)
+        XCTAssertEqual(try Data(contentsOf: file), Data(repeating: 5, count: 4096))
+    }
+
+    func testD3DMetalCountsSharedPipelineAndBytecodeFilesSeparately() throws {
+        let target = prefix.appending(path: "GravityMark.exe")
+        let cache = try XCTUnwrap(RuntimeCacheAudit.d3dMetalCache(for: target))
+        XCTAssertTrue(cache.path.hasSuffix("/d3dm/GravityMark.exe/shaders.cache"))
+        let bridge = LocalPathEngine(identifier: WineEngineCatalog.d3dMetalIdentifier,
+                                     displayName: "test", libraryRoot: prefix)
+        let route = RuntimeRoute.resolve(engine: bridge, decision: nil, renderer: nil, api: nil)
+        let snapshot = RuntimeSnapshot(url: target, engine: bridge, recipe: nil, route: route, settings: nil,
+                                       bottle: BottleSettings(), args: [], frameLimit: nil, frameQueue: nil)
+        let runtime = LaunchRuntime(engine: bridge, renderer: nil, recipe: nil, snapshot: snapshot)
+        let folder = prefix.appending(path: "shaders.cache")
+        let audit = RuntimeCacheAudit(prefix: prefix, runtime: runtime, environment: [:], d3dMetalCache: folder)
+        XCTAssertNil(audit.finish())
+        let device = folder.appending(path: "GPU")
+        try FileManager.default.createDirectory(at: device, withIntermediateDirectories: true)
+        for (kind, size) in [("pipeline", 3), ("bytecode", 5), ("stage", 7), ("backup_pipeline", 8)] {
+            try Data(repeating: 1, count: size).write(to: device.appending(path: kind + "_cache.bin"))
+        }
+        let reports = try XCTUnwrap(audit.finish())
+        XCTAssertEqual(reports.map(\.mode), [.engine, .engine])
+        XCTAssertEqual(reports.map(\.beforeBytes), [0, 0])
+        XCTAssertEqual(reports.map(\.afterBytes), [3, 5])
+        let reuse = RuntimeCacheAudit(prefix: prefix, runtime: runtime, environment: [:], d3dMetalCache: folder)
+        XCTAssertEqual(reuse.finish()?.map(\.beforeBytes), [3, 5])
+    }
+
+    func testCacheAuditSeparatesShadersAndReplayAndPreservesOverrides() throws {
+        let target = prefix.appending(path: "game.exe")
+        try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: 0x20b, to: target)
+        try writeDLL("DXVK_SHADER_CACHE_PATH", at: engine.dxvkFolder.appending(path: "x64/d3d11.dll"))
+        let route = RuntimeRoute.resolve(engine: engine, decision: nil, renderer: .dxvk, api: .d3d11)
+        let snapshot = RuntimeSnapshot(url: target, engine: engine, recipe: nil, route: route, settings: nil,
+                                       bottle: BottleSettings(), args: [], frameLimit: nil, frameQueue: 0)
+        let runtime = LaunchRuntime(engine: engine, renderer: .dxvk, recipe: nil, snapshot: snapshot)
+        var env = ["DXVK_STATE_CACHE": "0"]
+        try DXVKGameConf.configureTrial(prefix: prefix, executable: target, asynchronous: false, environment: &env)
+        let audit = RuntimeCacheAudit(prefix: prefix, runtime: runtime, environment: env)
+        let folder = prefix.appending(path: "drive_c/.macbottle/DXVKShaders")
+            .appending(path: RuntimeSnapshot.trialCacheID(target))
+        try Data([1, 2]).write(to: folder.appending(path: "abc.dxvk.bin"))
+        try Data([1, 2, 3]).write(to: folder.appending(path: "abc.dxvk.replay"))
+        let caches = try XCTUnwrap(audit.finish())
+        XCTAssertEqual(caches.map(\.beforeBytes), [nil, 0, 0])
+        XCTAssertEqual(caches.map(\.afterBytes), [nil, 2, 3])
+        env["DXVK_SHADER_CACHE_PATH"] = "D:\\other"
+        env["DXVK_PIPELINE_REPLAY"] = "0"
+        try DXVKGameConf.configureTrial(prefix: prefix, executable: target, asynchronous: false, environment: &env)
+        XCTAssertEqual(env["DXVK_SHADER_CACHE_PATH"], "D:\\other")
+        let custom = RuntimeCacheAudit(prefix: prefix, runtime: runtime, environment: env)
+        XCTAssertEqual(custom.finish()?.map(\.mode), [.disabled, .external, .disabled])
+    }
+
+    func testChunkSchedulingRequiresCompatibleBuildAndExclusiveModes() {
+        for build in RuntimeSnapshot.ChunkBuild.allCases {
+            XCTAssertEqual(build.supports(stream: true, compact: true, plan: false, adaptive: true),
+                           build == .adaptive || build == .fused)
+            XCTAssertEqual(build.supports(stream: true, compact: true, plan: true, adaptive: false),
+                           build == .planned || build == .adaptive || build == .fused)
+            XCTAssertEqual(build.supports(stream: true, compact: true, plan: true, adaptive: false, fuse: true),
+                           build == .fused)
+            XCTAssertFalse(build.supports(stream: true, compact: true, plan: false, adaptive: false, fuse: true))
+            XCTAssertFalse(build.supports(stream: true, compact: true, plan: true, adaptive: true, fuse: true))
+            XCTAssertEqual(build.supports(stream: true, compact: true, plan: false, adaptive: false), build != .fixed)
+            XCTAssertFalse(build.supports(stream: true, compact: true, plan: true, adaptive: true))
+            XCTAssertFalse(build.supports(stream: false, compact: true, plan: false, adaptive: true))
+            XCTAssertFalse(build.supports(stream: true, compact: false, plan: false, adaptive: true))
+        }
+    }
+
+    func testTrialCachePathsUseTheCorrectPlatformAndAreOptInForFEX() throws {
+        let target = prefix.appending(path: "game.exe")
+        try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: 0x20b, to: target)
+        let route = RuntimeRoute.trial(program: .x64, backend: .dxmt, crossArchitecture: false)
+        var env = [String: String]()
+        MetalSharpLaunch.configureCaches(route: route, prefix: prefix, target: target, environment: &env)
+        XCTAssertNil(env["FEX_DISKCACHEPATH"])
+        let root = prefix.appending(path: "drive_c/.macbottle")
+        let key = RuntimeSnapshot.trialCacheID(target)
+        let mullion = root.appending(path: "Mullion/\(key)")
+        XCTAssertEqual(env["MULLION_SHADER_CACHE_PATH"], mullion.path)
+        var icb = ["MACBOTTLE_MULLION_ICB": "1"]
+        MetalSharpLaunch.configureCaches(route: route, prefix: prefix, target: target, environment: &icb)
+        let variant = RuntimeSnapshot.trialCacheID(target, variant: "icb-v1")
+        XCTAssertNotEqual(key, variant)
+        XCTAssertEqual(icb["MULLION_SHADER_CACHE_PATH"], root.appending(path: "Mullion/\(variant)").path)
+        XCTAssertNil(MetalSharpPrefix.bootstrapEnvironment(icb)["MACBOTTLE_MULLION_ICB"])
+        var stream = ["MACBOTTLE_MULLION_ICB_STREAM": "1"]
+        MetalSharpLaunch.configureCaches(route: route, prefix: prefix, target: target,
+                                         chunkBuild: .stream, environment: &stream)
+        let streamKey = RuntimeSnapshot.trialCacheID(target, variant: "icb-chunks-v3")
+        XCTAssertEqual(stream["MULLION_SHADER_CACHE_PATH"], root.appending(path: "Mullion/\(streamKey)").path)
+        XCTAssertNil(MetalSharpPrefix.bootstrapEnvironment(stream)["MACBOTTLE_MULLION_ICB_STREAM"])
+        var grid = ["MACBOTTLE_MULLION_ICB_STREAM": "1"]
+        MetalSharpLaunch.configureCaches(route: route, prefix: prefix, target: target,
+                                         chunkBuild: .indirectGrid, environment: &grid)
+        let gridKey = RuntimeSnapshot.trialCacheID(target, variant: "icb-chunks-v4")
+        XCTAssertNotEqual(streamKey, gridKey)
+        XCTAssertEqual(grid["MULLION_SHADER_CACHE_PATH"], root.appending(path: "Mullion/\(gridKey)").path)
+        var cooperative = ["MACBOTTLE_MULLION_ICB_STREAM": "1"]
+        MetalSharpLaunch.configureCaches(route: route, prefix: prefix, target: target,
+                                         chunkBuild: .cooperative, environment: &cooperative)
+        let cooperativeKey = RuntimeSnapshot.trialCacheID(target, variant: "icb-chunks-v5")
+        XCTAssertNotEqual(gridKey, cooperativeKey)
+        XCTAssertEqual(cooperative["MULLION_SHADER_CACHE_PATH"], root.appending(path: "Mullion/\(cooperativeKey)").path)
+        var plan = ["MACBOTTLE_MULLION_ICB_PLAN": "1"]
+        MetalSharpLaunch.configureCaches(route: route, prefix: prefix, target: target,
+                                         chunkBuild: .planned, environment: &plan)
+        let planKey = RuntimeSnapshot.trialCacheID(target, variant: "icb-chunks-v6")
+        XCTAssertNotEqual(cooperativeKey, planKey)
+        XCTAssertEqual(plan["MULLION_SHADER_CACHE_PATH"], root.appending(path: "Mullion/\(planKey)").path)
+        XCTAssertNil(MetalSharpPrefix.bootstrapEnvironment(plan)["MACBOTTLE_MULLION_ICB_PLAN"])
+        var adaptive = ["MACBOTTLE_MULLION_ICB_ADAPTIVE": "1"]
+        MetalSharpLaunch.configureCaches(route: route, prefix: prefix, target: target,
+                                         chunkBuild: .adaptive, environment: &adaptive)
+        let adaptiveKey = RuntimeSnapshot.trialCacheID(target, variant: "icb-chunks-v7")
+        XCTAssertNotEqual(planKey, adaptiveKey)
+        XCTAssertEqual(adaptive["MULLION_SHADER_CACHE_PATH"], root.appending(path: "Mullion/\(adaptiveKey)").path)
+        XCTAssertNil(MetalSharpPrefix.bootstrapEnvironment(adaptive)["MACBOTTLE_MULLION_ICB_ADAPTIVE"])
+        var fused = ["MACBOTTLE_MULLION_ICB_FUSE": "1"]
+        MetalSharpLaunch.configureCaches(route: route, prefix: prefix, target: target,
+                                         chunkBuild: .fused, environment: &fused)
+        let fusedKey = RuntimeSnapshot.trialCacheID(target, variant: "icb-chunks-v8")
+        XCTAssertNotEqual(adaptiveKey, fusedKey)
+        XCTAssertEqual(fused["MULLION_SHADER_CACHE_PATH"], root.appending(path: "Mullion/\(fusedKey)").path)
+        XCTAssertNil(MetalSharpPrefix.bootstrapEnvironment(fused)["MACBOTTLE_MULLION_ICB_FUSE"])
+        env["FEX_DISKCACHE"] = "1"
+        MetalSharpLaunch.configureCaches(route: route, prefix: prefix, target: target, environment: &env)
+        XCTAssertEqual(env["FEX_DISKCACHEPATH"], "C:\\.macbottle\\FEX\\\(key)\\")
+        let selection = MetalSharpSelection(app: root, backend: "dxmt")
+        let snapshot = RuntimeSnapshot(url: target, selection: selection, recipe: nil, route: route,
+                                       settings: ProgramSettings(), bottle: BottleSettings(), args: [])
+        let runtime = LaunchRuntime(metalSharp: selection, version: "17", snapshot: snapshot, recipe: nil)
+        let audit = RuntimeCacheAudit(prefix: prefix, runtime: runtime, environment: env)
+        let version = root.appending(path: "FEX/\(key)/version")
+        try files.createDirectory(at: version, withIntermediateDirectories: true)
+        try Data([1, 2]).write(to: version.appending(path: "code.foz"))
+        try Data([3]).write(to: mullion.appending(path: "shader.bin"))
+        XCTAssertEqual(audit.finish()?.map(\.afterBytes), [2, 1])
+        env = ["FEX_DISKCACHEPATH": "D:\\custom", "FEX_DISKCACHE": "1", "MULLION_SHADER_CACHE": "0"]
+        MetalSharpLaunch.configureCaches(route: route, prefix: prefix, target: target, environment: &env)
+        XCTAssertEqual(env["FEX_DISKCACHEPATH"], "D:\\custom")
+        XCTAssertNil(env["MULLION_SHADER_CACHE_PATH"])
+    }
+}
+
+extension RuntimeRecoveryTests {
+    @MainActor
+    func testManagedCacheLifecycleGuardsOwnershipPinningAndActiveSessions() async throws {
+        let bottle = Bottle(bottleUrl: prefix, inFlight: true)
+        let manager = RuntimeCacheManager.shared
+        let game = prefix.appending(path: "game.exe")
+        let base = prefix.appending(path: "drive_c/.macbottle/DXMT")
+        let external = base.appending(path: String(repeating: "c", count: 64))
+        let owned = base.appending(path: String(repeating: "b", count: 64))
+        let link = base.appending(path: String(repeating: "d", count: 64))
+        try files.createDirectory(at: external, withIntermediateDirectories: true)
+        try files.createSymbolicLink(at: link, withDestinationURL: external)
+        XCTAssertThrowsError(try RuntimeCacheManager.prepare(link, prefix: prefix, executable: game))
+        try RuntimeCacheManager.prepare(external, prefix: prefix, executable: game)
+        try RuntimeCacheManager.prepare(owned, prefix: prefix, executable: game)
+        try Data([1, 2, 3]).write(to: owned.appending(path: "cache.bin"))
+        var rows = await manager.inventory(for: bottle)
+        XCTAssertEqual(rows.map(\.bytes), [3])
+        let entry = try XCTUnwrap(rows.first)
+        XCTAssertEqual(entry.kind, "DXMT")
+        let lease = try RendererDeployment(prefix: prefix).recoveryLease(exclusive: false)
+        do {
+            try await manager.remove(entry, for: bottle)
+            XCTFail("Removed a running game's cache")
+        } catch {
+            XCTAssertTrue(files.fileExists(atPath: owned.path))
+        }
+        try lease.close()
+        try await manager.setPinned(true, entry: entry, for: bottle)
+        rows = await manager.inventory(for: bottle)
+        let pinned = try XCTUnwrap(rows.first)
+        XCTAssertTrue(pinned.pinned)
+        do {
+            try await manager.remove(pinned, for: bottle)
+            XCTFail("Removed a protected cache")
+        } catch {
+            XCTAssertTrue(files.fileExists(atPath: owned.path))
+        }
+        try await manager.setPinned(false, entry: pinned, for: bottle)
+        rows = await manager.inventory(for: bottle)
+        let refreshed = try XCTUnwrap(rows.first)
+        try files.createSymbolicLink(at: owned.appending(path: "redirect"), withDestinationURL: external)
+        let rejected = await manager.inventory(for: bottle)
+        XCTAssertTrue(rejected.isEmpty)
+        try files.removeItem(at: owned.appending(path: "redirect"))
+        try await manager.remove(refreshed, for: bottle)
+        XCTAssertFalse(files.fileExists(atPath: owned.path))
+        XCTAssertTrue(files.fileExists(atPath: external.path))
+    }
+
+    @MainActor
+    func testCleanupHonorsAgeAndReusesTheLatestGeneration() async throws {
+        let manager = RuntimeCacheManager.shared
+        let bottle = Bottle(bottleUrl: prefix, inFlight: true)
+        let key = RuntimeCacheManager.limitKey(for: bottle)
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        let game = prefix.appending(path: "demo.exe")
+        let base = prefix.appending(path: "drive_c/.macbottle/DXVKShaders")
+        let folders = ["a", "b"].map { base.appending(path: String(repeating: $0, count: 64)) }
+        for folder in folders {
+            try RuntimeCacheManager.prepare(folder, prefix: prefix, executable: game)
+            let url = folder.appending(path: "demo.dxvk.bin")
+            try Data().write(to: url)
+            let handle = try FileHandle(forWritingTo: url)
+            try handle.truncate(atOffset: 600 * 1_024 * 1_024)
+            try handle.close()
+        }
+        let future = Date().addingTimeInterval(172_800)
+        try await manager.trim(bottle, key: key, now: future)
+        UserDefaults.standard.set(1, forKey: key)
+        try await manager.trim(bottle, key: key)
+        let before = await manager.inventory(for: bottle)
+        XCTAssertEqual(before.count, 2)
+        try RuntimeCacheManager.prepare(folders[0], prefix: prefix, executable: game)
+        try await manager.trim(bottle, key: key, now: future)
+        let after = await manager.inventory(for: bottle)
+        XCTAssertEqual(after.map(\.generation), ["aaaaaaaaaa"])
+        try await manager.remove(XCTUnwrap(after.first), for: bottle)
+    }
+
+    @MainActor
+    func testReadAheadIsOptInAndCacheReportsDistinguishReuse() throws {
+        let bottle = Bottle(bottleUrl: prefix, inFlight: true)
+        let key = RuntimeCacheManager.readAheadKey(for: bottle)
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        let target = prefix.appending(path: "game.exe")
+        try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: 0x20b, to: target)
+        try writeDLL("DXVK_SHADER_CACHE_PATH", at: engine.dxvkFolder.appending(path: "x64/d3d11.dll"))
+        let route = RuntimeRoute.resolve(engine: engine, decision: nil, renderer: .dxvk, api: .d3d11)
+        let snapshot = RuntimeSnapshot(url: target, engine: engine, recipe: nil, route: route, settings: nil,
+                                       bottle: bottle.settings, args: [], frameLimit: nil, frameQueue: 0)
+        let runtime = LaunchRuntime(engine: engine, renderer: .dxvk, recipe: nil, snapshot: snapshot)
+        var env = ["DXVK_STATE_CACHE": "0"]
+        try DXVKGameConf.configureTrial(prefix: prefix, executable: target, asynchronous: false, environment: &env)
+        let folder = prefix.appending(path: "drive_c/.macbottle/DXVKShaders")
+            .appending(path: RuntimeSnapshot.trialCacheID(target))
+        try Data(repeating: 1, count: 8_192).write(to: folder.appending(path: "game.dxvk.bin"))
+        func report() throws -> RuntimeCacheReport {
+            let audit = RuntimeCacheAudit(prefix: prefix, runtime: runtime, environment: env, bottle: bottle)
+            return try XCTUnwrap(audit.finish()?.first { $0.name == "DXVK Shaders" })
+        }
+        XCTAssertNil(try report().readAheadBytes)
+        UserDefaults.standard.set(true, forKey: key)
+        let warm = try report()
+        XCTAssertEqual(warm.beforeBytes, 8_192)
+        XCTAssertEqual(warm.afterBytes, warm.beforeBytes)
+        XCTAssertEqual(warm.readAheadBytes, 8_192)
+    }
+}

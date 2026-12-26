@@ -740,3 +740,67 @@ outside the score panel. It cannot verify every frame.
 ```bash
 swift scripts/benchmarks/gravitymark-pixels.swift --light reference-directory candidate-directory
 ```
+
+## Isolated DXMT and Mullion comparisons
+
+Use the MacBottle CLI, a dedicated GravityMark 1.89 directory and a new output
+directory for each series. Set `mach9` to the unpacked Mach9 runtime's
+`wine.app` and keep the adjacent `bin` and `lib` links intact. Set `metalsharp`
+to `MetalSharp-Wine.app`. Mach9 trials target standalone x64 programs under
+FEX. They do not migrate an existing Steam bottle.
+
+The Mach9 0.9.0 runtime requires macOS 27. Its `wine.app` contains
+`Contents/SharedSupport/wine`. The 0.4.0 archive for macOS 26 uses an
+older layout and lacks the Mullion backend required for hybrid trials.
+The CLI checks the system version before creating a trial workspace.
+
+```sh
+"$cli" trial --engine-app "$mach9" --workspace "$out/dxmt" --backend mach9-dxmt "$gameExe" -- -d3d11
+python3 scripts/benchmarks/gravitymark-guard.py --compare d3d11 --run "$cli" "$mach9" "$metalsharp" "$gravity" "$out/d3d11"
+```
+
+The Mach9 rule selects DXMT for D3D11. For a D3D12 trial use
+`--backend mach9-mullion` and a D3D12 workload. That combination still routes
+D3D11 to DXMT. The legacy MetalSharp option `--backend dxmt` selects Mullion.
+The D3D11 series compares two complete runtime stacks. Differences in Wine
+or FEX can affect the result.
+
+Each series creates three pairs of isolated workspaces. Each pair runs once
+on a fresh prefix and once on the same prefix in reverse order. System
+caches may persist. Inspect `route.json`, `observation.json` and `stats.json` inside
+each run. A missing process, translator or renderer confirmation prevents
+a comparison. In `comparison.json`, deltas are candidate minus control.
+The final-frame pixel difference is a cue for visual inspection. It cannot
+detect transient rendering errors.
+
+### Comparing two Mullion revisions
+
+Use two local Mullion checkouts and two corresponding MetalSharp bundles.
+The offline report checks pinned upstream merge commits against each Git
+history and compares component hashes separately. A cherry-pick can have a
+different commit ID. Review the build provenance before attributing a change
+to a particular source revision.
+
+```sh
+python3 scripts/benchmarks/mullion-upstream.py "$srcA" "$srcB" --app "$first" --app "$second"
+python3 scripts/benchmarks/gravitymark-guard.py --compare upstream-d3d11 --run "$cli" "$first" "$second" "$gravity" "$out/upstream11"
+python3 scripts/benchmarks/gravitymark-guard.py --compare upstream --run "$cli" "$first" "$second" "$gravity" "$out/upstream12"
+```
+
+### Present pacing experiment
+
+The optional v8 build adapts the [Present fence gate](https://github.com/dttdrv/mullion/pull/688)
+and records [drawable acquisition waits](https://github.com/dttdrv/mullion/pull/677).
+Use the pinned allocator source and matching MetalSharp bundle required by
+the build scripts. Both arms use the same binary. Only the candidate enables
+`--present-gate`. The regular v8 build keeps its existing behavior.
+
+```sh
+bash scripts/benchmarks/build-mullion-allocator.sh "$metalsharp" "$src" "$out/allocator" --chunks-paced
+bash scripts/benchmarks/build-mullion-icb.sh "$metalsharp" "$src" "$out/bridge" "$out/allocator"
+paced="$out/bridge/MetalSharp-Wine.app"
+python3 scripts/benchmarks/gravitymark-guard.py --compare pacing --run "$cli" "$paced" "$paced" "$gravity" "$out/pacing"
+```
+
+Compare frame-time tails, drawable wait times, peak memory and screenshots
+together. These experiments do not update game recommendations.

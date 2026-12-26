@@ -155,3 +155,30 @@ final class ProgramRunLogStoreTests: XCTestCase {
         return try decoder.decode(BareIndex.self, from: data).runs
     }
 }
+
+extension ProgramRunLogStoreTests {
+    func testExcludingMeasurementSurvivesIndexReloadAndKeepsVisualReport() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let bottle = Bottle(bottleUrl: root, inFlight: true)
+        let store = ProgramRunLogStore.shared
+        defer { store.clearBottle(bottle) }
+        let url = root.appending(path: "game.exe")
+        let capture = try store.beginRun(programURL: url, bottle: bottle)
+        let run = capture.record
+        XCTAssertThrowsError(try store.excludeFromLearning(true, for: run))
+        store.finishRun(runID: run.id, exitCode: 0, confirmed: true)
+        try store.setVisualIssue(true, for: run)
+        let revision = store.revision
+        try store.excludeFromLearning(true, for: run)
+        XCTAssertGreaterThan(store.revision, revision)
+        let excluded = try XCTUnwrap(ProgramRunLogStore.history(url: url, bottle: bottle).first)
+        XCTAssertEqual(excluded.excludedFromLearning, true)
+        XCTAssertEqual(excluded.visualIssue, true)
+        try store.excludeFromLearning(false, for: run)
+        let restored = try XCTUnwrap(ProgramRunLogStore.history(url: url, bottle: bottle).first)
+        XCTAssertNil(restored.excludedFromLearning)
+        XCTAssertEqual(restored.visualIssue, true)
+    }
+}

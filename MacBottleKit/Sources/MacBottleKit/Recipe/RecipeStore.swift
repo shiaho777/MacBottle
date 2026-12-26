@@ -171,3 +171,122 @@ extension RecipeStore {
             ? witcherTwo : id
     }
 }
+
+public struct GameIdentity: Sendable, Hashable {
+    public enum Evidence: Sendable, Hashable {
+        case product, related, executable
+    }
+
+    public let recipe: Recipe
+    public let evidence: Evidence
+    public let product: String?
+    public let umuID: String?
+
+    private struct Catalog: Decodable {
+        let products: [String: String]
+    }
+
+    private static func resource<T: Decodable>(_ name: String, as type: T.Type) -> T? {
+        guard let url = Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Identities"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
+    private static let products = resource("umu", as: Catalog.self)?.products ?? [:]
+    private static let executables = resource("executables", as: [String: [String]].self) ?? [:]
+
+    public static func aliases(for id: String) -> [String] {
+        guard let umu = products[id.lowercased()] else { return [] }
+        return [umu] + products.compactMap { $0.value == umu && $0.key != id ? $0.key : nil }.sorted()
+    }
+
+    public static func identify(_ file: URL, recipes: [Recipe]) -> [Self] {
+        guard file.isFileURL, file.pathExtension.lowercased() == "exe",
+              readable(file, limit: Int.max) else { return [] }
+        let url = file.resolvingSymlinksInPath()
+        let ids = productIDs(url)
+        guard ids.count <= 1 else { return [] }
+        let product = ids.first
+        let umu = product.flatMap { products[$0] }
+        let name = url.lastPathComponent.lowercased()
+        return recipes.compactMap { recipe -> Self? in
+            let id = recipe.id.lowercased()
+            let match: Evidence
+            if let product {
+                if id == product {
+                    match = .product
+                } else if let umu, products[id] == umu {
+                    match = .related
+                } else {
+                    return nil
+                }
+            } else {
+                var names = executables[id] ?? []
+                if let main = recipe.mainExe { names.append(main.replacingOccurrences(of: "\\", with: "/")) }
+                names += (recipe.variants ?? []).filter { $0.source == .curated }.map(\.executable)
+                guard names.contains(where: { url.path.lowercased().hasSuffix("/" + $0.lowercased()) }),
+                      !["setup.exe", "launcher.exe", "game.exe", "steam.exe"].contains(name) else { return nil }
+                match = .executable
+            }
+            if (name == "b1_benchmark.exe") != (recipe.id == "steam.3132990") { return nil }
+            return Self(recipe: recipe, evidence: match, product: product, umuID: umu ?? products[id])
+        }.sorted { left, right in
+            if left.evidence != right.evidence { return left.evidence == .product }
+            return left.recipe.id < right.recipe.id
+        }
+    }
+
+    private static func readable(_ file: URL, limit: Int = 2_097_152) -> Bool {
+        guard let attrs = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+              attrs.isRegularFile == true, attrs.isSymbolicLink != true, let size = attrs.fileSize else { return false }
+        return size > 0 && size <= limit
+    }
+
+    private static func productIDs(_ file: URL) -> Set<String> {
+        if let library = SteamManifest.library(containing: file) {
+            let files = (try? FileManager.default.contentsOfDirectory(atPath: library.path)) ?? []
+            let matches = files.compactMap { name -> String? in
+                guard name.hasPrefix("appmanifest_"), name.hasSuffix(".acf"),
+                      let id = Int(name.dropFirst(12).dropLast(4)), id > 0,
+                      readable(library.appending(component: name)),
+                      let manifest = try? SteamManifest.read(in: library, appID: id),
+                      manifest.contains(file) else { return nil }
+                return "steam." + String(id)
+            }
+            return Set(matches)
+        }
+        var folder = file.deletingLastPathComponent()
+        for _ in 0..<7 {
+            if folder.path == "/" { break }
+            let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            var ids = Set<String>()
+            for name in files where name.hasPrefix("goggame-") && name.hasSuffix(".info") {
+                let id = String(name.dropFirst(8).dropLast(5))
+                let item = folder.appending(component: name)
+                guard UInt64(id) != nil, let metadata = json(item),
+                      String(describing: metadata["gameId"] ?? "") == id else { continue }
+                ids.insert("gog." + id)
+            }
+            let epic = folder.appending(path: ".egstore")
+            if files.contains(".egstore"), epic.resolvingSymlinksInPath().path == epic.path {
+                for name in (try? FileManager.default.contentsOfDirectory(atPath: epic.path)) ?? []
+                    where name.hasSuffix(".mancpn") {
+                    if let code = json(epic.appending(component: name))?["AppName"] as? String, !code.isEmpty {
+                        ids.insert("egs." + code.lowercased())
+                    }
+                }
+            }
+            if !ids.isEmpty { return ids }
+            if folder.lastPathComponent == "drive_c" || folder == FileManager.default.homeDirectoryForCurrentUser {
+                break
+            }
+            folder.deleteLastPathComponent()
+        }
+        return []
+    }
+
+    private static func json(_ url: URL) -> [String: Any]? {
+        guard readable(url), let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
+}

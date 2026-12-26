@@ -67,6 +67,7 @@ class Winetricks {
         ].joined(separator: " ")
 
         do {
+            try await BottleRecovery.shared.create(for: bottle, reason: .dependencies, label: command)
             try await TerminalLauncher.run(command: winetricksCmd)
         } catch {
             await MainActor.run {
