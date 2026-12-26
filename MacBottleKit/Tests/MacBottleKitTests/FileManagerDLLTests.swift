@@ -372,14 +372,19 @@ final class RuntimeRecoveryTests: XCTestCase {
     func testArmEngineRequiresATranslatorForIntelGuests() throws {
         let modules = engine.libraryRoot.appending(path: "Wine/lib/wine")
         try files.createDirectory(at: modules.appending(path: "aarch64-unix"), withIntermediateDirectories: true)
+        let canRunEngine = RuntimeRoute.host == .aarch64
+        XCTAssertEqual(engine.hostArchitecture, .aarch64)
         XCTAssertFalse(engine.requiresRosetta)
-        XCTAssertTrue(engine.supportsProgram(.arm64))
+        XCTAssertEqual(engine.supportsProgram(.arm64), canRunEngine)
         XCTAssertFalse(engine.supportsProgram(.x64))
+        XCTAssertFalse(engine.supportsProgram(.x32))
         let guest = modules.appending(path: "aarch64-windows")
         try files.createDirectory(at: guest, withIntermediateDirectories: true)
         try writeDLL("fex", at: guest.appending(path: "libarm64ecfex.dll"))
-        XCTAssertTrue(engine.supportsProgram(.x64))
+        XCTAssertEqual(engine.supportsProgram(.x64), canRunEngine)
         XCTAssertFalse(engine.supportsProgram(.x32))
+        try writeDLL("wow64", at: guest.appending(path: "libwow64fex.dll"))
+        XCTAssertEqual(engine.supportsProgram(.x32), canRunEngine)
     }
 
     func testRendererValidationRetryRepairAndRemoval() throws {
