@@ -176,7 +176,8 @@ public final class ProgramLaunchCoordinator {
     }
 
     @discardableResult
-    public func beginLaunch(programURL: URL, programName: String, bottle: Bottle) -> Bool {
+    public func beginLaunch(programURL: URL, programName: String, bottle: Bottle,
+                            waitForProcess: Bool = false) -> Bool {
         let key = Self.programKey(programURL)
         guard !launchingKeys.contains(key) else { return false }
         clearTask?.cancel()
@@ -185,8 +186,14 @@ public final class ProgramLaunchCoordinator {
         activeBottleURL = bottle.url
         lastErrorMessage = nil
         phase = .launching(programName: programName, bottleName: bottle.settings.name)
-        scheduleLaunchWatchdog(programURL: programURL, programName: programName)
+        if !waitForProcess { scheduleLaunchWatchdog(programURL: programURL, programName: programName) }
         return true
+    }
+
+    func observedProcess(programURL: URL) {
+        guard isLaunching(programURL: programURL), activeProgramURL == programURL else { return }
+        phase = .launched(programName: programURL.lastPathComponent)
+        scheduleClear(after: 2.5)
     }
 
     /// First-launch recipe provisioning can take minutes (winetricks).

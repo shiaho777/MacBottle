@@ -20,7 +20,8 @@ import Foundation
 import os.log
 
 extension Wine {
-    public static func prewarmBottle(_ bottle: Bottle, engine: (any WineEngine)? = nil) async throws {
+    public static func prewarmBottle(_ bottle: Bottle, engine: (any WineEngine)? = nil,
+                                     sync: [String: String] = [:]) async throws {
         let engine = engine ?? WineEngineRegistry.shared.current
         let engineID = buildID(for: engine)
         let gate = await MainActor.run { () -> String in
@@ -78,7 +79,7 @@ extension Wine {
             let process = try ProcessRunner.launch(
                 executable: engine.wineserverBinary,
                 arguments: ["-p"],
-                environment: constructWineServerEnvironment(for: bottle, engine: engine),
+                environment: constructWineServerEnvironment(for: bottle, environment: sync, engine: engine),
                 qualityOfService: .userInteractive
             )
             BottleProcessRegistry.shared.register(process, bottle: bottle)
@@ -106,10 +107,11 @@ extension Wine {
 
     public static func ensureBottleReady(
         _ bottle: Bottle,
-        engine: (any WineEngine)? = nil
+        engine: (any WineEngine)? = nil,
+        sync: [String: String] = [:]
     ) async {
         do {
-            try await prewarmBottle(bottle, engine: engine)
+            try await prewarmBottle(bottle, engine: engine, sync: sync)
         } catch {
             Logger.wineKit.warning(
                 "Bottle prewarm skipped: \(error.localizedDescription, privacy: .public)"

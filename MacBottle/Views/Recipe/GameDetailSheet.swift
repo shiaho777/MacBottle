@@ -462,7 +462,10 @@ struct GameDetailSheet: View {
         panel.canChooseFiles = true
         panel.allowedContentTypes = [UTType.exe]
         panel.directoryURL = bottle.url.appending(path: "drive_c")
-        if let mainExe = recipe.mainExe {
+        if let request = try? SteamLaunch(prefix: bottle.url, recipe: recipe),
+           let directory = request.installedDirectory, FileManager.default.fileExists(atPath: directory.path) {
+            panel.directoryURL = directory
+        } else if let mainExe = recipe.mainExe {
             let hint = bottle.url
                 .appending(path: "drive_c")
                 .appending(path: mainExe.replacingOccurrences(of: "\\", with: "/"))

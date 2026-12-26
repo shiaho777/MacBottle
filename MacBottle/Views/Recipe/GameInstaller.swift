@@ -172,6 +172,9 @@ final class GameInstaller {
 
     func registerMainExecutable(_ exeURL: URL, bottle: Bottle) {
         do {
+            if recipe.installer == .steam, SteamLibraryMarker.isMarked(bottle) {
+                _ = try SteamLaunch(prefix: bottle.url, recipe: recipe, game: exeURL)
+            }
             let winPath = WinePath.windowsPath(for: exeURL, inBottle: bottle.url)
             let game = InstalledGame(
                 recipeID: recipe.id,
@@ -277,47 +280,14 @@ final class GameInstaller {
         progress = nil
         statusDetail = String(localized: "game.install.launchingSteamControlPlane")
 
-        let steamExe = bottle.url
-            .appending(path: "drive_c")
-            .appending(path: "Program Files (x86)")
-            .appending(path: "Steam")
-            .appending(path: "Steam.exe")
-        let steamExeAlt = steamExe.deletingLastPathComponent().appending(path: "steam.exe")
-        let steamExe64 = bottle.url
-            .appending(path: "drive_c")
-            .appending(path: "Program Files")
-            .appending(path: "Steam")
-            .appending(path: "Steam.exe")
-        let steamExe64Alt = steamExe64.deletingLastPathComponent().appending(path: "steam.exe")
-        let launchURL = [steamExe, steamExeAlt, steamExe64, steamExe64Alt]
-            .first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
-            ?? steamExeAlt
-
-        var launchArgs: [String] = []
-        if let appID = SteamAppID.parse(fromRecipeID: recipe.id) {
-            launchArgs = ["-applaunch", String(appID)]
-        }
-
-        Task.detached(priority: .userInitiated) {
-            do {
-                try await Wine.runProgram(
-                    at: launchURL,
-                    args: launchArgs,
-                    bottle: bottle,
-                    environment: ["WINEDEBUG": "-all"],
-                    autoSelectEngine: false
-                )
-            } catch {
-                Logger.wineKit.error(
-                    "GameInstaller: Steam process ended with error: \(error.localizedDescription)"
-                )
+        do {
+            guard let request = try SteamLaunch(prefix: bottle.url, recipe: recipe) else {
+                throw CocoaError(.fileNoSuchFile)
             }
-        }
-
-        if SteamAppID.parse(fromRecipeID: recipe.id) != nil {
+            try request.requestInstall(in: bottle)
             statusDetail = String(localized: "game.install.steamControlPlaneNote")
-        } else {
-            statusDetail = String(localized: "game.install.steamSeededNote")
+        } catch {
+            fail(error.localizedDescription)
         }
     }
 

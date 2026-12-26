@@ -50,17 +50,28 @@ extension Program {
         }
     }
 
+    @discardableResult
     public func launchWithProgress(recipe: Recipe? = nil, replay: LaunchRuntime? = nil,
-                                   forceNativeJava: Bool = false) async throws {
+                                   forceNativeJava: Bool = false,
+                                   metalSharp: MetalSharpSelection? = nil,
+                                   alternative: CompatibilityOption? = nil) async throws -> Int32 {
         let coordinator = ProgramLaunchCoordinator.shared
-        guard coordinator.beginLaunch(programURL: url, programName: name, bottle: bottle) else {
+        let attached = recipe ?? settings.recipeID.flatMap { RecipeStore.shared.recipe(id: $0) }
+        let usesSteam = (replay?.recipe ?? attached)?.installer == .steam && SteamLibraryMarker.isMarked(bottle)
+        let isolated = (replay.map { $0.metalSharp } ?? (metalSharp ?? settings.metalSharp)) != nil
+        let wait = settings.launchMode == .file && !forceNativeJava && !settings.useNativeJava
+            && ((isolated && alternative == nil) || usesSteam)
+        guard coordinator.beginLaunch(programURL: url, programName: name, bottle: bottle,
+                                      waitForProcess: wait) else {
             coordinator.noteAlreadyLaunching(programName: name)
-            return
+            return -1
         }
         do {
             let status = try await launchAndWait(replay: replay, reportProgress: true,
-                                                 forceNativeJava: forceNativeJava, recipe: recipe)
+                                                 forceNativeJava: forceNativeJava, recipe: recipe,
+                                                 metalSharp: metalSharp, alternative: alternative)
             coordinator.completeLaunch(programURL: url, programName: name, exitCode: status)
+            return status
         } catch {
             coordinator.finishLaunchFailure(programURL: url, programName: name, message: error.localizedDescription)
             throw error
@@ -69,7 +80,9 @@ extension Program {
 
     public func launchAndWait(extraArguments: [String] = [], replay: LaunchRuntime? = nil,
                               reportProgress: Bool = false, forceNativeJava: Bool = false,
-                              recipe explicitRecipe: Recipe? = nil) async throws -> Int32 {
+                              recipe explicitRecipe: Recipe? = nil,
+                              metalSharp requested: MetalSharpSelection? = nil,
+                              alternative: CompatibilityOption? = nil) async throws -> Int32 {
         let mode = settings.launchMode
         let raw = mode == .command ? settings.launchCommand : settings.arguments
         let parsed = ShellArgumentParser.parse(raw)
@@ -84,6 +97,21 @@ extension Program {
         let bottle = bottle
         let name = name
         let bottleName = bottle.settings.name
+        if let alternative {
+            guard mode == .file, !settings.useNativeJava, replay == nil, requested == nil,
+                  !forceNativeJava, !alternative.engineID.isEmpty else {
+                throw CocoaError(.featureUnsupported)
+            }
+        }
+        if alternative == nil, let selection = replay.map({ $0.metalSharp }) ?? (requested ?? settings.metalSharp),
+           !forceNativeJava, mode == .file, requested != nil || !settings.useNativeJava || replay != nil {
+            var options = settings
+            options.metalSharp = selection
+            let request = MetalSharpRequest(settings: options, recipe: recipe, environment: environment, replay: replay)
+            return try await Task.detached(priority: .userInitiated) {
+                try await selection.launch(target: url, arguments: args, bottle: bottle, request: request)
+            }.value
+        }
         if mode == .file, settings.useNativeJava || forceNativeJava, replay == nil {
             return try await launchNativeJava(arguments: args, environment: environment)
         }
@@ -108,7 +136,7 @@ extension Program {
             do {
                 engine = try LaunchEnginePolicy.resolve(program: url, bottle: bottle, recipe: recipe,
                                                         engineID: engineID, replay: replay,
-                                                        arguments: args)
+                                                        arguments: args, override: alternative)
             } catch {
                 await ProgramRunLogStore.recordPreparationFailure(url: url, bottle: bottle,
                                                                   message: error.localizedDescription)

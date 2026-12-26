@@ -1,0 +1,38 @@
+--- a/src/d3d12/d3d12_texture.cpp
++++ b/src/d3d12/d3d12_texture.cpp
+@@ -2227,5 +2227,7 @@
+ MTLD3D12Device::PoolTexture(const WMTTextureInfo &info, Rc<TextureAllocation> &&allocation, uint64_t size) {
+   static const uint64_t limit = std::min<uint64_t>(512ull << 20, memory::Limit(GetMTLDevice()) / 16);
+-  if (size > limit || memory::Short(GetMTLDevice()))
++  static const bool chunks = env::getEnvVar("MACBOTTLE_MULLION_ICB_CHUNKS") == "1";
++  const uint64_t budget = chunks ? std::min<uint64_t>(limit, 128ull << 20) : limit;
++  if (size > budget || memory::Short(GetMTLDevice()))
+     return false;
+   std::vector<Rc<TextureAllocation>> freed;
+@@ -2236,5 +2238,5 @@
+     texture_pool_bytes_ += size;
+     PooledMemory(size);
+-    while (texture_pool_bytes_ > limit) {
++    while (texture_pool_bytes_ > budget) {
+       texture_pool_bytes_ -= texture_pool_.front().size;
+       PooledMemory(-int64_t(texture_pool_.front().size));
+--- a/src/d3d12/d3d12_buffer.cpp
++++ b/src/d3d12/d3d12_buffer.cpp
+@@ -105,4 +105,7 @@
+       if (trace)
+         WARN("MacBottle committed bytes=", length, " heapType=", unsigned(heap_props_.Type), " flags=", unsigned(desc_.Flags));
++      static const bool chunks = env::getEnvVar("MACBOTTLE_MULLION_ICB_CHUNKS") == "1";
++      if (chunks && length >= (64ull << 20))
++        device_->AgeTexturePool(250);
+     }
+     buffer = new Buffer(length, device_->GetMTLDevice());
+--- a/src/d3d12/d3d12_heap.cpp
++++ b/src/d3d12/d3d12_heap.cpp
+@@ -99,4 +99,7 @@
+     info.type = WMTHeapTypePlacement;
+ 
++    static const bool chunks = env::getEnvVar("MACBOTTLE_MULLION_ICB_CHUNKS") == "1";
++    if (chunks && info.size >= (64ull << 20))
++      device_->AgeTexturePool(250);
+     auto fits = [&] { return memory::Admit(device_->GetMTLDevice(), [&] { return uint64_t(info.size); }); };
+     if (!fits() && (device_->AgeTexturePool(0), !fits()))

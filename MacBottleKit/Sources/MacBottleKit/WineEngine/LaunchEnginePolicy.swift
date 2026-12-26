@@ -42,6 +42,7 @@ public enum LaunchEnginePolicy {
         public let recipeRenderer: RecipeRenderer?
         public let bottlePinned: Bool
         public internal(set) var graphicsAPI: DXVersion?
+        var option: CompatibilityOption?
     }
 
     /// What `applyForLaunch` decided and which engine the launch must
@@ -134,35 +135,60 @@ public enum LaunchEnginePolicy {
         ])
     }
 
+    private static func pin(_ value: String?) -> String? {
+        guard let raw = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty, raw != autoEngineToken else { return nil }
+        return raw
+    }
+
     static func resolve(program: URL, bottle: Bottle, recipe: Recipe?, engineID: String?,
-                        replay: LaunchRuntime?, arguments: [String] = []) throws -> AppliedLaunch {
+                        replay: LaunchRuntime?, arguments: [String] = [],
+                        override: CompatibilityOption? = nil) throws -> AppliedLaunch {
         let settings = bottle.settingsSnapshot
-        let pin = settings.engineID?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let bottleID = pin == autoEngineToken || pin?.isEmpty == true ? nil : pin
-        guard let id = replay?.engineID ?? engineID ?? bottleID else {
-            let selected = applyForLaunch(executable: program, recipe: recipe, bottleDXVKEnabled: settings.dxvk,
-                                          activate: false, arguments: arguments)
-            let architecture = selected.decision.importProfile?.architecture
-            let needsD3D12 = selected.decision.graphicsAPI == .d3d12
-            let compatible = selected.engine.supportsProgram(architecture)
-            if autoSelectEnabled && (!compatible || (needsD3D12 && !selected.engine.canRunD3D12(for: architecture))) {
-                let engines = [WineEngineRegistry.shared.current] + WineEngineCatalog.allEngines()
-                if let other = engines.first(where: {
-                    $0.isInstalled() && $0.supportsProgram(architecture)
-                        && (!needsD3D12 || $0.canRunD3D12(for: architecture))
-                }) {
-                    let resolved = decision(selected.decision, reportingActualEngineID: other.identifier)
-                    return AppliedLaunch(decision: resolved, engine: other)
-                }
+        let automatic = autoSelectEnabled
+        let explicit = replay?.engineID ?? pin(engineID) ?? pin(settings.engineID)
+        let fixed = explicit ?? (automatic ? nil : WineEngineRegistry.shared.current.identifier)
+        if fixed == nil || override != nil {
+            let options = try ProgramSettings.saved(for: program, bottle: bottle.url) ?? ProgramSettings()
+            let planner = CompatibilityPlanner.make(url: program, bottle: settings, settings: options,
+                                                    recipe: recipe, arguments: arguments)
+            let history = ProgramRunLogStore.history(url: program, bottle: bottle)
+            var engines = planner.engines
+            var choices = planner.ranked(engines: engines, history: history)
+            if override == nil, planner.meetsMinimum,
+               planner.decision.engineID == WineEngineCatalog.d3dMetalIdentifier,
+               !engines.contains(where: { $0.identifier == planner.decision.engineID && $0.isInstalled() }),
+               choices.first?.source != .verified, choices.first?.source != .measured,
+               let installed = try? WineEngineCatalog.ensureD3DMetalEngine() {
+                engines.insert(installed, at: 0)
+                choices = planner.ranked(engines: engines, history: history)
             }
-            try selected.engine.checkProgram(architecture)
-            return selected
+            let option = override.map { requested in
+                choices.first {
+                    $0.engineID == requested.engineID && $0.build == requested.build
+                        && $0.renderer == requested.renderer
+                }
+            } ?? choices.first
+            guard let option, let engine = engines.first(where: {
+                $0.identifier == option.engineID && $0.isInstalled() && Wine.buildID(for: $0) == option.build
+                    && $0.supportsProgram(planner.decision.importProfile?.architecture)
+            }) else {
+                throw planner.unavailable(engines: engines, stale: override != nil)
+            }
+            var result = Decision(engineID: option.engineID, reason: option.source.rawValue,
+                                  importProfile: planner.decision.importProfile, recipeRenderer: recipe?.renderer,
+                                  bottlePinned: override != nil, graphicsAPI: planner.decision.graphicsAPI)
+            result.option = override == nil ? option : option.selectedManually
+            return AppliedLaunch(decision: result, engine: engine)
         }
+        guard let id = fixed else { throw CocoaError(.fileNoSuchFile) }
         if id == WineEngineCatalog.d3dMetalIdentifier, replay == nil, engineID == nil,
            !WineEngineCatalog.d3dMetalEngine().isInstalled(), canInstallD3DMetalEngine() {
             _ = try WineEngineCatalog.ensureD3DMetalEngine()
         }
-        guard let engine = WineEngineCatalog.engine(id: id), engine.isInstalled() else {
+        let current = WineEngineRegistry.shared.current
+        let selected = current.identifier == id ? current : WineEngineCatalog.engine(id: id)
+        guard let engine = selected, engine.isInstalled() else {
             throw NSError(domain: "MacBottle.Runtime", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: String(format: String(localized: "runtime.missing %@"), id)
             ])
@@ -175,9 +201,13 @@ public enum LaunchEnginePolicy {
         }
         let profile = PEImportScanner.scan(url: program)
         let api = graphicsAPI(profile: profile, recipe: recipe, arguments: arguments)
-        let decision = Decision(engineID: id, reason: "Program selection", importProfile: profile,
+        var decision = Decision(engineID: id, reason: "Program selection", importProfile: profile,
                                 recipeRenderer: recipe?.renderer, bottlePinned: true, graphicsAPI: api)
-        try engine.checkProgram(decision.importProfile?.architecture)
+        try engine.checkProgram(profile?.architecture)
+        let options = try ProgramSettings.saved(for: program, bottle: bottle.url) ?? ProgramSettings()
+        let planner = CompatibilityPlanner(url: program, bottle: settings, settings: options,
+                                           recipe: recipe, arguments: arguments, decision: decision)
+        decision.option = try planner.manual(engine, replay: replay)
         return AppliedLaunch(decision: decision, engine: engine)
     }
 
@@ -354,5 +384,260 @@ extension LaunchRuntime {
             if metal, detected == .d3dmetal { return .d3dmetal }
             return dxvkDefault && useDXVK ? .dxvk : nil
         }
+    }
+}
+
+public struct CompatibilityOption: Hashable, Sendable {
+    public enum Source: String, Codable, Sendable {
+        case manual, verified, measured, recipe, detected, standard
+    }
+
+    public let engineID: String
+    public let build: String
+    public let renderer: RecipeRenderer?
+    public let graphics: GraphicsBackend
+    public let source: Source
+    public let successes: Int
+    public let performance: RuntimePerformance?
+
+    public func matches(_ runtime: LaunchRuntime?) -> Bool {
+        runtime?.buildID == build && runtime?.renderer == renderer
+    }
+}
+
+struct CompatibilityPlanner {
+    let url: URL
+    let bottle: BottleSettings
+    let settings: ProgramSettings
+    let recipe: Recipe?
+    let arguments: [String]
+    let decision: LaunchEnginePolicy.Decision
+
+    private struct Pair: Hashable {
+        let engine: String
+        let renderer: RecipeRenderer?
+    }
+
+    private struct Evidence {
+        var rejected = false
+        var lastFailed: Bool?
+        var history = PerformanceHistory()
+        var lastSuccess = Date.distantPast
+
+        mutating func include(_ run: ProgramRunRecord) {
+            if run.visualIssue == true { rejected = true }
+            guard run.exitCode != 137, run.exitCode != 143, run.exitCode != 130, run.exitCode != nil,
+                  run.visualIssue != true else { return }
+            let scope = run.verificationScope
+            guard scope != .unverified else { return }
+            if let observed = run.observation?.graphics, let configured = run.runtime?.snapshot?.route.graphics,
+               observed != configured, configured != .engineDefault, scope != .failed { return }
+            if lastFailed == nil { lastFailed = scope == .failed }
+            history.record(run, success: scope != .failed)
+            guard scope != .failed else { return }
+            lastSuccess = max(lastSuccess, run.startedAt)
+        }
+    }
+
+    private func collect(_ history: [ProgramRunRecord], engines: [any WineEngine]) -> [Pair: Evidence] {
+        var results: [Pair: Evidence] = [:]
+        var checks: [LaunchRuntime: Bool] = [:]
+        for run in history.sorted(by: { $0.startedAt > $1.startedAt }) {
+            guard run.status != .running, let runtime = run.runtime, runtime.metalSharp == nil,
+                  let snapshot = runtime.snapshot, snapshot.route.api == decision.graphicsAPI,
+                  let engine = engines.first(where: { $0.identifier == runtime.engineID }) else { continue }
+            if checks[runtime] == nil {
+                checks[runtime] = runtime.matches(engine: engine)
+                    && snapshot.matchesSettings(settings, url: url, bottle: bottle, arguments: arguments)
+                    && snapshot.matchesFiles(url: url, engine: engine, recipe: recipe)
+            }
+            guard checks[runtime] == true else { continue }
+            let key = Pair(engine: runtime.engineID, renderer: runtime.renderer)
+            results[key, default: Evidence()].include(run)
+        }
+        return results
+    }
+
+    private func measurements() -> [Recipe.Measurement] {
+        guard RuntimeSnapshot.chipName != "unknown", let rows = recipe?.measurements, !rows.isEmpty,
+              let version = RuntimeSnapshot.version(of: url, recipe: recipe) else { return [] }
+        return rows.filter {
+            $0.gameVersion == version && $0.system == RuntimeSnapshot.systemVersion
+                && $0.chip == RuntimeSnapshot.chipName
+        }
+    }
+
+    var meetsMinimum: Bool {
+        guard let recipe else { return true }
+        let version = recipe.minMacOS.split(separator: ".").compactMap { Int($0) }
+        guard version.count >= 2 else { return false }
+        let minimum = OperatingSystemVersion(majorVersion: version[0], minorVersion: version[1],
+                                             patchVersion: version.count > 2 ? version[2] : 0)
+        return ProcessInfo.processInfo.isOperatingSystemAtLeast(minimum)
+    }
+
+    func ranked(engines: [any WineEngine], history: [ProgramRunRecord]) -> [CompatibilityOption] {
+        guard meetsMinimum else { return [] }
+        let profile = decision.importProfile
+        let api = decision.graphicsAPI
+        let arch = profile?.architecture
+        var ids = Set<String>()
+        let available = engines.filter {
+            $0.isInstalled() && $0.supportsProgram(arch) && ids.insert($0.identifier).inserted
+        }
+        let evidence = collect(history, engines: available)
+        let verified = evidence.filter { $0.value.lastFailed == false && !$0.value.rejected }
+        let series = PerformanceHistory.commonSeries(verified.values.map(\.history))
+        let metrics = evidence.mapValues { $0.history.summary(comparing: series) }
+        let tested = measurements()
+        let dxvk = RuntimeLaunchOptimizer.effectiveDXVKEnabled(
+            profile: RuntimeLaunchOptimizer.profile(forExecutableAt: url), bottleDXVKEnabled: bottle.dxvk
+        )
+        var options: [CompatibilityOption] = []
+        var seen = Set<Pair>()
+        func add(_ engine: any WineEngine, _ renderer: RecipeRenderer?, _ source: CompatibilityOption.Source) {
+            let pair = Pair(engine: engine.identifier, renderer: renderer)
+            guard !seen.contains(pair), evidence[pair]?.rejected != true else { return }
+            if let renderer {
+                guard api.map(GraphicsBackend(renderer).supportedAPIs.contains) != false,
+                      LaunchRuntime.renderer(requested: renderer, engine: engine, dxvkDefault: false,
+                                             detected: nil, api: api, architecture: arch) == renderer else { return }
+            } else if api == .d3d12 && !engine.hasBuiltinD3D12(for: arch) && settings.allowEngineDefault != true {
+                return
+            }
+            seen.insert(pair)
+            let route = RuntimeRoute.resolve(engine: engine, decision: decision, renderer: renderer, api: api)
+            options.append(CompatibilityOption(engineID: engine.identifier, build: Wine.buildID(for: engine),
+                                               renderer: renderer, graphics: route.graphics, source: source,
+                                               successes: metrics[pair]?.completions ?? 0,
+                                               performance: metrics[pair]))
+        }
+
+        let ranked = metrics.filter { verified[$0.key] != nil }.sorted { lhs, rhs in
+            let (left, right) = (lhs.value, rhs.value)
+            if let preferred = left.preferred(over: right) { return preferred }
+            let lastLeft = verified[lhs.key]?.lastSuccess ?? .distantPast
+            let lastRight = verified[rhs.key]?.lastSuccess ?? .distantPast
+            if lastLeft != lastRight { return lastLeft > lastRight }
+            if lhs.key.engine != rhs.key.engine { return lhs.key.engine < rhs.key.engine }
+            return (lhs.key.renderer?.rawValue ?? "") < (rhs.key.renderer?.rawValue ?? "")
+        }
+        for (pair, _) in ranked {
+            if let engine = available.first(where: { $0.identifier == pair.engine }) {
+                add(engine, pair.renderer, .verified)
+            }
+        }
+        for row in tested {
+            if let engine = available.first(where: { Wine.buildID(for: $0) == row.engineBuild }) {
+                add(engine, row.renderer, .measured)
+            }
+        }
+        if let recipe {
+            for engine in available { add(engine, recipe.renderer, .recipe) }
+        }
+        if let profile, !profile.graphicsAPIs.isEmpty {
+            for engine in available {
+                let choice = LaunchRuntime.renderer(requested: profile.preferredRenderer, engine: engine,
+                                                    dxvkDefault: dxvk, detected: profile.preferredRenderer,
+                                                    api: api, architecture: arch)
+                if let choice { add(engine, choice, .detected) }
+            }
+        }
+        if let api, profile?.graphicsAPIs.isEmpty == false || recipe != nil {
+            for engine in available {
+                for renderer: RecipeRenderer in [.d3dmetal, .dxmt, .dxvk, .vkd3d, .moltenvk]
+                    where GraphicsBackend(renderer).supportedAPIs.contains(api) {
+                    add(engine, renderer, .detected)
+                }
+                if api == .d3d12, engine.hasBuiltinD3D12(for: arch) { add(engine, nil, .detected) }
+            }
+        }
+        for engine in available {
+            let choice = LaunchRuntime.renderer(requested: recipe?.renderer, engine: engine, dxvkDefault: dxvk,
+                                                detected: profile?.preferredRenderer, api: api, architecture: arch)
+            add(engine, choice, .standard)
+        }
+        for engine in available {
+            if api == nil || api.map(GraphicsBackend.wined3d.supportedAPIs.contains) == true {
+                add(engine, .wined3d, .standard)
+            }
+            add(engine, nil, .standard)
+        }
+        return options.sorted {
+            func failed(_ option: CompatibilityOption) -> Bool {
+                evidence[Pair(engine: option.engineID, renderer: option.renderer)]?.lastFailed == true
+            }
+            return !failed($0) && failed($1)
+        }
+    }
+}
+
+extension CompatibilityOption {
+    var selectedManually: Self {
+        Self(engineID: engineID, build: build, renderer: renderer, graphics: graphics,
+             source: .manual, successes: successes, performance: performance)
+    }
+
+    public static func alternatives(url: URL, bottle: Bottle, recipe: Recipe?,
+                                    settings: ProgramSettings, extraArguments: [String] = []) -> [Self] {
+        guard settings.launchMode == .file, !settings.useNativeJava else { return [] }
+        let args = ShellArgumentParser.parse(settings.arguments) + extraArguments
+        let planner = CompatibilityPlanner.make(url: url, bottle: bottle.settingsSnapshot, settings: settings,
+                                                recipe: recipe, arguments: args)
+        let history = ProgramRunLogStore.history(url: url, bottle: bottle)
+        return planner.ranked(engines: planner.engines, history: history)
+    }
+}
+
+extension CompatibilityPlanner {
+    static func make(url: URL, bottle: BottleSettings, settings: ProgramSettings, recipe: Recipe?,
+                     arguments: [String]) -> Self {
+        let decision = LaunchEnginePolicy.decide(executable: url, recipe: recipe, bottleDXVKEnabled: bottle.dxvk,
+                                                 arguments: arguments)
+        return Self(url: url, bottle: bottle, settings: settings, recipe: recipe,
+                    arguments: arguments, decision: decision)
+    }
+
+    var engines: [any WineEngine] {
+        let all = [WineEngineRegistry.shared.current] + WineEngineCatalog.allEngines()
+        return all.sorted { $0.identifier == decision.engineID && $1.identifier != decision.engineID }
+    }
+
+    func manual(_ engine: any WineEngine, replay: LaunchRuntime?) throws -> CompatibilityOption {
+        let dxvk = RuntimeLaunchOptimizer.effectiveDXVKEnabled(
+            profile: RuntimeLaunchOptimizer.profile(forExecutableAt: url), bottleDXVKEnabled: bottle.dxvk
+        )
+        let renderer = try replay.map { $0.renderer } ?? LaunchRuntime.plannedRenderer(
+            requested: recipe?.renderer, engine: engine, dxvkDefault: dxvk,
+            graphics: (decision.importProfile, decision.graphicsAPI),
+            allowEngineDefault: settings.allowEngineDefault == true
+        )
+        let route = RuntimeRoute.resolve(engine: engine, decision: decision, renderer: renderer,
+                                         api: decision.graphicsAPI)
+        return CompatibilityOption(engineID: engine.identifier, build: Wine.buildID(for: engine),
+                                   renderer: renderer, graphics: route.graphics, source: .manual, successes: 0,
+                                   performance: nil)
+    }
+
+    func unavailable(engines: [any WineEngine], stale: Bool) -> NSError {
+        if !meetsMinimum, let minimum = recipe?.minMacOS {
+            let format = String(localized: "compat.minimum %@", defaultValue: "This recipe requires macOS %@ or later.")
+            return NSError(domain: "MacBottle.Runtime", code: 6, userInfo: [
+                NSLocalizedDescriptionKey: String(format: format, minimum)
+            ])
+        }
+        let installed = engines.filter { $0.isInstalled() }
+        let arch = decision.importProfile?.architecture
+        if !stale, let engine = installed.first, !installed.contains(where: { $0.supportsProgram(arch) }) {
+            do { try engine.checkProgram(arch) } catch { return error as NSError }
+        }
+        if !stale, decision.graphicsAPI == .d3d12,
+           let engine = installed.first(where: { $0.supportsProgram(arch) }),
+           !installed.contains(where: { $0.supportsProgram(arch) && $0.canRunD3D12(for: arch) }) {
+            return LaunchEnginePolicy.unsupportedD3D12(engine: engine, architecture: arch)
+        }
+        let message = String(localized: "compat.unavailable",
+                             defaultValue: "No compatible choice remains. Check installed engines and visual reports.")
+        return NSError(domain: "MacBottle.Runtime", code: 5, userInfo: [NSLocalizedDescriptionKey: message])
     }
 }

@@ -225,8 +225,15 @@ public actor RecipeProvisioner {
 
         let bottleKey = ProgramRunLogStore.bottleKey(for: bottle)
         var record: RecipeProvisioningRecord
-        if let existing = store.record(bottleKey: bottleKey, recipeID: recipe.id),
-           existing.fingerprint == plan.fingerprint {
+        var saved = store.record(bottleKey: bottleKey, recipeID: recipe.id)
+        if saved == nil, recipe.id == RecipeStore.witcherTwo,
+           var legacy = store.record(bottleKey: bottleKey, recipeID: RecipeStore.witcherLegacy),
+           legacy.fingerprint == plan.fingerprint {
+            legacy.recipeID = recipe.id
+            try store.save(legacy, bottleKey: bottleKey)
+            saved = legacy
+        }
+        if let existing = saved, existing.fingerprint == plan.fingerprint {
             record = existing
         } else {
             record = RecipeProvisioningRecord(

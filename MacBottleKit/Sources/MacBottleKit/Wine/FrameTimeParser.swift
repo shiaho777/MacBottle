@@ -102,7 +102,8 @@ public enum FrameTimeParser {
             averageMilliseconds: average,
             p50Milliseconds: p50,
             p95Milliseconds: p95,
-            onePercentLowFPS: slowAverage > 0 ? 1_000 / slowAverage : 0
+            onePercentLowFPS: slowAverage > 0 ? 1_000 / slowAverage : 0,
+            p99Milliseconds: percentile(sorted, 0.99)
         )
     }
 
@@ -568,5 +569,281 @@ private final class MetalFrameXMLReader: NSObject, XMLParserDelegate {
             data.lastStart = start
         }
         layerData[key] = data
+    }
+}
+
+public struct RuntimePerformance: Codable, Sendable, Hashable {
+    public struct Frames: Codable, Sendable, Hashable {
+        public let source: String
+        public let sessions: Int
+        public let p95: Double
+        public let p99: Double
+        public let onePercentLowFPS: Double
+
+        public let recentCostMilliseconds: Double?
+
+        public var medianCostMilliseconds: Double {
+            0.3 * p95 + 0.4 * p99 + 0.3 * (1_000 / onePercentLowFPS)
+        }
+
+        public var costMilliseconds: Double {
+            max(medianCostMilliseconds, recentCostMilliseconds ?? 0)
+        }
+    }
+
+    public let attempts: Int
+    public let starts: Int
+    public let crashes: Int
+    public let completions: Int
+    public let frames: Frames?
+    public let compared: Bool
+
+    public var crashRate: Double { Double(crashes) / Double(max(1, attempts)) }
+    public var startupRate: Double { Double(starts) / Double(max(1, attempts)) }
+    var completionRate: Double { Double(completions) / Double(max(1, attempts)) }
+
+    func preferred(over other: Self) -> Bool? {
+        if crashRate != other.crashRate { return crashRate < other.crashRate }
+        if startupRate != other.startupRate { return startupRate > other.startupRate }
+        if completionRate != other.completionRate { return completionRate > other.completionRate }
+        if compared != other.compared { return compared }
+        if compared, let frames, let right = other.frames, frames.costMilliseconds != right.costMilliseconds {
+            return frames.costMilliseconds < right.costMilliseconds
+        }
+        if completions != other.completions { return completions > other.completions }
+        return nil
+    }
+}
+
+struct PerformanceHistory {
+    struct Series: Hashable {
+        let source: String
+        let process: String?
+        let target: Int
+        let limit: Int?
+
+        var order: String { "\(source)/\(process ?? "")/\(target)/\(limit ?? 0)" }
+    }
+
+    private var attempts = 0
+    private var starts = 0
+    private var crashes = 0
+    private var completions = 0
+    private var series: [Series: [FrameTimeParser.Stats]] = [:]
+
+    mutating func record(_ run: ProgramRunRecord, success: Bool) {
+        guard attempts < 12 else { return }
+        attempts += 1
+        let display = run.metalFrameTrace
+        if success || (run.frameStats?.sampleCount ?? 0) >= 100 || (display?.stats.sampleCount ?? 0) >= 100 {
+            starts += 1
+        }
+        if run.crashDetected == true { crashes += 1 }
+        guard success else { return }
+        completions += 1
+        let limit = run.runtime?.snapshot?.frameLimit
+        append(display?.stats, source: "metalTrace", process: display?.processName, limit: limit)
+        append(run.frameStats, source: "program", process: nil, limit: limit)
+    }
+
+    private mutating func append(_ stats: FrameTimeParser.Stats?, source: String, process: String?, limit: Int?) {
+        guard let stats, stats.source == source, let target = stats.targetFPS, target > 0,
+              let seconds = stats.measuredSeconds, seconds.isFinite, seconds > 0,
+              stats.sampleCount >= 300, seconds >= 5 || stats.sampleCount >= 1_200,
+              let p99 = stats.p99Milliseconds, p99 >= stats.p95Milliseconds,
+              [stats.p95Milliseconds, p99, stats.onePercentLowFPS, 1_000 / stats.onePercentLowFPS]
+                .allSatisfy({ $0 > 0 && $0.isFinite }) else { return }
+        let key = Series(source: source, process: process, target: target, limit: limit)
+        series[key, default: []].append(stats)
+    }
+
+    private var qualified: [Series] {
+        series.compactMap { $0.value.count >= 2 ? $0.key : nil }
+    }
+
+    static func commonSeries(_ histories: [Self]) -> Series? {
+        var support: [Series: Int] = [:]
+        for history in histories {
+            for key in history.qualified { support[key, default: 0] += 1 }
+        }
+        return support.filter { $0.value >= 2 }.sorted {
+            if $0.value != $1.value { return $0.value > $1.value }
+            return $0.key.order < $1.key.order
+        }.first?.key
+    }
+
+    func summary(comparing key: Series?) -> RuntimePerformance {
+        let compared = key.map { qualified.contains($0) } ?? false
+        let selected = compared ? key : qualified.sorted { $0.order < $1.order }.first
+        let frames = selected.flatMap { key -> RuntimePerformance.Frames? in
+            guard let samples = series[key] else { return nil }
+            func median(_ values: [Double]) -> Double {
+                let sorted = values.sorted()
+                return sorted[(values.count - 1) / 2] * 0.5 + sorted[values.count / 2] * 0.5
+            }
+            func aggregate(_ runs: ArraySlice<FrameTimeParser.Stats>,
+                           recent: Double? = nil) -> RuntimePerformance.Frames {
+                .init(source: key.source, sessions: runs.count,
+                      p95: median(runs.map(\.p95Milliseconds)),
+                      p99: median(runs.compactMap(\.p99Milliseconds)),
+                      onePercentLowFPS: median(runs.map(\.onePercentLowFPS)),
+                      recentCostMilliseconds: recent)
+            }
+            let recent = samples.count > 3 ? aggregate(samples.prefix(3)).medianCostMilliseconds : nil
+            return aggregate(samples[...], recent: recent)
+        }
+        return RuntimePerformance(attempts: attempts, starts: starts, crashes: crashes,
+                                  completions: completions, frames: frames, compared: compared)
+    }
+}
+
+public struct MetalOverview: Codable, Hashable, Sendable {
+    public let processID: Int32?
+    public let fields: [String]
+    private static let limit = 8 * 1024 * 1024
+
+    public static var available: Bool {
+        ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27
+    }
+
+    public enum Signal: String, Hashable, Sendable, CaseIterable {
+        case cpu, gpu, memory
+    }
+
+    public var signals: [Signal] {
+        guard processID != nil else { return [] }
+        var groups = [String: [String: Double]]()
+        for field in fields {
+            guard let split = field.range(of: " = ", options: .backwards),
+                  let value = Double(field[split.upperBound...]), value.isFinite, value > 0 else { continue }
+            let path = field[..<split.lowerBound]
+            let name = path.split(separator: ".").last ?? ""
+            let key = name.lowercased().filter(\.isLetter)
+            let group = String(path.dropLast(name.count))
+            if key == "memorybudgetbytes" || key == "memoryusedbytes" || key == "footprintbytes" {
+                groups[group, default: [:]][key] = value
+                continue
+            }
+            for (suffix, scale) in [("ms", 1.0), ("us", 0.001), ("ns", 0.000001)] where key.hasSuffix(suffix) {
+                let metric = String(key.dropLast(suffix.count))
+                let names = ["cpu": "cpu", "cputime": "cpu", "cpuframetime": "cpu",
+                             "gpu": "gpu", "gputime": "gpu", "gpuframetime": "gpu",
+                             "frametime": "frame", "frameinterval": "frame"]
+                if let normalized = names[metric] {
+                    groups[group, default: [:]][normalized] = value * scale
+                }
+            }
+        }
+        var found = Set<Signal>()
+        for group in groups.values {
+            if let budget = group["memorybudgetbytes"], let used = group["memoryusedbytes"] ?? group["footprintbytes"],
+               used >= 0.9 * budget { found.insert(.memory) }
+            guard let frame = group["frame"], let cpu = group["cpu"], let gpu = group["gpu"],
+                  max(cpu, gpu) >= frame * 0.8 else { continue }
+            if gpu >= cpu * 1.2 { found.insert(.gpu) }
+            if cpu >= gpu * 1.2 { found.insert(.cpu) }
+        }
+        return Signal.allCases.filter { found.contains($0) }
+    }
+
+    static func parse(_ data: Data, pid: Int32?) throws -> MetalOverview {
+        guard data.count <= limit else { throw CocoaError(.fileReadTooLarge) }
+        let json = try JSONSerialization.jsonObject(with: data)
+        let names = ["gpu", "cpu", "memory", "resident", "footprint", "disk", "readbytes", "writebytes",
+                     "frametime", "frameinterval", "fps", "hitch", "stutter"]
+        var scoped = [String]()
+        var global = [String]()
+        var hasPID = false
+        var visited = 0
+        func visit(_ value: Any, _ path: String, _ process: Int32?, _ depth: Int) throws {
+            visited += 1
+            guard visited <= 50000, depth < 32, path.count <= 512 else { throw CocoaError(.fileReadTooLarge) }
+            if let object = value as? [String: Any] {
+                var owner = process
+                if let id = object["pid"] ?? object["processID"] ?? object["processId"] {
+                    hasPID = true
+                    guard let parsed = Int32(String(describing: id)), parsed > 0, pid == nil || parsed == pid else {
+                        return
+                    }
+                    owner = parsed
+                }
+                for key in object.keys.sorted() where key != "timeline" {
+                    if let child = object[key] {
+                        try visit(child, path.isEmpty ? key : path + "." + key, owner, depth + 1)
+                    }
+                }
+            } else if let array = value as? [Any] {
+                for (index, child) in array.enumerated() {
+                    try visit(child, path + "[\(index)]", process, depth + 1)
+                }
+            } else if let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+                      number.doubleValue.isFinite {
+                let key = path.lowercased().filter(\.isLetter)
+                guard names.contains(where: key.contains) else { return }
+                let field = "\(path) = \(number.stringValue)"
+                if process != nil, scoped.count < 64 {
+                    scoped.append(field)
+                } else if process == nil, global.count < 64 {
+                    global.append(field)
+                }
+            }
+        }
+        try visit(json, "", nil, 0)
+        let fields = hasPID && pid != nil ? scoped : global
+        guard !fields.isEmpty else { throw failure() }
+        return MetalOverview(processID: hasPID ? pid : nil, fields: fields)
+    }
+
+    public static func load(_ file: URL?, run: ProgramRunRecord) async throws -> MetalOverview {
+        let pid = run.metalFrameTrace?.processID ?? run.hostProcessID
+        if let file, file.pathExtension.lowercased() == "json" {
+            let info = try file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+            guard info.isRegularFile == true, let size = info.fileSize, size <= limit else {
+                throw CocoaError(.fileReadTooLarge)
+            }
+            return try parse(Data(contentsOf: file), pid: pid)
+        }
+        guard available, let pid, pid > 0, let end = run.endedAt, end > run.startedAt else { throw failure() }
+        if let file { return try await overview(file, pid: pid) }
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let start = Int(run.startedAt.timeIntervalSince1970)
+        let stop = min(Int(Date().timeIntervalSince1970), Int(end.timeIntervalSince1970.rounded(.up)))
+        guard stop > start else { throw failure() }
+        _ = try await execute(["collect", "--start", "@\(start)", "--end", "@\(stop)", directory.path])
+        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        var match: MetalOverview?
+        for file in files where file.pathExtension.lowercased() == "atrc" {
+            guard let report = try? await overview(file, pid: pid), report.processID == pid else { continue }
+            guard match == nil else { throw failure() }
+            match = report
+        }
+        guard let match else { throw failure() }
+        return match
+    }
+
+    private static func overview(_ file: URL, pid: Int32) async throws -> MetalOverview {
+        let data = try await execute(["overview", "--json", "--predicate", "pid == \(pid)", file.path])
+        return try parse(data, pid: pid)
+    }
+
+    private static func execute(_ arguments: [String]) async throws -> Data {
+        let direct = FileManager.default.isExecutableFile(atPath: "/usr/bin/metalperftrace")
+        let result = try await ProcessRunner.run(
+            executable: URL(filePath: direct ? "/usr/bin/metalperftrace" : "/usr/bin/xcrun"),
+            arguments: direct ? arguments : ["metalperftrace"] + arguments, timeout: .seconds(60))
+        guard result.isSuccess else {
+            throw CocoaError(.fileReadUnknown, userInfo: [NSLocalizedDescriptionKey:
+                String(result.standardErrorString.prefix(512))])
+        }
+        return result.standardOutput
+    }
+
+    private static func failure() -> CocoaError {
+        CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey:
+            String(localized: "runtime.noMetalOverview", defaultValue:
+                "No unique Metal overview for this process. Check the time range and rendering PID, or import JSON.")])
     }
 }

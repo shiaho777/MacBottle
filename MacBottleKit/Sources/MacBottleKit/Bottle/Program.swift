@@ -98,7 +98,15 @@ public final class Program: Equatable, Hashable, Identifiable {
                let legacy = try ProgramSettings.saved(for: url, bottle: bottle.url) {
                 try legacy.encode(to: settingsUrl)
             }
-            self.settings = try ProgramSettings.decode(from: settingsUrl)
+            var loaded = try ProgramSettings.decode(from: settingsUrl)
+            if let id = loaded.recipeID {
+                let migrated = RecipeStore.migratedID(id, executable: url.path)
+                if migrated != id {
+                    loaded.recipeID = migrated
+                    try? loaded.encode(to: settingsUrl)
+                }
+            }
+            self.settings = loaded
         } catch {
             Logger.wineKit.error("Failed to load settings for `\(name)`: \(error)")
             self.settings = ProgramSettings()
@@ -122,7 +130,14 @@ public final class Program: Equatable, Hashable, Identifiable {
         // overrides on top. Recipe wins on conflict by design — see
         // docs/ARCHITECTURE.md for the rationale.
         if let recipe {
+            let explicitSync = environment["WINEESYNC"]
             environment = RecipeApplier.apply(recipe, to: environment)
+            if recipe.env["WINEESYNC"] == "1", bottle.settings.enhancedSync == .none {
+                environment["WINEESYNC"] = explicitSync
+            }
+            if recipe.renderer != .dxvk {
+                environment["DXVK_ASYNC"] = settings.environment["DXVK_ASYNC"]
+            }
         }
         return environment
     }

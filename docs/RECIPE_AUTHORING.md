@@ -27,7 +27,7 @@ applies it automatically.
 ```
 MacBottleKit/Sources/MacBottleKit/Recipes/
   steam/<AppID>.json         # e.g. steam/2358720.json for Black Myth: Wukong
-  gog/<ProductID>.json       # e.g. gog/1207658924.json for The Witcher 2
+  gog/<ProductID>.json       # e.g. gog/1207658930.json for The Witcher 2
   generic/<slug>.json        # out-of-platform titles or retail installers
 ```
 
@@ -45,8 +45,8 @@ reviewers can find a file by platform id without grep.
 | `dx_version` | enum | yes | `d3d9` \| `d3d10` \| `d3d11` \| `d3d12` \| `vulkan` \| `opengl`. |
 | `min_macos` | string | yes | Semantic version, e.g. `14.0`. |
 | `renderer` | enum | yes | `d3dmetal` (D3D11/12 on Apple Silicon) \| `dxvk` (D3D9/10/11 → Vulkan → MoltenVK) \| `wined3d` \| `moltenvk` (the game's own Vulkan renderer → MoltenVK; DXVK is not in the path) \| `dxmt` (D3D11 → Metal directly, optional DXMT payload) \| `vkd3d` (D3D12 → Vulkan via vkd3d-proton, optional VKD3D payload). |
-| `installer` | enum | no | How the game's content is obtained, driving the install UI: `steam` \| `gog` \| `custom`. Omit for configuration-only recipes. |
-| `main_exe` | string | no | Relative path inside `drive_c` to the main executable after install, e.g. `Program Files/Game/game.exe`. Used as a hint in the "pick main .exe" dialog; nil means "ask the user". |
+| `installer` | enum | no | How the game's content is obtained, driving the install UI: `steam` \| `gog` \| `custom`. Omit for configuration-only recipes. The Steam installer requires a canonical positive decimal AppID such as `steam.220`, without leading zeros or suffixes. |
+| `main_exe` | string | no | Relative path inside `drive_c` to the main executable after install, e.g. `Program Files/Game/game.exe`. The picker prefers the installation directory in the Steam manifest when available. For Steam, select the game executable. Absolute paths, parent traversal and the Steam client itself are invalid. |
 | `winetricks` | string[] | no | Verbs to install, lowercase. Example: `["vcrun2022", "dotnet48"]`. |
 | `env` | object | no | String-to-string map. Keys are env vars. Example: `{"WINEESYNC": "1"}`. |
 | `registry` | object[] | no | See below. |
@@ -103,6 +103,12 @@ Mirrors the ProtonDB scale; choose honestly. If in doubt, go one tier lower.
 | `silver` | Playable with noticeable issues (stutter, occasional crashes). |
 | `bronze` | Runs but with significant issues (major bugs, instability). |
 | `broken` | Does not run or crashes on launch. |
+
+## Optional measured configurations
+
+The optional `measurements` array describes tested combinations for this recipe. Each entry needs the exact `gameVersion`, `chip` and `system` strings from the runtime snapshot, the engine's full `buildID` as `engineBuild`, and a `renderer` compatible with the recipe's graphics API. For Steam use the build identifier recorded by MacBottle, including the `Steam ` prefix. Only include actual tests with a documented source in the recipe notes. Omit the array if any identifier is unknown.
+
+The planner requires an exact match and an installed, compatible engine. A recipe's compatibility tier alone does not count as a measurement. Matching local runs take priority. A separate MetalSharp prefix is opt-in and cannot be selected through a recipe measurement.
 
 ## Minimum viable recipe
 

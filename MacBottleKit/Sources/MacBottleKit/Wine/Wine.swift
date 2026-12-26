@@ -202,9 +202,16 @@ public class Wine {
         }
         let launchEngine = decision?.engine ?? WineEngineRegistry.shared.current
         let launchContext: ZeroPathLaunchContext
+        let steam: SteamLaunch?
+        let effectiveRecipe = replay.map { $0.recipe } ?? recipe
         do {
+            if !directCommand, SteamLibraryMarker.isMarked(bottle), let effectiveRecipe {
+                steam = try SteamLaunch(prefix: bottle.url, recipe: effectiveRecipe, game: url)
+            } else {
+                steam = nil
+            }
             launchContext = try await $selection.withValue(decision) {
-                try await planLaunch(url: url, bottle: bottle, recipe: replay.map { $0.recipe } ?? recipe,
+                try await planLaunch(url: url, bottle: bottle, recipe: effectiveRecipe,
                                      applyDXVK: applyDXVK, engineDecision: decision, launchEngine: launchEngine,
                                      environment: environment, args: args, replay: replay,
                                      directCommand: directCommand, prepare: prepare)
@@ -216,6 +223,10 @@ public class Wine {
                 )
             }
             throw error
+        }
+
+        if let steam {
+            return try await steam.run(context: launchContext, bottle: bottle, args: args)
         }
 
         return try await executeLaunch(
@@ -232,6 +243,7 @@ public class Wine {
     struct ZeroPathLaunchContext {
         var lease: FileHandle
         var runtime: LaunchRuntime
+        var choice: CompatibilityOption?
         var moltenVK: MoltenVKConfiguration?
         var launchEngine: any WineEngine
         var profile: RuntimeProfile
@@ -264,30 +276,27 @@ public class Wine {
 
         let imports = engineDecision?.decision.importProfile
         let api = engineDecision?.decision.graphicsAPI ?? recipe?.dxVersion
-        var requested = recipe?.renderer
-        if api == nil, replay == nil, imports?.graphicsAPIs.contains(.d3d11) == true,
-           imports?.graphicsAPIs.contains(.d3d12) == true,
-           let previous = await ProgramRunLogStore.shared.lastSuccessfulRuntime(url: url, bottle: bottle),
-           previous.matches(engine: launchEngine),
-           previous.snapshot?.matchesFiles(url: url, engine: launchEngine, recipe: recipe) == true,
-           previous.snapshot?.matchesSettings(settings, url: url, bottle: bottle.settingsSnapshot,
-                                              arguments: args) == true,
-           previous.renderer == .vkd3d || previous.renderer == .d3dmetal {
-            requested = previous.renderer
-        }
         let dxvkDefault = applyDXVK && RuntimeLaunchOptimizer.effectiveDXVKEnabled(
             profile: profile, bottleDXVKEnabled: bottle.settingsSnapshot.dxvk
         )
-        let renderer = try replay.map { $0.renderer } ?? LaunchRuntime.plannedRenderer(
-            requested: requested, engine: launchEngine, dxvkDefault: dxvkDefault,
-            graphics: (imports, api),
-            allowEngineDefault: settings?.allowEngineDefault == true
+        let option = applyDXVK ? engineDecision?.decision.option : nil
+        let renderer = try option.map { $0.renderer } ?? replay.map { $0.renderer }
+            ?? LaunchRuntime.plannedRenderer(
+                requested: recipe?.renderer, engine: launchEngine, dxvkDefault: dxvkDefault,
+                graphics: (imports, api), allowEngineDefault: settings?.allowEngineDefault == true
+            )
+        let driver = try KosmicKrispDriver.resolve(
+            settings?.environment[KosmicKrispDriver.key],
+            supported: RuntimeRoute.host == .aarch64 &&
+                (renderer == .dxvk || renderer == .vkd3d || renderer == .moltenvk),
+            environment: environment, inherited: ProcessInfo.processInfo.environment
         )
         let lease = try RendererDeployment(prefix: bottle.url).activate(
             renderer: renderer, engine: launchEngine, architecture: imports?.architecture
         )
         try await prepare?()
-        await ensureBottleReady(bottle, engine: launchEngine)
+        let sync = environment.filter { ["WINEMSYNC", "WINEESYNC", "WINEFSYNC"].contains($0.key) }
+        await ensureBottleReady(bottle, engine: launchEngine, sync: sync)
         var environment = environment
         let inherited = ProcessInfo.processInfo.environment
         let queueLimit = settings?.dxvkFrameQueueLimit ?? 0
@@ -298,7 +307,7 @@ public class Wine {
         let rate = externalRate.map { Int($0) } ?? (managed ? settings?.dxvkFrameLimit : nil)
         let usesVulkan = renderer == .dxvk || renderer == .moltenvk || renderer == .vkd3d
             || (api == .d3d12 && renderer == nil && launchEngine.hasBuiltinD3D12(for: imports?.architecture))
-        let moltenVK = usesVulkan ? MoltenVKConfiguration(
+        let moltenVK = usesVulkan && driver == nil ? MoltenVKConfiguration(
             mode: settings?.moltenVKMode, environment: environment, recipe: recipe, inherited: inherited
         ) : nil
         let requestedAsync = environment["DXVK_ASYNC"] ?? inherited["DXVK_ASYNC"]
@@ -333,7 +342,14 @@ public class Wine {
             }
         case .dxmt: RendererEnvironment.applyDXMT(to: &environment)
         case .vkd3d: RendererEnvironment.applyVKD3D(to: &environment)
-        case .moltenvk: RendererEnvironment.applyMoltenVK(to: &environment, engine: launchEngine)
+        case .moltenvk:
+            if driver == nil {
+                RendererEnvironment.applyMoltenVK(to: &environment, engine: launchEngine)
+            } else {
+                environment["WINEDLLOVERRIDES"] = RendererEnvironment.mergingOverride(
+                    "vulkan-1=b", into: environment["WINEDLLOVERRIDES"]
+                )
+            }
         case .wined3d: RendererEnvironment.applyWineD3D(to: &environment)
         case .d3dmetal, nil: break
         }
@@ -369,6 +385,7 @@ public class Wine {
             }
             Logger.wineKit.info("GameBoost: \(boost.posture.rawValue) posture applied to \(url.lastPathComponent)")
         }
+        driver?.apply(to: &environment)
         // ---- end Game Boost ----
 
         let captureOutput = !directCommand && settings?.captureWindowsOutput == true
@@ -386,6 +403,7 @@ public class Wine {
         let context = ZeroPathLaunchContext(
             lease: lease,
             runtime: runtime,
+            choice: option,
             moltenVK: moltenVK,
             launchEngine: launchEngine,
             profile: profile,
@@ -418,7 +436,7 @@ public class Wine {
         let capture: ProgramRunCapture?
         if captureRunLog {
             let prepared = try ProgramRunLogStore.prepareRunCapture(
-                programURL: url, bottle: bottle, runtime: context.runtime
+                programURL: url, bottle: bottle, runtime: context.runtime, choice: context.choice
             )
             capture = prepared
             await MainActor.run {
@@ -440,6 +458,18 @@ public class Wine {
         let quiet = !fileCaptureOnly && (
             capture != nil || RuntimeLaunchOptimizer.shouldQuietProcessOutput(for: profile)
         )
+        let runtime = context.runtime
+        let cache = runtime.engineID == WineEngineCatalog.d3dMetalIdentifier
+            ? RuntimeCacheAudit.d3dMetalCache(for: url) : nil
+        if environment.removeValue(forKey: "MACBOTTLE_D3DM_PREFETCH") == "1", let cache,
+           let graphics = runtime.snapshot?.route.graphics, graphics == .d3dmetal || graphics == .engineDefault {
+            let bytes = RuntimeCacheAudit.prefetchD3DMetal(cache)
+            capture?.fileHandle.write(line: "MacBottle D3DMetal readAheadRequestedBytes=\(bytes)\n")
+        }
+        let audit = capture.map { _ in
+            let merged = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
+            return RuntimeCacheAudit(prefix: bottle.url, runtime: runtime, environment: merged, d3dMetalCache: cache)
+        }
         let stream = try await Self.spawnRunProgramStream(
             url: url,
             context: context,
@@ -451,12 +481,12 @@ public class Wine {
         )
 
         let runID = capture?.record.id
-        let logFileURL = capture?.fileURL
         let readyViaZeroPath = plan.readinessSkipped
         let dispatchSeconds = Date().timeIntervalSince(context.launchStart)
         let consume: () async -> Int32? = {
             defer { try? context.lease.close() }
             var exitCode: Int32?
+            var signal: Int32?
             var heartbeatTask: Task<Void, Never>?
             var sawProcessStart = false
 
@@ -475,15 +505,8 @@ public class Wine {
                         }
                         let trackedPID = pid
                         let trackedRunID = runID
-                        let trackedLogURL = logFileURL
                         heartbeatTask = Task.detached {
                             var tick = 0
-                            // One handle for the whole run: reopening the
-                            // log file every 10 s forced the kernel to
-                            // re-resolve the path and pay open/close
-                            // syscall pairs for the lifetime of the game.
-                            var handle: FileHandle?
-                            defer { try? handle?.close() }
                             while !Task.isCancelled {
                                 try? await Task.sleep(for: .seconds(10))
                                 guard !Task.isCancelled else { return }
@@ -491,16 +514,6 @@ public class Wine {
                                     return
                                 }
                                 tick += 1
-                                let line = "[heartbeat] still running (tick \(tick), pid \(trackedPID))\n"
-                                if let trackedLogURL {
-                                    if handle == nil {
-                                        handle = try? FileHandle(forWritingTo: trackedLogURL)
-                                        _ = try? handle?.seekToEnd()
-                                    }
-                                    if let data = line.data(using: .utf8) {
-                                        try? handle?.write(contentsOf: data)
-                                    }
-                                }
                                 if tick == 1 || tick % 3 == 0 {
                                     await MainActor.run {
                                         ProgramRunLogStore.shared.noteHeartbeat(
@@ -516,7 +529,8 @@ public class Wine {
                 case .message, .error:
                     break
                 case .terminated(let process):
-                    exitCode = process.terminationStatus
+                    if process.terminationReason == .uncaughtSignal { signal = process.terminationStatus }
+                    exitCode = signal.map { 128 + $0 } ?? process.terminationStatus
                 }
             }
             heartbeatTask?.cancel()
@@ -525,7 +539,9 @@ public class Wine {
                 capture: capture,
                 programURL: url,
                 bottle: bottle,
-                exitCode: exitCode
+                exitCode: exitCode,
+                cacheAudit: audit,
+                signal: signal
             )
             if sawProcessStart, successful {
                 DoubleLaunchExecutor.armBaseline(bottle: bottle, engineBuildID: context.engineBuildID)

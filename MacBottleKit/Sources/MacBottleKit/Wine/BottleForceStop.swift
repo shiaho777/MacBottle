@@ -150,114 +150,73 @@ public enum BottleForceStop {
         }
     }
 
-    private static func hostPIDs(matchingPrefix prefix: String) -> [Int32] {
-        let needle = prefix
-        var pids = Set<Int32>()
-
+    private static func candidatePIDs(gameName: String? = nil) -> [Int32] {
         var buffer = [pid_t](repeating: 0, count: 4096)
         let count = proc_listpids(UInt32(PROC_ALL_PIDS), 0, &buffer, Int32(MemoryLayout<pid_t>.stride * buffer.count))
         let processCount = Int(count) / MemoryLayout<pid_t>.stride
         guard processCount > 0 else { return [] }
-
-        for index in 0..<min(processCount, buffer.count) {
-            let pid = buffer[index]
-            guard pid > 0 else { continue }
-            guard let path = processPath(pid: pid) else { continue }
+        return buffer.prefix(processCount).filter { pid in
+            guard pid > 0, let path = processPath(pid: pid) else { return false }
             let base = URL(fileURLWithPath: path).lastPathComponent.lowercased()
-            let isWineBinary = base == "wine"
-                || base == "wine64"
-                || base == "wineserver"
-                || base.hasPrefix("wine")
-            guard isWineBinary else { continue }
+            return base.hasPrefix("wine") || base == gameName
+        }
+    }
 
-            if processMentionsPrefix(pid: pid, prefix: needle) {
-                pids.insert(pid)
+    private static func hostPIDs(matchingPrefix prefix: String) -> [Int32] {
+        candidatePIDs().filter { pid in
+            guard let info = processInfo(pid: pid) else { return false }
+            if let actual = info.environment["WINEPREFIX"] {
+                return actual.hasPrefix("/") && URL(filePath: actual).resolvingSymlinksInPath().path
+                    == URL(filePath: prefix).resolvingSymlinksInPath().path
             }
+            return info.arguments.contains { $0 == prefix }
         }
-        return Array(pids)
     }
 
-    private static func processMentionsPrefix(pid: Int32, prefix: String) -> Bool {
-        if let args = processArguments(pid: pid), args.contains(where: { $0.contains(prefix) }) {
-            return true
+    static func gamePID(_ request: SteamLaunch, prefix: URL, current: Int32? = nil) -> Int32? {
+        func matches(_ pid: Int32) -> Bool {
+            guard let info = processInfo(pid: pid) else { return false }
+            return request.matches(info.arguments, environment: info.environment, prefix: prefix)
         }
-        if let env = processEnvironment(pid: pid) {
-            if env["WINEPREFIX"] == prefix { return true }
-            if env.values.contains(where: { $0.contains(prefix) }) { return true }
-        }
-        return false
+        if let current, matches(current) { return current }
+        return candidatePIDs(gameName: request.game?.lastPathComponent.lowercased()).first(where: matches)
     }
 
-    private static func processArguments(pid: Int32) -> [String]? {
+    private static func processInfo(pid: Int32) -> (arguments: [String], environment: [String: String])? {
         var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
         var size: size_t = 0
-        if sysctl(&mib, 3, nil, &size, nil, 0) != 0 || size == 0 {
-            return nil
-        }
+        guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > 0 else { return nil }
         var buffer = [UInt8](repeating: 0, count: size)
-        if sysctl(&mib, 3, &buffer, &size, nil, 0) != 0 {
-            return nil
-        }
-        guard buffer.count >= 4 else { return nil }
-        let argc = buffer.withUnsafeBytes { $0.load(as: Int32.self) }
-        guard argc > 0 else { return nil }
-
+        guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0, size <= buffer.count,
+              size > MemoryLayout<Int32>.size else { return nil }
+        let argc = Int(buffer.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) })
+        guard argc > 0, argc < size else { return nil }
         var index = MemoryLayout<Int32>.size
-        while index < buffer.count && buffer[index] != 0 { index += 1 }
-        while index < buffer.count && buffer[index] == 0 { index += 1 }
+        while index < size && buffer[index] != 0 { index += 1 }
+        while index < size && buffer[index] == 0 { index += 1 }
 
-        var args: [String] = []
+        var arguments: [String] = []
         for _ in 0..<argc {
-            if index >= buffer.count { break }
             let start = index
-            while index < buffer.count && buffer[index] != 0 { index += 1 }
-            if start < index {
-                let slice = buffer[start..<index]
-                if let string = String(bytes: slice, encoding: .utf8) {
-                    args.append(string)
-                }
-            }
+            while index < size && buffer[index] != 0 { index += 1 }
+            guard index < size else { return nil }
+            guard let value = String(bytes: buffer[start..<index], encoding: .utf8) else { return nil }
+            arguments.append(value)
             index += 1
         }
-        return args
-    }
+        while index < size && buffer[index] == 0 { index += 1 }
 
-    private static func processEnvironment(pid: Int32) -> [String: String]? {
-        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
-        var size: size_t = 0
-        if sysctl(&mib, 3, nil, &size, nil, 0) != 0 || size == 0 {
-            return nil
-        }
-        var buffer = [UInt8](repeating: 0, count: size)
-        if sysctl(&mib, 3, &buffer, &size, nil, 0) != 0 {
-            return nil
-        }
-        guard buffer.count >= 4 else { return nil }
-        let argc = Int(buffer.withUnsafeBytes { $0.load(as: Int32.self) })
-        var index = MemoryLayout<Int32>.size
-        while index < buffer.count && buffer[index] != 0 { index += 1 }
-        while index < buffer.count && buffer[index] == 0 { index += 1 }
-        for _ in 0..<max(argc, 0) {
-            while index < buffer.count && buffer[index] != 0 { index += 1 }
-            index += 1
-        }
-        while index < buffer.count && buffer[index] == 0 { index += 1 }
-
-        var env: [String: String] = [:]
-        while index < buffer.count {
+        var environment: [String: String] = [:]
+        while index < size && buffer[index] != 0 {
             let start = index
-            while index < buffer.count && buffer[index] != 0 { index += 1 }
-            if start == index { break }
+            while index < size && buffer[index] != 0 { index += 1 }
             if let entry = String(bytes: buffer[start..<index], encoding: .utf8),
                let separator = entry.firstIndex(of: "=") {
-                let key = String(entry[..<separator])
-                let value = String(entry[entry.index(after: separator)...])
-                env[key] = value
+                environment[String(entry[..<separator])] = String(entry[entry.index(after: separator)...])
             }
             index += 1
-            if index < buffer.count && buffer[index] == 0 { break }
         }
-        return env
+        return (arguments, environment)
     }
 
     private static func hardKill(process: Process) {

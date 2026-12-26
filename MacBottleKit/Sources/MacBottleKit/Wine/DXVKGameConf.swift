@@ -184,7 +184,11 @@ public enum DXVKGameConf {
             disableCaches(in: &environment)
             return
         }
-        let key = RuntimeSnapshot.trialCacheID(executable)
+        guard environment["DXVK_SHADER_CACHE_PATH"] == nil, environment["DXVK_SHADER_CACHE"] != "0" else {
+            return
+        }
+        let driver = environment[KosmicKrispDriver.key].map { "KosmicKrisp-" + $0 }
+        let key = RuntimeSnapshot.trialCacheID(executable, variant: driver)
         let folder = prefix.appending(path: "drive_c/.macbottle/DXVKShaders").appending(path: key)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         environment["DXVK_SHADER_CACHE_PATH"] = WinePath.windowsPath(for: folder, inBottle: prefix)
@@ -305,5 +309,188 @@ public enum DXVKGameConf {
             result.removeSubrange(commentLine)
         }
         return result
+    }
+}
+
+public struct RuntimeCacheReport: Codable, Hashable, Sendable {
+    public enum Mode: String, Codable, Sendable {
+        case managed, disabled, external, engine, requested
+    }
+
+    public let name: String
+    public let mode: Mode
+    public let beforeBytes: Int?
+    public let afterBytes: Int?
+}
+
+struct RuntimeCacheAudit: Sendable {
+    private struct Entry: Sendable {
+        let name: String
+        let mode: RuntimeCacheReport.Mode
+        let folder: URL?
+        let suffix: String
+        let before: Int?
+    }
+
+    private var entries = [Entry]()
+
+    static func d3dMetalCache(for program: URL) -> URL? {
+        let name = program.lastPathComponent
+        guard name.lowercased().hasSuffix(".exe") else { return nil }
+        var path = [CChar](repeating: 0, count: Int(PATH_MAX))
+        let length = confstr(_CS_DARWIN_USER_CACHE_DIR, &path, path.count)
+        guard length > 1, length <= path.count else { return nil }
+        let bytes = path.prefix(length - 1).map { UInt8(bitPattern: $0) }
+        guard let directory = String(bytes: bytes, encoding: .utf8) else { return nil }
+        return URL(filePath: directory).resolvingSymlinksInPath()
+            .appending(path: "d3dm").appending(component: name).appending(path: "shaders.cache")
+    }
+
+    static func prefetchD3DMetal(_ folder: URL, limit: Int = 16 * 1024 * 1024) -> Int {
+        guard limit > 0, folder.resolvingSymlinksInPath().path == folder.standardizedFileURL.path else { return 0 }
+        let deadline = ContinuousClock.now + .milliseconds(8)
+        guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil,
+                                                         options: [.skipsHiddenFiles]) else { return 0 }
+        let names = ["pipeline_cache.bin", "bytecode_cache.bin", "stage_cache.bin", "functions.data", "libraries.data"]
+        var candidates = [URL]()
+        for case let file as URL in files.prefix(128) {
+            if ContinuousClock.now >= deadline { break }
+            if files.level == 2 {
+                files.skipDescendants()
+                if names.contains(file.lastPathComponent) { candidates.append(file) }
+            }
+        }
+        var total = 0
+        for name in names {
+            for file in candidates where file.lastPathComponent == name {
+                guard total < limit, ContinuousClock.now < deadline else { return total }
+                let descriptor = open(file.path, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
+                guard descriptor >= 0 else { continue }
+                defer { close(descriptor) }
+                var info = stat()
+                guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+                      info.st_size > 0 else { continue }
+                let bytes = min(Int(info.st_size), limit - total, 8 * 1024 * 1024)
+                var advice = radvisory(ra_offset: 0, ra_count: Int32(bytes))
+                if fcntl(descriptor, F_RDADVISE, &advice) == 0 { total += bytes }
+            }
+        }
+        return total
+    }
+
+    init(prefix: URL, runtime: LaunchRuntime, environment env: [String: String], d3dMetalCache: URL? = nil) {
+        guard let snapshot = runtime.snapshot else { return }
+        let route = snapshot.route
+        if route.translator == .fex {
+            if env["FEX_DISKCACHE"] == "1", let path = env["FEX_DISKCACHEPATH"] {
+                add("FEX", prefix, path, suffix: ".foz", disabled: false)
+            } else {
+                engine("FEX", flag: env["FEX_DISKCACHE"])
+            }
+        }
+        switch route.graphics {
+        case .d3dmetal where runtime.metalSharp != nil:
+            engine("D3DMetal", flag: env["METALSHARP_PIPELINE_CACHE"])
+        case .d3dmetal, .engineDefault:
+            if runtime.engineID == WineEngineCatalog.d3dMetalIdentifier, let folder = d3dMetalCache {
+                for kind in ["pipeline", "bytecode"] {
+                    let suffix = kind + "_cache.bin"
+                    var info = stat()
+                    let missing = lstat(folder.path, &info) != 0 && errno == ENOENT
+                    let before = missing ? 0 : Self.bytes(folder, suffix: suffix)
+                    entries.append(Entry(name: "D3DMetal " + kind + " (shared)", mode: .engine,
+                                         folder: folder, suffix: suffix, before: before))
+                }
+            } else if route.graphics == .d3dmetal {
+                engine("D3DMetal", flag: nil)
+            }
+        case .mullion:
+            add("Mullion", prefix, env["MULLION_SHADER_CACHE_PATH"], suffix: "",
+                disabled: env["MULLION_SHADER_CACHE"] == "0")
+        case .dxvk:
+            add("DXVK State", prefix, env["DXVK_STATE_CACHE_PATH"], suffix: ".dxvk-cache",
+                disabled: env["DXVK_STATE_CACHE"] == "0")
+            if snapshot.shaderCache || runtime.metalSharp != nil {
+                let path = env["DXVK_SHADER_CACHE_PATH"]
+                add("DXVK Shaders", prefix, path, suffix: ".dxvk.bin",
+                    disabled: env["DXVK_SHADER_CACHE"] == "0")
+                add("DXVK Replay", prefix, path, suffix: ".dxvk.replay",
+                    disabled: env["DXVK_PIPELINE_REPLAY"] == "0")
+            }
+        default: break
+        }
+    }
+
+    private mutating func engine(_ name: String, flag: String?) {
+        let mode: RuntimeCacheReport.Mode
+        switch flag {
+        case "0": mode = .disabled
+        case "1", "full", "hack": mode = .requested
+        default: mode = .engine
+        }
+        entries.append(Entry(name: name, mode: mode, folder: nil, suffix: "", before: nil))
+    }
+
+    private mutating func add(_ name: String, _ prefix: URL, _ path: String?,
+                              suffix: String, disabled: Bool) {
+        if disabled || path == nil {
+            engine(name, flag: disabled ? "0" : nil)
+            return
+        }
+        let folder: String
+        switch suffix {
+        case "": folder = "Mullion"
+        case ".foz": folder = "FEX"
+        case ".dxvk-cache": folder = "DXVKState"
+        default: folder = "DXVKShaders"
+        }
+        let root = prefix.appending(path: "drive_c/.macbottle/\(folder)")
+        let base = folder == "Mullion" ? root.path + "/" : WinePath.windowsPath(for: root, inBottle: prefix) + "\\"
+        let value = path ?? ""
+        let parts = value.dropFirst(base.count).split(separator: "\\")
+        guard value.hasPrefix(base), (1...3).contains(parts.count),
+              parts.allSatisfy({ [20, 64].contains($0.count) && $0.allSatisfy(\.isHexDigit) }) else {
+            entries.append(Entry(name: name, mode: .external, folder: nil, suffix: suffix, before: nil))
+            return
+        }
+        let url = parts.reduce(root) { $0.appending(path: String($1)) }
+        entries.append(Entry(name: name, mode: .managed, folder: url, suffix: suffix,
+                             before: Self.bytes(url, suffix: suffix)))
+    }
+
+    private static func bytes(_ folder: URL, suffix: String) -> Int? {
+        guard folder.resolvingSymlinksInPath().path == folder.standardizedFileURL.path else { return nil }
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey, .fileSizeKey]
+        var failed = false
+        guard let files = FileManager.default.enumerator(
+            at: folder, includingPropertiesForKeys: Array(keys),
+            errorHandler: { _, _ in failed = true; return false }
+        ) else { return nil }
+        var total = 0
+        let deadline = ContinuousClock.now + .milliseconds(25)
+        for (index, item) in files.enumerated() {
+            if index.isMultiple(of: 64), ContinuousClock.now > deadline { return nil }
+            guard index < 4096, let url = item as? URL else { return nil }
+            guard let info = try? url.resourceValues(forKeys: keys), info.isSymbolicLink == false else { return nil }
+            if info.isDirectory == true { continue }
+            if suffix.hasPrefix(".") {
+                guard url.lastPathComponent.hasSuffix(suffix) else { continue }
+            } else if !suffix.isEmpty && url.lastPathComponent != suffix {
+                continue
+            }
+            guard info.isRegularFile == true, let size = info.fileSize, size <= Int.max - total else { return nil }
+            total += size
+        }
+        return failed ? nil : total
+    }
+
+    func finish() -> [RuntimeCacheReport]? {
+        guard !entries.isEmpty else { return nil }
+        let reports = entries.compactMap { entry -> RuntimeCacheReport? in
+            let after = entry.folder.flatMap { Self.bytes($0, suffix: entry.suffix) }
+            if entry.mode == .engine, entry.folder != nil, (after ?? 0) == 0 { return nil }
+            return RuntimeCacheReport(name: entry.name, mode: entry.mode, beforeBytes: entry.before, afterBytes: after)
+        }
+        return reports.isEmpty ? nil : reports
     }
 }

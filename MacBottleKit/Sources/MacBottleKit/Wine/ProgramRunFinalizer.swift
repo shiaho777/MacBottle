@@ -26,18 +26,26 @@ enum ProgramRunFinalizer {
         capture: ProgramRunCapture?,
         programURL: URL,
         bottle: Bottle,
-        exitCode: Int32?
+        exitCode: Int32?,
+        cacheAudit: RuntimeCacheAudit? = nil,
+        mapped: RuntimeObservation? = nil,
+        signal: Int32? = nil
     ) async -> Bool {
         let message = capture.flatMap { ProgramLaunchCoordinator.silentExitFailureMessage(capture: $0) }
+        let output = capture.flatMap { RuntimeObservation.read($0) }
+        let observed = mapped?.merging(output) ?? output
+        let presentationFailed = observed?.presentationFailed == true
         if let runID {
             let stats = capture.flatMap {
-                recordThroughputEvidence(runID: runID, capture: $0, programURL: programURL, exitCode: exitCode)
+                presentationFailed ? nil : recordThroughputEvidence(runID: runID, capture: $0,
+                                                                 programURL: programURL, exitCode: exitCode)
             }
-            let observed = capture.flatMap { RuntimeObservation.read($0) }
+            let crash = detectedCrash(code: exitCode, signal: signal, capture: capture)
+            let caches = cacheAudit?.finish()
             await MainActor.run {
                 ProgramRunLogStore.shared.finishRun(runID: runID, exitCode: exitCode,
                                                     confirmed: capture != nil && message == nil, frameStats: stats,
-                                                    observation: observed)
+                                                    observation: observed, crashDetected: crash, caches: caches)
             }
             if let message {
                 await MainActor.run {
@@ -49,7 +57,19 @@ enum ProgramRunFinalizer {
             }
         }
         BottleProcessRegistry.shared.unregisterFinished(for: bottle)
-        return exitCode == 0 && message == nil
+        return exitCode == 0 && message == nil && !presentationFailed
+    }
+
+    static func detectedCrash(code: Int32?, signal: Int32?, capture: ProgramRunCapture?) -> Bool {
+        guard let code, code != 0 else { return false }
+        if let signal { return [SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGSEGV, SIGTRAP].contains(signal) }
+        let exceptions: Set<UInt32> = [0xc0000005, 0xc000001d, 0xc0000094, 0xc00000fd, 0xc0000409]
+        if exceptions.contains(UInt32(bitPattern: code)) { return true }
+        guard let capture, let tail = ProgramRunLogStore.readTailText(url: capture.fileURL, maxBytes: 65536) else {
+            return false
+        }
+        let lines = tail.lowercased().split(separator: "\n")
+        return lines.contains { $0.hasPrefix("wine: unhandled ") || $0.hasPrefix("unhandled exception:") }
     }
 
     private static func recordThroughputEvidence(
@@ -89,17 +109,19 @@ public struct RuntimeSnapshot: Codable, Hashable, Sendable {
     public let shaderCache: Bool
     public let diagnostics: Bool
     public let moltenVK: MoltenVKConfiguration?
+    public let kosmicKrispRequested: Bool?
     public let dxvkAsync: Bool?
     public let cacheDisabled: Bool?
 
-    private static let systemVersion = ProcessInfo.processInfo.operatingSystemVersionString
+    static let systemVersion = ProcessInfo.processInfo.operatingSystemVersionString
     private static let gpuName = MTLCreateSystemDefaultDevice()?.name ?? "unknown"
-    private static let chipName: String = {
+    static let chipName: String = {
         var count = 0
         guard sysctlbyname("machdep.cpu.brand_string", nil, &count, nil, 0) == 0, count > 0 else { return "unknown" }
         var name = [CChar](repeating: 0, count: count)
         guard sysctlbyname("machdep.cpu.brand_string", &name, &count, nil, 0) == 0 else { return "unknown" }
-        return String(validatingCString: name) ?? "unknown"
+        let bytes = name.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+        return String(bytes: bytes, encoding: .utf8) ?? "unknown"
     }()
 
     private struct Component: Sendable {
@@ -110,7 +132,7 @@ public struct RuntimeSnapshot: Codable, Hashable, Sendable {
 
     private static let cached = LockedBox<[String: Component]>([:])
 
-    private static func digest<T: Encodable>(_ value: T) -> String {
+    static func digest<T: Encodable>(_ value: T) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         guard let data = try? encoder.encode(value) else { return "" }
@@ -197,7 +219,8 @@ public struct RuntimeSnapshot: Codable, Hashable, Sendable {
         options.engineID = nil
         options.recipeID = nil
         let host = ProcessInfo.processInfo.environment.filter { key, _ in
-            ["DXVK_", "VKD3D_", "MVK_CONFIG_", "D3DM_", "WINE", "MTL_", "MULLION_"].contains {
+            ["DXVK_", "VKD3D_", "MVK_CONFIG_", "D3DM_", "WINE", "MTL_", "MULLION_", "FEX_",
+             "METALSHARP_"].contains {
                 key.hasPrefix($0)
             }
         }
@@ -214,6 +237,7 @@ public struct RuntimeSnapshot: Codable, Hashable, Sendable {
          moltenVK: MoltenVKConfiguration? = nil, dxvkAsync: Bool? = nil) {
         self.route = route
         self.moltenVK = moltenVK
+        kosmicKrispRequested = settings?.environment[KosmicKrispDriver.key] == nil ? nil : true
         self.dxvkAsync = dxvkAsync
         cacheDisabled = route.graphics == .dxvk ? settings?.disableDXVKCache == true : nil
         system = Self.systemVersion
@@ -232,21 +256,94 @@ public struct RuntimeSnapshot: Codable, Hashable, Sendable {
         diagnostics = ProgramRunLogStore.verboseWineDebugEnabled
     }
 
-    private static func version(of url: URL, recipe: Recipe?) -> String? {
-        if let id = recipe?.id, id.hasPrefix("steam."), let app = UInt64(id.dropFirst(6)) {
-            var directory = url.deletingLastPathComponent()
-            for _ in 0..<12 {
-                if directory.lastPathComponent.lowercased() == "steamapps" {
-                    let file = directory.appending(path: "appmanifest_\(app).acf")
-                    if let text = try? String(contentsOf: file, encoding: .utf8),
-                       let line = text.split(separator: "\n").first(where: { $0.lowercased().contains("\"buildid\"") }),
-                       let build = line.split(separator: "\"").compactMap({ UInt64($0) }).first {
-                        return "Steam \(build)"
-                    }
-                    break
+    init(url: URL, selection: MetalSharpSelection, recipe: Recipe?, route: RuntimeRoute,
+         settings: ProgramSettings, bottle: BottleSettings, args: [String]) {
+        self.route = route
+        system = Self.systemVersion
+        chip = Self.chipName
+        gpu = Self.gpuName
+        let version = Self.version(of: url, recipe: recipe)
+        gameVersion = version
+        gameBuild = Self.stamp(url).map { Self.digest([$0, version ?? ""]) }
+        recipeRevision = recipe.map(Self.digest)
+        components = Self.metalSharpFiles(selection, route: route)
+        settingsDigest = Self.configuration(url: url, settings: settings, bottle: bottle, args: args)
+        let dxvk = route.graphics == .dxvk
+        frameLimit = dxvk ? settings.dxvkFrameLimit : nil
+        frameQueue = dxvk ? settings.dxvkFrameQueueLimit : nil
+        dxvkAsync = dxvk ? settings.dxvkAsync == true : nil
+        cacheDisabled = dxvk ? settings.disableDXVKCache == true : nil
+        shaderCache = dxvk && settings.disableDXVKCache != true
+        let kosmic = settings.environment[KosmicKrispDriver.key] != nil
+        kosmicKrispRequested = kosmic ? true : nil
+        moltenVK = !kosmic && (dxvk || route.graphics == .vkd3d) ? settings.moltenVKMode.map {
+            MoltenVKConfiguration(mode: $0, environment: [:], inherited: [:])
+        } : nil
+        diagnostics = ProgramRunLogStore.verboseWineDebugEnabled
+    }
+
+    enum ChunkBuild: Int, CaseIterable {
+        case fused = 8
+        case adaptive = 7
+        case planned = 6
+        case cooperative = 5
+        case indirectGrid = 4
+        case stream = 3
+        case fixed = 2
+
+        func supports(stream: Bool, compact: Bool, plan: Bool, adaptive: Bool, fuse: Bool = false) -> Bool {
+            if !stream { return !plan && !adaptive && !fuse }
+            guard compact, self != .fixed else { return false }
+            if fuse { return self == .fused && plan && !adaptive }
+            if adaptive { return rawValue >= Self.adaptive.rawValue && !plan }
+            return !plan || rawValue >= Self.planned.rawValue
+        }
+
+        var variant: String { "icb-chunks-v\(rawValue)" }
+        var receipt: String { "lib/mullion/aarch64-unix/macbottle-\(variant).sha256" }
+    }
+
+    static func metalSharpFiles(_ selection: MetalSharpSelection, route: RuntimeRoute) -> [String: String] {
+        let root = selection.app.appending(path: "Contents")
+        var paths = ["MacOS/wine", "Info.plist", "_CodeSignature/CodeResources", "lib/wine/aarch64-unix/ntdll.so"]
+        if route.translator == .fex {
+            let dll = route.program == .x32 ? "libwow64fex.dll" : "libarm64ecfex.dll"
+            paths.append("lib/wine/aarch64-windows/" + dll)
+        }
+        let arch = route.program == .x32 ? "i386-windows" : "aarch64-windows"
+        let dxvk = route.program == .x32 ? "i386-windows" : "x86_64-windows"
+        if route.graphics == .mullion {
+            paths += ChunkBuild.allCases.map(\.receipt)
+            paths += ["lib/mullion/aarch64-unix/winemetal.so", "lib/mullion/aarch64-unix/original.so"]
+            paths += ["dxgi", "d3d9", "d3d11", "d3d12", "d3d12core"].map { "lib/mullion/\(arch)/\($0).dll" }
+        }
+        if route.graphics == .dxvk || route.graphics == .vkd3d {
+            paths += ["dxgi", "d3d9", "d3d11"].map { "lib/dxvk/\(dxvk)/\($0).dll" }
+            paths.append("lib/libMoltenVK.dylib")
+        }
+        if route.graphics == .vkd3d {
+            paths += ["d3d12", "d3d12core"].map { "lib/vkd3d-proton/\(dxvk)/\($0).dll" }
+        }
+        if route.graphics == .d3dmetal || route.translator == .crossArchitecture {
+            let runtime = "share/metalsharp/runtime"
+            let builds = try? FileManager.default.contentsOfDirectory(atPath: root.appending(path: runtime).path)
+            for build in builds ?? [] {
+                for name in ["D3DMetal", "CrossArchitecture"] {
+                    paths.append("\(runtime)/\(build)/external/\(name).framework/\(name)")
                 }
-                directory.deleteLastPathComponent()
             }
+        }
+        var result: [String: String] = [:]
+        for path in paths { result[path] = component(root.appending(path: path))?.digest }
+        return result
+    }
+
+    static func version(of url: URL, recipe: Recipe?) -> String? {
+        if let id = recipe?.id, let app = SteamAppID.parse(fromRecipeID: id),
+           let library = SteamManifest.library(containing: url),
+           let manifest = try? SteamManifest.read(in: library, appID: app),
+           manifest.contains(url), let build = manifest.build, build > 0 {
+            return "Steam \(build)"
         }
         guard let binary = try? PEFile(url: url), let section = binary.sections.first(where: { $0.name == ".rsrc" }),
               let file = try? FileHandle(forReadingFrom: url) else { return nil }
@@ -266,16 +363,20 @@ public struct RuntimeSnapshot: Codable, Hashable, Sendable {
         }
     }
 
-    static func trialCacheID(_ url: URL) -> String {
-        digest([url.standardizedFileURL.path, stamp(url) ?? "", systemVersion, chipName, gpuName])
+    static func trialCacheID(_ url: URL, variant: String? = nil) -> String {
+        var fields = [url.standardizedFileURL.path, stamp(url) ?? "", systemVersion, chipName, gpuName]
+        if let variant { fields.append(variant) }
+        return digest(fields)
     }
 
     var cacheID: String {
-        Self.digest([gameBuild ?? "", system, chip, gpu, route.graphics.rawValue, Self.digest(components)])
+        let keys = [gameBuild ?? "", system, chip, gpu, route.graphics.rawValue, Self.digest(components)]
+        return Self.digest(kosmicKrispRequested == true ? keys + ["KosmicKrisp", settingsDigest] : keys)
     }
 
     func matchesFiles(url: URL, engine: any WineEngine, recipe: Recipe?) -> Bool {
-        guard let gameBuild, let stamp = Self.stamp(url), system == Self.systemVersion,
+        guard kosmicKrispRequested != true, let gameBuild, let stamp = Self.stamp(url),
+              system == Self.systemVersion,
               chip == Self.chipName, gpu == Self.gpuName, !components.isEmpty,
               route.wine == engine.hostArchitecture, recipeRevision == recipe.map(Self.digest),
               gameBuild == Self.digest([stamp, Self.version(of: url, recipe: recipe) ?? ""]) else { return false }
@@ -292,17 +393,102 @@ public struct RuntimeObservation: Codable, Sendable, Hashable {
     public var translator: CPUTranslator?
     public var graphics: GraphicsBackend?
     public var modules: [String] = []
+    public var cacheMessages: [String]?
+    public var presentationFailed: Bool?
+    public var mullionMode: MullionMode?
+    public var poolHits: Int?
+    public var poolIdleLimit: UInt64?
+    public var poolPinnedPeak: UInt64?
+    public var poolLiveLimit: UInt64?
+    public var poolActivePeak: UInt64?
+    public var poolActiveBlocks: UInt64?
+    public var poolLivePeak: UInt64?
+    public var poolIdlePeak: UInt64?
+    public var metalSamplePeak: UInt64?
+    public var processFootprintPeak: UInt64?
+    public var poolPaused: Bool?
+    public var poolTrimming: Bool?
+    public var recoveredPipelines: Int?
 
-    init?(_ output: String) {
+    func confirms(_ selection: MetalSharpSelection, route: RuntimeRoute) -> Bool {
+        guard presentationFailed != true, route.translator == .native || route.translator == translator,
+              graphics == route.graphics else { return false }
+        guard let mode = selection.mullionMode, mode != .standard else { return true }
+        return mode.bridgeMode == mullionMode && modules.contains("winemetal.so") && modules.contains("d3d12core.dll")
+    }
+
+    private mutating func observeMullion(_ text: String) {
+        let banners = ["macbottle mullion icb v2 mode=", "macbottle mullion icb v3 mode="]
+        if let banner = banners.first(where: { text.hasPrefix($0) }) {
+            let values = text.dropFirst(banner.count).components(separatedBy: " idlelimit=")
+            if values.count == 2, let mode = MullionMode(rawValue: values[0]), let limit = UInt64(values[1]) {
+                mullionMode = mode
+                poolIdleLimit = limit
+            }
+        } else if LaunchFailureHint.icbFailure(text) != nil {
+            presentationFailed = true
+        } else if text.hasPrefix("macbottle icb peak ") || text.hasPrefix("macbottle icb pool allocations=") {
+            var active: UInt64?
+            var blocks: UInt64?
+            for field in text.split(separator: " ").dropFirst(3) {
+                let pair = field.split(separator: "=", omittingEmptySubsequences: false)
+                guard pair.count == 2, let bytes = UInt64(pair[1]), bytes > 0 else { continue }
+                switch pair[0] {
+                case "pinned": poolPinnedPeak = max(poolPinnedPeak ?? 0, bytes)
+                case "limit": poolLiveLimit = bytes
+                case "active": active = bytes
+                case "blocks": blocks = bytes
+                case "live": poolLivePeak = max(poolLivePeak ?? 0, bytes)
+                case "idle": poolIdlePeak = max(poolIdlePeak ?? 0, bytes)
+                case "metal": metalSamplePeak = max(metalSamplePeak ?? 0, bytes)
+                case "footprint": processFootprintPeak = max(processFootprintPeak ?? 0, bytes)
+                default: continue
+                }
+            }
+            if let active, active > (poolActivePeak ?? 0) {
+                poolActivePeak = active
+                poolActiveBlocks = blocks
+            }
+        } else if text.hasPrefix("macbottle mullion icb recovered ") {
+            recoveredPipelines = (recoveredPipelines ?? 0) + 1
+        } else if text == "macbottle icb pool pressure=paused" {
+            poolPaused = true
+        } else if text == "macbottle icb pool pressure=trim" {
+            poolTrimming = true
+        }
+    }
+
+    init?(_ output: String, requestedBytes: Int? = nil) {
+        if let requestedBytes, requestedBytes >= 0 {
+            cacheMessages = ["D3DMetal read-ahead requested = \(requestedBytes) B"]
+        }
         let known = ["libwow64fex.dll", "libarm64ecfex.dll", "d3d9.dll", "d3d11.dll", "d3d12.dll",
                      "d3d12core.dll", "dxgi.dll", "winevulkan.dll", "vulkan-1.dll"]
         var seen = Set<String>()
+        var failedPipeline = false
+        var poolHits = 0
         for line in output.split(separator: "\n") {
             let text = line.lowercased()
+            if text.hasPrefix("macbottle ") || text.contains("macbottle icb ") { observeMullion(text) }
+            if text.contains("failed to create") && text.contains("pso of shader") { failedPipeline = true }
+            if text.contains("d3d12::error(): device removed")
+                || (failedPipeline && text.contains("d3d12window::present(): can't close command list")) {
+                presentationFailed = true
+            }
             if text.hasPrefix("module=") || (text.contains(":loaddll:") && text.contains("loaded ")) {
                 for name in known where text.contains(name) {
                     seen.insert(name)
                     if name.hasSuffix("fex.dll") { translator = .fex }
+                }
+            }
+            if text.hasPrefix("macbottle icb pool hits="),
+               let hits = Int(text.dropFirst("macbottle icb pool hits=".count).prefix(while: \.isNumber)) {
+                poolHits = max(poolHits, hits)
+            }
+            if text.contains("cache:") || text.contains("pipeline replay:") {
+                if let message = Self.cacheMessage(text), cacheMessages?.contains(message) != true,
+                   (cacheMessages?.count ?? 0) < 8 {
+                    cacheMessages = (cacheMessages ?? []) + [message]
                 }
             }
             if text.hasPrefix("[mvk-info] moltenvk version") { seen.insert("MoltenVK") }
@@ -311,8 +497,99 @@ public struct RuntimeObservation: Codable, Sendable, Hashable {
             }
             if text.hasPrefix("info:  vkd3d-proton:") { graphics = .vkd3d }
         }
+        if poolHits > 0 {
+            self.poolHits = poolHits
+            cacheMessages = (cacheMessages ?? []) + ["Mullion ICB pool hits ≥ \(poolHits)"]
+        }
         modules = seen.sorted()
-        if modules.isEmpty && graphics == nil && translator == nil { return nil }
+        if modules.isEmpty && graphics == nil && translator == nil && cacheMessages == nil
+            && presentationFailed == nil && mullionMode == nil && recoveredPipelines == nil
+            && poolActivePeak == nil && poolPinnedPeak == nil { return nil }
+    }
+
+    private static func cacheMessage(_ text: String) -> String? {
+        if text.contains("metalsharp: pipeline cache:") { return "metalsharp: pipeline cache: …" }
+        let patterns = [
+            #"cache: \d{1,12} shaders\b"#,
+            #"pipeline replay: \d{1,12} recorded pipelines\b"#,
+            #"pipeline replay: built \d{1,12} of \d{1,12} dispatched from \d{1,12} recorded\b"#
+        ]
+        for pattern in patterns {
+            if let range = text.range(of: pattern, options: .regularExpression) { return String(text[range]) }
+        }
+        return nil
+    }
+
+    init?(mappedFiles: [String]) {
+        var names = Set<String>()
+        for file in mappedFiles {
+            let path = file.lowercased()
+            let name = URL(filePath: path).lastPathComponent
+            switch name {
+            case "libarm64ecfex.dll", "libwow64fex.dll": translator = .fex
+            case "crossarchitecture": translator = .crossArchitecture
+            case "d3dmetal": graphics = .d3dmetal
+            case "winemetal.so" where path == "lib/mullion/aarch64-unix/winemetal.so": break
+            case "d3d12.dll", "d3d12core.dll", "d3d11.dll", "d3d9.dll":
+                if path.hasPrefix("lib/mullion/") { graphics = .mullion }
+                if path.hasPrefix("lib/dxvk/"), graphics == nil { graphics = .dxvk }
+                if path.hasPrefix("lib/vkd3d-proton/") { graphics = .vkd3d }
+            case "dxgi.dll", "libmoltenvk.dylib", "winevulkan.dll": break
+            default: continue
+            }
+            names.insert(name)
+        }
+        guard !names.isEmpty else { return nil }
+        modules = names.sorted()
+    }
+
+    func merging(_ other: Self?) -> Self {
+        guard let other else { return self }
+        var combined = self
+        combined.graphics = graphics ?? other.graphics
+        combined.translator = translator ?? other.translator
+        combined.modules = Array(Set(modules + other.modules)).sorted()
+        combined.cacheMessages = cacheMessages ?? other.cacheMessages
+        combined.mullionMode = mullionMode ?? other.mullionMode
+        combined.poolIdleLimit = poolIdleLimit ?? other.poolIdleLimit
+        combined.poolLiveLimit = poolLiveLimit ?? other.poolLiveLimit
+        combined.poolPinnedPeak = [poolPinnedPeak, other.poolPinnedPeak].compactMap { $0 }.max()
+        if (other.poolActivePeak ?? 0) > (poolActivePeak ?? 0) {
+            combined.poolActivePeak = other.poolActivePeak
+            combined.poolActiveBlocks = other.poolActiveBlocks
+        }
+        combined.poolLivePeak = [poolLivePeak, other.poolLivePeak].compactMap { $0 }.max()
+        combined.poolIdlePeak = [poolIdlePeak, other.poolIdlePeak].compactMap { $0 }.max()
+        combined.metalSamplePeak = [metalSamplePeak, other.metalSamplePeak].compactMap { $0 }.max()
+        combined.processFootprintPeak = [processFootprintPeak, other.processFootprintPeak].compactMap { $0 }.max()
+        combined.poolHits = poolHits ?? other.poolHits
+        combined.poolPaused = poolPaused ?? other.poolPaused
+        combined.poolTrimming = poolTrimming ?? other.poolTrimming
+        combined.recoveredPipelines = recoveredPipelines ?? other.recoveredPipelines
+        if other.presentationFailed == true { combined.presentationFailed = true }
+        return combined
+    }
+
+    static func observe(_ process: Process, app: URL) async -> Self? {
+        let root = app.resolvingSymlinksInPath().appending(path: "Contents").path + "/"
+        var evidence: Self?
+        for delay in [3, 12, 25, 35, 45] {
+            do { try await Task.sleep(for: .seconds(delay)) } catch { break }
+            guard process.isRunning else { break }
+            let args = ["-nP", "-a", "-p", String(process.processIdentifier), "-d", "txt", "-Fn"]
+            guard let result = try? await ProcessRunner.run(executable: URL(filePath: "/usr/sbin/lsof"),
+                                                           arguments: args, timeout: .seconds(3)) else { break }
+            let paths = result.standardOutputString.split(separator: "\n").compactMap { line -> String? in
+                guard line.hasPrefix("n/"), line.contains("/Contents/") else { return nil }
+                let path = URL(filePath: String(line.dropFirst())).standardizedFileURL.path
+                guard path.hasPrefix(root) else { return nil }
+                return String(path.dropFirst(root.count))
+            }
+            if let mapped = Self(mappedFiles: paths) { evidence = mapped.merging(evidence) }
+            if let evidence, evidence.translator != nil, evidence.graphics != nil,
+               evidence.graphics != .mullion || evidence.modules.contains("winemetal.so") { break }
+        }
+        return evidence
     }
 
     static func read(_ capture: ProgramRunCapture) -> Self? {
@@ -321,9 +598,21 @@ public struct RuntimeObservation: Codable, Sendable, Hashable {
         guard (try? file.seek(toOffset: capture.outputStartOffset)) != nil,
               let data = try? file.read(upToCount: 512 * 1024),
               let marker = data.range(of: Data(ProgramRunCapture.outputMarker.utf8)) else { return nil }
-        let bytes = data[marker.upperBound...]
+        var bytes = Data(data[marker.upperBound...])
+        if data.count == 512 * 1024, let end = try? file.seekToEnd(),
+           end > capture.outputStartOffset + UInt64(data.count) {
+            let offset = max(capture.outputStartOffset + UInt64(data.count), end - 256 * 1024)
+            if (try? file.seek(toOffset: offset)) != nil, let tail = try? file.read(upToCount: 256 * 1024) {
+                if offset > capture.outputStartOffset + UInt64(data.count) { bytes.append(10) }
+                bytes.append(tail)
+            }
+        }
         let output = String(data: bytes, encoding: .utf8) ?? String(data: bytes, encoding: .isoLatin1)
-        return output.flatMap(Self.init)
+        let header = String(bytes: data[..<marker.lowerBound], encoding: .utf8) ?? ""
+        let prefix = "MacBottle D3DMetal readAheadRequestedBytes="
+        let request = header.split(separator: "\n").first { $0.hasPrefix(prefix) }
+        let requested = request.flatMap { Int($0.dropFirst(prefix.count)) }
+        return Self(output ?? "", requestedBytes: requested)
     }
 }
 
@@ -337,10 +626,23 @@ public enum VerificationScope: String, Sendable {
 }
 
 public extension ProgramRunRecord {
+    var hasEngineEvidence: Bool {
+        guard let selection = runtime?.metalSharp else { return true }
+        guard let route = runtime?.snapshot?.route else { return false }
+        return observation?.confirms(selection, route: route) == true
+    }
+
     var verificationScope: VerificationScope {
-        guard let runtime, runtime.snapshot?.gameBuild != nil, runtime.hasKnownBuild,
+        guard let runtime, runtime.snapshot?.kosmicKrispRequested != true,
+              !RuntimeSnapshot.ChunkBuild.allCases.contains(where: { runtime.snapshot?.components[$0.receipt] != nil }),
+              runtime.snapshot?.gameBuild != nil, runtime.hasKnownBuild,
               runtime.snapshot?.components.isEmpty == false, status != .running else { return .unverified }
-        guard status == .finished, exitCode == 0, runtimeConfirmed == true else { return .failed }
+        if status == .finished, exitCode == nil { return .unverified }
+        if status == .finished, exitCode == 0, runtime.metalSharp != nil,
+           !hasEngineEvidence, visualIssue != true { return .unverified }
+        guard status == .finished, exitCode == 0, runtimeConfirmed == true, visualIssue != true else {
+            return .failed
+        }
         if let layer = metalFrameTrace, layer.stats.sampleCount >= 100 { return .displayFrames }
         if let stats = frameStats, stats.sampleCount >= 100 { return .programFrames }
         return .launched
@@ -368,11 +670,27 @@ public extension ProgramRunRecord {
     }
 
     func verification(url: URL, bottle: BottleSettings, settings: ProgramSettings,
-                      recipe: Recipe?) -> VerificationScope {
+                      recipe: Recipe?, recommendation: CompatibilityOption? = nil) -> VerificationScope {
         guard let runtime, let snapshot = runtime.snapshot, verificationScope != .unverified else { return .unverified }
         let command = settings.launchMode == .command ? settings.launchCommand : settings.arguments
         let args = ShellArgumentParser.parse(command)
+        if let selection = runtime.metalSharp {
+            guard settings.metalSharp == selection, let version = selection.version else { return .changed }
+            let current = RuntimeSnapshot(url: url, selection: selection, recipe: recipe, route: snapshot.route,
+                                          settings: settings, bottle: bottle, args: args)
+            guard current == snapshot, runtime.buildID == selection.runtimeID + "-" + version else { return .changed }
+            return verificationScope
+        }
+        if settings.metalSharp != nil { return .changed }
         let pin = settings.engineID ?? bottle.engineID
+        if let recommendation, LaunchEnginePolicy.autoSelectEnabled,
+           pin == nil || pin == "" || pin == LaunchEnginePolicy.autoEngineToken {
+            guard let engine = WineEngineCatalog.engine(id: runtime.engineID), engine.isInstalled(),
+                  runtime.matches(engine: engine), snapshot.matchesFiles(url: url, engine: engine, recipe: recipe),
+                  snapshot.matchesSettings(settings, url: url, bottle: bottle, arguments: args) else { return .changed }
+            if verificationScope == .failed { return .failed }
+            return recommendation.matches(runtime) ? verificationScope : .changed
+        }
         let decision = LaunchEnginePolicy.decide(executable: url, recipe: recipe, bottleDXVKEnabled: bottle.dxvk,
                                                   bottleEngineID: pin, arguments: args)
         let expected: String
@@ -394,5 +712,40 @@ public extension ProgramRunRecord {
             ), detected: decision.importProfile?.preferredRenderer, api: decision.graphicsAPI,
             architecture: decision.importProfile?.architecture)
         return renderer == runtime.renderer ? verificationScope : .changed
+    }
+}
+
+public enum LaunchFailureHint: String, Sendable {
+    case dependency, graphics, indirectCommands, icbBudget, icbReuse, steam, architecture, interrupted, checkLog
+
+    fileprivate static func icbFailure(_ log: String) -> Self? {
+        if log.contains("macbottle icb budget denied ") || log.contains("macbottle icb budget stopped ")
+            || log.contains("macbottle icb unsupported split ") { return .icbBudget }
+        if log.contains("macbottle icb stream lost ordered reuse") || log.contains("macbottle icb lost ordered reuse")
+            || log.contains("macbottle icb unsafe reuse rejected") { return .icbReuse }
+        if log.contains("macbottle icb submission discarded") { return .graphics }
+        return nil
+    }
+
+    public static func diagnose(output: String, code: Int32?) -> Self {
+        let log = output.lowercased()
+        if let hint = icbFailure(log) { return hint }
+        if log.contains("steam appid "), !log.contains("game pid ") { return .steam }
+        if log.contains("fragment shader cannot be used with indirect command buffers")
+            || log.contains("compute function cannot be used with indirect command buffers") {
+            return .indirectCommands
+        }
+        if code == 143 || code == 137 { return .interrupted }
+        if log.contains("bad cpu type") || log.contains("unsupported cpu") || log.contains("c000007b") {
+            return .architecture
+        }
+        if log.contains("d3d12::error(): device removed") || log.contains("d3d12window::present(): can't close")
+            || (log.contains("failed to create") && log.contains("pso of shader")) {
+            return .graphics
+        }
+        if log.contains("c0000135") || log.contains("err:module:import_dll") { return .dependency }
+        let errors = ["vk_error_", "dxgi_error_", "failed to create d3d", "failed to create vulkan",
+                      "failed to create metal device", "no suitable graphics device"]
+        return errors.contains(where: log.contains) ? .graphics : .checkLog
     }
 }

@@ -1,5 +1,5 @@
 {
-  "generated_at" : "2026-12-20T06:11:04Z",
+  "generated_at" : "2026-12-20T13:36:52Z",
   "recipes" : [
     {
       "id" : "generic.pvz-hybrid-edition",
@@ -9,10 +9,10 @@
       "size" : 1577
     },
     {
-      "id" : "gog.1207658924",
-      "path" : "gog\/1207658924.json",
-      "sha" : "07630337abca579d1a9fca549406294e877e5d52",
-      "sha256" : "c488dc7b30c2ab6334bcb95659a096f350659685efc8a5a2560531fe5c3f51d2",
+      "id" : "gog.1207658930",
+      "path" : "gog\/1207658930.json",
+      "sha" : "0e7d8edb907d185383be1df849d252ae04a68c44",
+      "sha256" : "69c9717fa7f458c93107fb169d4ac9b91bc67da083502697b8660610b973c898",
       "size" : 486
     },
     {
@@ -25,23 +25,23 @@
     {
       "id" : "steam.1086940",
       "path" : "steam\/1086940.json",
-      "sha" : "9944bc2ee193c2efb7a232e1794e7f935daf1f5c",
-      "sha256" : "c2dd6ed16454701c52f6f836f0c3d2dc5e4b847bce8d8f412169a9cb983e8480",
-      "size" : 550
+      "sha" : "3ec0eb828ac3dde075c3844d1a3a143b250ded68",
+      "sha256" : "3be89f315de1154461c466d1a081d36996812412d2723173afffaba795ff2d35",
+      "size" : 527
     },
     {
       "id" : "steam.1091500",
       "path" : "steam\/1091500.json",
-      "sha" : "2e0eca731876e4fb81c41a19efa904f02c202902",
-      "sha256" : "7367b28f4ba4461a3e81807842b06d6d162a4b4aa77cacf4c4437cc4cc2cbca9",
-      "size" : 553
+      "sha" : "c18a2b14ead78f747d1743a55d0afad104f7fa85",
+      "sha256" : "5471dacc00ae33600a15f81f33476c44d5751c6272d31631c32184605d039d09",
+      "size" : 530
     },
     {
       "id" : "steam.1174180",
       "path" : "steam\/1174180.json",
-      "sha" : "4aaa8e589de29a24917eb37f7aa9b689f542ee53",
-      "sha256" : "c903964f4ff95e3ec33959a0d51b2b2fee1a294c1f8cc59cd07c1e60ec9af014",
-      "size" : 521
+      "sha" : "0b7d0c4e65fb053329d08d4ceeb955b32c366c78",
+      "sha256" : "3b0db5e3c2cb9656f79e38b14f42a38741b2291289e5bfd393338e8af84d2ba9",
+      "size" : 498
     },
     {
       "id" : "steam.1245620",
@@ -60,16 +60,16 @@
     {
       "id" : "steam.2358720",
       "path" : "steam\/2358720.json",
-      "sha" : "3067999b3db89221e5ab2ad5c5ed69fdc69682f9",
-      "sha256" : "09844578baba0f46f2edc1913f2872ebde4b6c6d67314032960a5d224674db6b",
-      "size" : 527
+      "sha" : "4b7a9a654387b9a6df39709c5a7a943b0824ecab",
+      "sha256" : "b82de78bc2db93337423028cffcb24a333930b163f12aa30b6610c4a0e56792f",
+      "size" : 504
     },
     {
       "id" : "steam.271590",
       "path" : "steam\/271590.json",
-      "sha" : "2755bb7196d543094a593a61c188495ba28289aa",
-      "sha256" : "ada390efa0994d9dd6a8e31b811eba4d14ea7f11ca1dc8490c5245d26ecb110e",
-      "size" : 478
+      "sha" : "d816faa2124481c0a93f8f0ac9154e4d7d120c75",
+      "sha256" : "6cf1373a95cf8d8995c895e362858c087364916046edb9a4c866b07f8da72fd7",
+      "size" : 485
     },
     {
       "id" : "steam.292030",
@@ -77,6 +77,13 @@
       "sha" : "e4d3e3a40b3ca9a7510df181b2ae08eea408f872",
       "sha256" : "15ac606981b4025cf6e558e92c932eff5eaeb164ef01f61e125ab595ca5ff3d3",
       "size" : 524
+    },
+    {
+      "id" : "steam.3132990",
+      "path" : "steam\/3132990.json",
+      "sha" : "9e99ad22041769b9fd488c41a621a237c9d8703d",
+      "sha256" : "42e9cbf88956affbedacbd2685cf13159847a9268f559b44567ea6253b1acc4e",
+      "size" : 724
     },
     {
       "id" : "steam.367520",
@@ -130,9 +137,9 @@
     {
       "id" : "steam.990080",
       "path" : "steam\/990080.json",
-      "sha" : "c86bacc70143060da76d9f77a15ad7d824bcaeb9",
-      "sha256" : "20ed81bdb2bc7867a927a1c86bbcbb330b448d721d69f49d3d87e8e51b19dffc",
-      "size" : 518
+      "sha" : "5885b7f52064833d6f78e439b03d0394aa9b6a95",
+      "sha256" : "d87106a7289ca83e943866a8ef3b983dafaaf3ea147ff5979ce012eb869dc2f8",
+      "size" : 495
     }
   ],
   "schema" : 1

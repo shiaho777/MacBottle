@@ -37,13 +37,27 @@ public enum RecipeValidator {
         if !isValidVersion(recipe.minMacOS) {
             errors.append("min_macos '\(recipe.minMacOS)' must be major.minor")
         }
+        for row in recipe.measurements ?? [] {
+            let fields = [row.chip, row.engineBuild, row.system, row.gameVersion]
+            if fields.contains(where: { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+                || row.engineBuild.hasSuffix("-unknown") || row.chip == "unknown"
+                || !GraphicsBackend(row.renderer).supportedAPIs.contains(recipe.dxVersion) {
+                errors.append("measurements require exact versions, hardware and a compatible renderer")
+            }
+        }
         if recipe.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             errors.append("title must not be empty")
+        }
+        if recipe.id == "steam.3132990" && (recipe.compatibility != .benchmark || recipe.installer != .steam
+            || recipe.mainExe?.lowercased().hasSuffix("/b1_benchmark.exe") != true) {
+            errors.append("Steam 3132990 is a standalone benchmark")
         }
         if let installer = recipe.installer {
             switch installer {
             case .steam where !recipe.id.hasPrefix("steam."):
                 errors.append("installer 'steam' requires a steam.* id")
+            case .steam where SteamAppID.parse(fromRecipeID: recipe.id) == nil:
+                errors.append("installer 'steam' requires a positive numeric AppID without a suffix")
             case .gog where !recipe.id.hasPrefix("gog."):
                 errors.append("installer 'gog' requires a gog.* id")
             default:
@@ -63,7 +77,12 @@ public enum RecipeValidator {
             }
         }
         if let mainExe = recipe.mainExe {
-            if mainExe.contains("..") || mainExe.hasPrefix("/") {
+            let path = mainExe.replacingOccurrences(of: "\\", with: "/")
+            let components = path.split(separator: "/")
+            if recipe.installer == .steam && components.last?.lowercased() == "steam.exe" {
+                errors.append("main_exe must identify the game executable, not Steam.exe")
+            }
+            if components.isEmpty || path.hasPrefix("/") || path.contains(":") || components.contains("..") {
                 errors.append("main_exe '\(mainExe)' must be a relative path inside drive_c")
             }
         }

@@ -44,6 +44,24 @@ final class RecipeTests: XCTestCase {
         XCTAssertEqual(store.recipe(id: oldID)?.id, oldID)
     }
 
+    func testBenchmarkCannotOverrideOrInheritRetailRating() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cache = RecipeCache(root: root)
+        let store = RecipeStore(bundle: .module, remoteCache: cache)
+        let id = "steam.3132990"
+        let invalid = Recipe(id: id, title: "Test", dxVersion: .d3d12, minMacOS: "14.0", renderer: .d3dmetal,
+                             installer: .steam, compatibility: .platinum)
+        XCTAssertThrowsError(try RecipeValidator.validate(invalid))
+        try cache.storeRecipe(invalid)
+        let benchmark = try XCTUnwrap(store.recipe(id: id))
+        let game = try XCTUnwrap(store.recipe(id: "steam.2358720"))
+        XCTAssertEqual(benchmark.compatibility, .benchmark)
+        XCTAssertTrue(benchmark.mainExe?.hasSuffix("/b1_benchmark.exe") == true)
+        XCTAssertNotEqual(benchmark.mainExe, game.mainExe)
+        XCTAssertNotEqual(game.compatibility, .benchmark)
+    }
+
     func testDecodeMinimalRecipe() throws {
         let json = Data("""
         {
@@ -241,6 +259,14 @@ final class RecipeTests: XCTestCase {
             compatibility: .broken
         )
         XCTAssertFalse(RecipeValidator.errors(for: recipe).isEmpty)
+    }
+
+    func testSteamMainExecutableMustBeRelativeAndIdentifyTheGame() {
+        for path in [#"C:\games\game.exe"#, #"\games\game.exe"#, #"games\..\game.exe"#, "Steam/STEAM.exe"] {
+            let recipe = Recipe(id: "steam.220", title: "Test", dxVersion: .d3d9, minMacOS: "14.0",
+                                renderer: .dxvk, installer: .steam, mainExe: path, compatibility: .gold)
+            XCTAssertThrowsError(try RecipeValidator.validate(recipe), path)
+        }
     }
 
     func testValidatorRejectsSteamInstallerOnGogID() {

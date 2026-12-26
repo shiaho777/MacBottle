@@ -147,7 +147,18 @@ public final class InstalledGameRegistry: @unchecked Sendable {
         do {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
-            return try decoder.decode([InstalledGame].self, from: data)
+            var games = try decoder.decode([InstalledGame].self, from: data)
+            if let index = games.firstIndex(where: { $0.recipeID == RecipeStore.witcherLegacy }),
+               !games.contains(where: { $0.recipeID == RecipeStore.witcherTwo }) {
+                let old = games[index]
+                let id = RecipeStore.migratedID(old.recipeID, executable: old.mainExe)
+                if id != old.recipeID {
+                    games[index] = InstalledGame(recipeID: id, bottleURL: old.bottleURL,
+                                                 mainExe: old.mainExe, installedAt: old.installedAt)
+                    try? saveLocked(games)
+                }
+            }
+            return games
         } catch {
             Logger.wineKit.error(
                 "InstalledGameRegistry: decode failed, quarantining store: \(error.localizedDescription)"

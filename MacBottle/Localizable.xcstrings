@@ -5426,6 +5426,688 @@
         }
       }
     },
+    "compat.architecture": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check that the program, its DLLs and the translator support the same architecture."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请检查游戏、DLL 和翻译器是否支持相同的处理器架构。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請檢查遊戲、DLL 和轉譯器是否支援相同的處理器架構。"
+          }
+        }
+      }
+    },
+    "compat.checkLog": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Launch could not be confirmed. Review the program log before choosing another option."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能确认正常启动，请先查看程序日志，再选择其他方案。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能確認正常啟動，請先查看程式記錄，再選擇其他方案。"
+          }
+        }
+      }
+    },
+    "compat.cost %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frame cost %@ ms ↓"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "综合耗时 %@ ms ↓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "綜合耗時 %@ ms ↓"
+          }
+        }
+      }
+    },
+    "compat.costHelp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lower is better at equal stability. The score weights P95 at 30%, P99 at 40% and the slowest 1% mean time at 30%. The higher of the historical and last three runs’ scores is used."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "稳定性相同时，数值越低越好。P95 占 30%，P99 占 40%，最慢 1% 帧的平均耗时占 30%。历史成绩与最近三次成绩取较高值。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "穩定性相同時，數值越低越好。P95 佔 30%，P99 佔 40%，最慢 1% 畫面的平均耗時佔 30%。歷史成績與最近三次成績取較高值。"
+          }
+        }
+      }
+    },
+    "compat.crash": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crash detected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到崩溃"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵測到當機"
+          }
+        }
+      }
+    },
+    "compat.dependency": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The log indicates a missing DLL. Check game prerequisites before changing engines."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日志提示缺少 DLL。请先检查游戏依赖，再决定是否换引擎。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記錄提示缺少 DLL。請先檢查遊戲相依套件，再決定是否更換引擎。"
+          }
+        }
+      }
+    },
+    "compat.detected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Based on graphics API and engine capabilities"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "根据图形 API 和引擎能力推断"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "根據圖形 API 和引擎能力推斷"
+          }
+        }
+      }
+    },
+    "compat.error": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not start the selected option"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法启动所选方案"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法啟動所選方案"
+          }
+        }
+      }
+    },
+    "compat.fallback": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other launch options"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看回退方案"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看備用方案"
+          }
+        }
+      }
+    },
+    "compat.graphics": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The graphics device reported an error. Try a different backend for the same API."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图形设备报错。可以试用支持同一图形 API 的其他后端。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圖形裝置回報錯誤。可試用支援相同圖形 API 的其他後端。"
+          }
+        }
+      }
+    },
+    "compat.icbBudget": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion could not reserve a large GPU command buffer. Reduce scene complexity or free memory before retrying."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion 无法为大型 GPU 命令缓冲区预留内存。请降低场景复杂度或释放内存后再试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion 無法為大型 GPU 指令緩衝區預留記憶體。請降低場景複雜度或釋放記憶體後再試。"
+          }
+        }
+      }
+    },
+    "compat.icbReuse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion stopped to avoid overwriting GPU commands still in use. Disable experimental ICB chunking for this game."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion 已停止，避免覆写仍在使用的 GPU 命令。请为此游戏关闭实验性 ICB 分块。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion 已停止，避免覆寫仍在使用的 GPU 指令。請為此遊戲關閉實驗性 ICB 分塊。"
+          }
+        }
+      }
+    },
+    "compat.indirectCommands": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metal rejected this shader for indirect command buffers. If available, try D3DMetal for this launch."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metal 不允许该着色器使用间接命令缓冲区。如果列表中有 D3DMetal，可选择它试运行一次。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metal 不允許此著色器使用間接指令緩衝區。如果清單中有 D3DMetal，可選擇它試執行一次。"
+          }
+        }
+      }
+    },
+    "compat.interrupted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The process was terminated. This alone cannot establish incompatibility."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进程被终止，仅凭此次退出无法判定不兼容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "程序已終止，僅憑此次結束無法判定不相容。"
+          }
+        }
+      }
+    },
+    "compat.manual": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "User selection"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用户指定"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用者指定"
+          }
+        }
+      }
+    },
+    "compat.measured": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recipe tested with this game version, chip, system and engine build"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配方实测，游戏版本、芯片、系统和引擎版本一致"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配方實測，遊戲版本、晶片、系統和引擎版本一致"
+          }
+        }
+      }
+    },
+    "compat.minimum %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This recipe requires macOS %@ or later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此配方需要 macOS %@ 或更高版本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此配方需要 macOS %@ 或更新版本。"
+          }
+        }
+      }
+    },
+    "compat.once": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a combination to run once. Your engine preference stays unchanged."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择一个组合试运行一次，保留原有引擎偏好。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇一個組合試執行一次，保留原有引擎偏好。"
+          }
+        }
+      }
+    },
+    "compat.options": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Launch options"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动方案"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟動方案"
+          }
+        }
+      }
+    },
+    "compat.original": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These choices use the original bottle and its saves for one run. The separate ARM64 prefix stays unchanged."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以下方案只运行一次，使用原容器及其存档，保留独立 ARM64 前缀。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以下方案只執行一次，使用原容器及其存檔，保留獨立 ARM64 前綴。"
+          }
+        }
+      }
+    },
+    "compat.recent %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 3 %@ ms ↓"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "近三次耗时 %@ ms ↓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "近三次耗時 %@ ms ↓"
+          }
+        }
+      }
+    },
+    "compat.recipe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommended by the game recipe"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏配方推荐"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遊戲配方推薦"
+          }
+        }
+      }
+    },
+    "compat.report": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report visual issues"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标记画面异常"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標記畫面異常"
+          }
+        }
+      }
+    },
+    "compat.reported": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluded from automatic selection for this configuration. Manual choices still take priority."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前配置已从自动选择中排除，手动指定仍优先。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前設定已從自動選擇中排除，手動指定仍優先。"
+          }
+        }
+      }
+    },
+    "compat.stability %lld %lld %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History · %1$lld/%2$lld started · %3$lld/%2$lld crashes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "历史启动成功 %1$lld/%2$lld · 崩溃 %3$lld/%2$lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歷史啟動成功 %1$lld/%2$lld · 當機 %3$lld/%2$lld"
+          }
+        }
+      }
+    },
+    "compat.standard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compatibility default"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保守兼容配置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保守相容設定"
+          }
+        }
+      }
+    },
+    "compat.steam": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steam did not confirm the game process. Check sign-in, installation and the game EXE first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未确认 Steam 游戏进程。请先检查登录状态、安装进度和主程序路径。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未確認 Steam 遊戲程序。請先檢查登入狀態、安裝進度和主程式路徑。"
+          }
+        }
+      }
+    },
+    "compat.try": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run once"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "试运行一次"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "試執行一次"
+          }
+        }
+      }
+    },
+    "compat.unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No compatible choice remains. Check installed engines and visual reports."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有其他兼容方案，请检查已安装的引擎和画面异常标记。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有其他相容方案，請檢查已安裝的引擎和畫面異常標記。"
+          }
+        }
+      }
+    },
+    "compat.undo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo visual report"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撤销画面异常标记"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "復原畫面異常標記"
+          }
+        }
+      }
+    },
+    "compat.verified": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verified on this Mac with matching game, settings and components"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机已验证，游戏版本、设置和组件一致"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機已驗證，遊戲版本、設定和元件一致"
+          }
+        }
+      }
+    },
     "config.avx": {
       "localizations": {
         "ar": {
@@ -10404,6 +11086,28 @@
         }
       }
     },
+    "compatibility.benchmark": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benchmark"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "性能测试工具"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "效能測試工具"
+          }
+        }
+      }
+    },
     "compatibility.bronze": {
       "localizations": {
         "en": {
@@ -13649,19 +14353,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Game depot was downloaded at native speed via steamcmd and cloned into the bottle. Steam is only the control plane (DRM / launch). If the game does not auto-start, open Library in Steam, then continue and pick the main .exe."
+            "value": "Finish installing in Steam, then select the game EXE. Play launches it through Steam."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "游戏仓库已通过 steamcmd 以原生速度下载并克隆进容器。Steam 只充当控制端（DRM/启动）。如果游戏没有自动启动，请在 Steam 中打开资料库，然后继续并选择主程序 .exe。"
+            "value": "请在 Steam 中完成安装，然后选择游戏主程序。点击游玩时将通过 Steam 启动。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "遊戲倉庫已透過 steamcmd 以原生速度下載並克隆進容器。Steam 只充當控制端（DRM/啟動）。如果遊戲沒有自動啟動，請在 Steam 中開啟資料庫，然後繼續並選擇主程式 .exe。"
+            "value": "請在 Steam 中完成安裝，然後選擇遊戲主程式。遊玩時會透過 Steam 啟動。"
           }
         }
       }
@@ -29561,6 +30265,798 @@
         }
       }
     },
+    "runtime.armChanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ARM64 engine files changed. Test the engine again or restore Wine."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ARM64 引擎文件已更改。请重新试运行或恢复原 Wine 引擎。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ARM64 引擎檔案已變更。請重新試執行或還原原有 Wine 引擎。"
+          }
+        }
+      }
+    },
+    "runtime.armUnconfirmed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The requested runtime could not be confirmed. Check the run log before saving."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未确认实际加载的运行组件，无法保存。请查看运行日志。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未確認實際載入的執行元件，無法儲存。請查看執行記錄。"
+          }
+        }
+      }
+    },
+    "runtime.armFingerprint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engine fingerprint"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎指纹"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎指紋"
+          }
+        }
+      }
+    },
+    "runtime.icbMismatch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a matching MacBottle ICB build of MetalSharp 17.0 or use standard Mullion."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择带 MacBottle ICB v3 或 v2 的 MetalSharp 17.0，或使用标准 Mullion。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請選擇帶 MacBottle ICB v3 或 v2 的 MetalSharp 17.0，或使用標準 Mullion。"
+          }
+        }
+      }
+    },
+    "runtime.v8Title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion v8 (Experimental)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion v8（实验版）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion v8（實驗版）"
+          }
+        }
+      }
+    },
+    "runtime.v8Scope": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Mullion v8 under Wine engine for an x64 Windows program outside Steam. It uses FEX and a separate Windows prefix. Dependencies and saves stay in the original prefix. Performance and memory use are unverified."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可在非 Steam 的 x64 程序配置中选择此 Wine 引擎。v8 使用 FEX 和独立的 Windows 前缀，不复制原有依赖和存档。性能和内存占用尚未验证。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可在非 Steam 的 x64 程式設定中選擇此 Wine 引擎。v8 使用 FEX 和獨立的 Windows 前綴，不複製原有相依項目和存檔。效能和記憶體用量尚未驗證。"
+          }
+        }
+      }
+    },
+    "runtime.v8Select": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a matching MetalSharp 17.0 app to run this program with experimental Mullion v8. Memory use and rendering are unverified."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择带 Mullion v8 的 MetalSharp 17.0 实验包，即可试运行此程序。内存占用和渲染正确性尚未验证。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇搭載 Mullion v8 的 MetalSharp 17.0 實驗套件，即可試執行此程式。記憶體用量和繪製正確性尚未驗證。"
+          }
+        }
+      }
+    },
+    "runtime.v8Unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion v8 requires the matching experimental engine, Apple silicon, macOS 26 or later and an x64 Windows program."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion v8 需要匹配的实验引擎、Apple 芯片、macOS 26 或更新版本以及 x64 Windows 程序。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion v8 需要相符的實驗引擎、Apple 晶片、macOS 26 或更新版本及 x64 Windows 程式。"
+          }
+        }
+      }
+    },
+    "runtime.icbStandard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard Mullion"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标准 Mullion"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標準 Mullion"
+          }
+        }
+      }
+    },
+    "runtime.icbCompat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion · ICB compatibility"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion · ICB 兼容修复"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion · ICB 相容修復"
+          }
+        }
+      }
+    },
+    "runtime.icbPool": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion · ICB reuse (experimental)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion · ICB 复用（实验）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion · ICB 重用（實驗）"
+          }
+        }
+      }
+    },
+    "runtime.icbWarning": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select MetalSharp 17.0 with MacBottle ICB v3 or v2. This experimental mode reuses large indirect command buffers. Idle buffers can use up to 1 GiB (v2: 2 GiB) in addition to active GPU resources."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择带 MacBottle ICB v3 或 v2 的 MetalSharp 17.0。此实验模式复用大型间接命令缓冲区，除正在使用的 GPU 资源外，闲置缓冲区最多占用 1 GiB（v2 为 2 GiB）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請選擇帶 MacBottle ICB v3 或 v2 的 MetalSharp 17.0。此實驗模式重用大型間接指令緩衝區，除使用中的 GPU 資源外，閒置緩衝區最多佔用 1 GiB（v2 為 2 GiB）。"
+          }
+        }
+      }
+    },
+    "runtime.icbRequested": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requested ICB mode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求的 ICB 模式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求的 ICB 模式"
+          }
+        }
+      }
+    },
+    "runtime.icbLoaded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge mode detected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桥接库实际模式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "橋接程式庫實際模式"
+          }
+        }
+      }
+    },
+    "runtime.icbRecovered": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pipelines recovered"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复的管线数"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還原的管線數"
+          }
+        }
+      }
+    },
+    "runtime.icbBudget": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idle buffer limit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "闲置缓冲区上限"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閒置緩衝區上限"
+          }
+        }
+      }
+    },
+    "runtime.processFootprintPeak": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Process footprint peak"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进程内存峰值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "程序記憶體峰值"
+          }
+        }
+      }
+    },
+    "runtime.metalSamplePeak": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metal allocations (sampled peak)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metal 已分配内存采样峰值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metal 已配置記憶體取樣峰值"
+          }
+        }
+      }
+    },
+    "runtime.poolLiveLimit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Managed ICB memory limit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "托管 ICB 总量上限"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "託管 ICB 總量上限"
+          }
+        }
+      }
+    },
+    "runtime.poolPinnedPeak": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peak ICB memory held by Metal 4 commands"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metal 4 命令持有的 ICB 峰值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metal 4 指令持有的 ICB 峰值"
+          }
+        }
+      }
+    },
+    "runtime.poolActivePeak": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peak active ICB memory and buffer count"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "活跃 ICB 峰值及当时块数"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "活躍 ICB 峰值及當時區塊數"
+          }
+        }
+      }
+    },
+    "runtime.requestedDriver": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requested Vulkan driver (unverified)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求的 Vulkan 驱动（未验证）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求的 Vulkan 驅動程式（未驗證）"
+          }
+        }
+      }
+    },
+    "runtime.metalSignal.gpu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU time dominates. Check shading and resolution."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU 耗时占比较高，可检查着色器和分辨率。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU 耗時佔比較高，可檢查著色器和解析度。"
+          }
+        }
+      }
+    },
+    "runtime.metalSignal.cpu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CPU time dominates. Check translation and draw submission."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CPU 耗时占比较高，可检查指令翻译和绘制提交。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CPU 耗時佔比較高，可檢查指令翻譯和繪製提交。"
+          }
+        }
+      }
+    },
+    "runtime.metalSignal.memory": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory usage reaches at least 90% of the reported budget."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内存用量达到报告预算的 90% 或以上。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記憶體用量達到報告預算的 90% 或以上。"
+          }
+        }
+      }
+    },
+    "runtime.poolLivePeak": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large ICB peak including idle buffers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大型 ICB 峰值（含闲置）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大型 ICB 峰值（含閒置）"
+          }
+        }
+      }
+    },
+    "runtime.poolIdlePeak": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peak idle buffer size"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "闲置缓冲区峰值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閒置緩衝區峰值"
+          }
+        }
+      }
+    },
+    "runtime.icbPressure": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reuse paused during memory pressure."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曾因内存压力暂停复用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曾因記憶體壓力暫停重用。"
+          }
+        }
+      }
+    },
+    "runtime.icbTrim": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idle buffer trimming was enabled under memory pressure."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曾因内存压力启用闲置缓冲区清理。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曾因記憶體壓力啟用閒置緩衝區清理。"
+          }
+        }
+      }
+    },
+    "runtime.armScope": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uses a separate Windows prefix. Installed dependencies, Steam and saves are not copied."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用独立的 Windows 环境，不复制原容器中的依赖、Steam 和存档。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用獨立的 Windows 環境，不複製原容器中的相依項目、Steam 與存檔。"
+          }
+        }
+      }
+    },
+    "runtime.restoreWine": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore previous Wine engine"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复原 Wine 引擎"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還原原有 Wine 引擎"
+          }
+        }
+      }
+    },
+    "runtime.saveARM": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use this ARM64 setup for this program"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此程序以后使用这套 ARM64 配置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此程式往後使用這組 ARM64 設定"
+          }
+        }
+      }
+    },
+    "steam.alreadyRunning": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Game is already running."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏已在运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遊戲已在執行。"
+          }
+        }
+      }
+    },
+    "steam.selectGame": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select the game's executable instead of Steam.exe."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择游戏主程序，不能选择 Steam.exe。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請選擇遊戲主程式，不能選擇 Steam.exe。"
+          }
+        }
+      }
+    },
+    "steam.unconfirmed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent to Steam. Could not confirm the game process. Check Steam and the selected EXE."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已交给 Steam，尚未确认游戏进程。请检查 Steam 和所选主程序。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已交給 Steam，尚未確認遊戲程序。請檢查 Steam 和選取的主程式。"
+          }
+        }
+      }
+    },
+    "steam.wrongGame": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select an executable in the Steam installation folder for this game."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请从这款游戏的 Steam 安装目录中选择主程序。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請從這款遊戲的 Steam 安裝目錄中選擇主程式。"
+          }
+        }
+      }
+    },
     "runtime.trial": {
       "localizations": {
         "en": {
@@ -30547,6 +32043,270 @@
           "stringUnit": {
             "state": "translated",
             "value": "Metal On Display · %@ (%d) · 時間從錄製開始計算"
+          }
+        }
+      }
+    },
+    "runtime.importOverview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import metalperftrace overview…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入 metalperftrace 概览…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入 metalperftrace 概覽…"
+          }
+        }
+      }
+    },
+    "runtime.collectOverview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collect Metal overview for this run"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回溯本次运行的 Metal 概览"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回溯本次執行的 Metal 概覽"
+          }
+        }
+      }
+    },
+    "runtime.noMetalOverview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No unique Metal overview for this process. Check the time range and rendering PID, or import JSON."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到唯一匹配的 Metal 概览。请检查时间范围和渲染进程 PID，或导入 JSON。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到唯一符合的 Metal 概覽。請檢查時間範圍和繪圖程序 PID，或匯入 JSON。"
+          }
+        }
+      }
+    },
+    "runtime.overviewUnscoped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No confirmed process. For reference only."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未确认所属进程，仅供参考。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未確認所屬程序，僅供參考。"
+          }
+        }
+      }
+    },
+    "runtime.spawnDelay": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log start to host process detection"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始记录到检测到宿主进程"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開始記錄至偵測到宿主程序"
+          }
+        }
+      }
+    },
+    "runtime.caches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caches before and after launch"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行前后的缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行前後的快取"
+          }
+        }
+      }
+    },
+    "runtime.cache.managed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Size unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法统计大小"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法統計大小"
+          }
+        }
+      }
+    },
+    "runtime.cache.disabled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disabled by configuration"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置已禁用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定已停用"
+          }
+        }
+      }
+    },
+    "runtime.cache.external": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom path"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义路径"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自訂路徑"
+          }
+        }
+      }
+    },
+    "runtime.cache.engine": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engine default"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎默认"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎預設"
+          }
+        }
+      }
+    },
+    "runtime.cache.requested": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enabled by configuration"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置已请求启用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定已要求啟用"
+          }
+        }
+      }
+    },
+    "runtime.cacheHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sizes and settings cannot confirm a cache hit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件大小和配置不能证明缓存命中。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檔案大小與設定無法證明快取命中。"
           }
         }
       }

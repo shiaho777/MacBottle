@@ -401,6 +401,14 @@ struct ProgramLogsView: View {
                         if run.status != .running {
                             Button("runtime.importMetalTrace", systemImage: "waveform.path", action: importMetalTrace)
                                 .disabled(isLoadingMetalTrace)
+                            if run.runtime?.snapshot != nil {
+                                Button("runtime.importOverview") { pickOverview(run) }
+                                    .disabled(isLoadingMetalTrace)
+                                if MetalOverview.available {
+                                    Button("runtime.collectOverview") { loadOverview(nil, run: run) }
+                                        .disabled(isLoadingMetalTrace)
+                                }
+                            }
                         }
                         if run.frameStats != nil && run.metalFrameTrace != nil {
                             Toggle("runtime.showMetalFrames", isOn: $useMetalFrames)
@@ -539,6 +547,36 @@ struct ProgramLogsView: View {
         }
     }
 
+}
+
+extension ProgramLogsView {
+    private func pickOverview(_ run: ProgramRunRecord) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        if MetalOverview.available, let type = UTType(filenameExtension: "atrc") {
+            panel.allowedContentTypes.append(type)
+        }
+        panel.begin { result in
+            if result == .OK, let file = panel.url { loadOverview(file, run: run) }
+        }
+    }
+
+    private func loadOverview(_ file: URL?, run: ProgramRunRecord) {
+        isLoadingMetalTrace = true
+        Task {
+            defer { isLoadingMetalTrace = false }
+            do {
+                let access = file?.startAccessingSecurityScopedResource() == true
+                defer { if access { file?.stopAccessingSecurityScopedResource() } }
+                let overview = try await MetalOverview.load(file, run: run)
+                try store.attachMetalOverview(overview, to: run)
+                if selectedRun?.id == run.id { showingRuntime = true }
+            } catch {
+                showMetalTraceError(error)
+            }
+        }
+    }
+
     private func importMetalTrace() {
         guard let run = selectedRun, run.status != .running else { return }
         let panel = NSOpenPanel()
@@ -666,6 +704,12 @@ struct RuntimeVerificationView: View {
     var settings: ProgramSettings?
     @State private var record: ProgramRunRecord?
     @State private var scope: VerificationScope = .unverified
+    @State private var choices: [CompatibilityOption] = []
+    @State private var hint = LaunchFailureHint.checkLog
+    @State private var canChoose = false
+    @State private var isolated = false
+    @State private var showingOptions = false
+    @State private var errorText: String?
     @State private var showing = false
 
     private struct Input: Equatable {
@@ -679,202 +723,256 @@ struct RuntimeVerificationView: View {
     var body: some View {
         let input = Input(url: url, bottle: bottle.settings, recipe: recipe, settings: settings,
                           revision: ProgramRunLogStore.shared.revision)
-        Group {
-            if let record {
-                Button {
-                    showing = true
-                } label: {
+        HStack {
+            if let record, record.runtime?.snapshot != nil {
+                Button { showing = true } label: {
                     Label(scope.label, systemImage: scope == .changed ? "arrow.clockwise" : "info.circle")
                 }
                 .buttonStyle(.link)
                 .popover(isPresented: $showing) { RuntimeDetails(run: record) }
             } else {
-                Text("runtime.unverified").foregroundStyle(.secondary)
+                Text(LocalizedStringKey(record?.status == .failed ? "runtime.failed" : "runtime.unverified"))
+                    .foregroundStyle(.secondary)
+            }
+            if canChoose {
+                Button { showingOptions = true } label: {
+                    Text(LocalizedStringKey(needsHelp ? "compat.fallback" : "compat.options"))
+                }
+                .popover(isPresented: $showingOptions) { alternatives }
             }
         }
+        .alert("compat.error", isPresented: Binding(get: { errorText != nil }, set: { _ in errorText = nil })) {
+            Button("button.ok", role: .cancel) {}
+        } message: { Text(verbatim: errorText ?? "") }
         .task(id: input) {
             let key = ProgramRunLogStore.programKey(for: input.url)
-            let recipeID = input.recipe?.id ?? input.settings?.recipeID
-            let latest = ProgramRunLogStore.shared.runs(for: bottle, programKey: key).first {
-                $0.status != .running && $0.runtime?.recipe?.id == recipeID
-            }
-            record = nil
-            scope = .unverified
-            guard let latest, latest.runtime?.snapshot != nil else { return }
-            let prefix = bottle.url
+            let history = ProgramRunLogStore.shared.runs(for: bottle, programKey: key)
+            let bottle = bottle
             let next = await Task.detached(priority: .utility) {
-                let options = input.settings ?? (try? ProgramSettings.saved(for: input.url, bottle: prefix))
+                let options = input.settings ?? (try? ProgramSettings.saved(for: input.url, bottle: bottle.url))
                     ?? ProgramSettings()
                 let recipe = input.recipe ?? options.recipeID.flatMap { RecipeStore.shared.recipe(id: $0) }
-                return latest.verification(url: input.url, bottle: input.bottle, settings: options, recipe: recipe)
+                let latest = history.first {
+                    $0.status != .running && ($0.runtime?.recipe?.id == recipe?.id
+                        || ($0.runtime == nil && $0.status == .failed && $0.javaGCPauses == nil))
+                }
+                let choices = CompatibilityOption.alternatives(url: input.url, bottle: bottle,
+                                                               recipe: recipe, settings: options)
+                let scope = latest?.verification(url: input.url, bottle: input.bottle, settings: options,
+                                                 recipe: recipe, recommendation: choices.first)
+                return (latest, scope, choices, options)
             }.value
             guard !Task.isCancelled else { return }
-            record = latest
-            scope = next
+            record = next.0
+            scope = next.1 ?? .unverified
+            choices = next.2
+            canChoose = next.3.launchMode == .file && !next.3.useNativeJava
+            isolated = next.3.metalSharp != nil
+        }
+    }
+
+    private var needsHelp: Bool {
+        record?.status == .failed || record?.visualIssue == true || scope == .failed
+    }
+
+    private var alternatives: some View {
+        let available = choices.filter { !needsHelp || !$0.matches(record?.runtime) }
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("compat.options").font(.headline)
+            if let record, needsHelp {
+                if record.visualIssue == true {
+                    Text("compat.reported")
+                } else if let code = record.exitCode, code != -1, code != 0 {
+                    Text("launch.exitCode \(Int64(code))")
+                }
+                if record.visualIssue != true { Text(LocalizedStringKey("compat." + hint.rawValue)) }
+            }
+            Text(LocalizedStringKey(isolated ? "compat.original" : "compat.once")).foregroundStyle(.secondary)
+            if available.isEmpty { Text("compat.unavailable") }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(available, id: \.self) { choice in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(verbatim: choice.build + " · " + choice.graphics.rawValue)
+                                Text(choice.source.label).font(.caption).foregroundStyle(.secondary)
+                                if let metrics = choice.performance { PerformanceSummary(metrics: metrics) }
+                            }
+                            Spacer()
+                            Button("compat.try") { launch(choice) }
+                        }
+                    }
+                }
+            }
+            .frame(height: min(CGFloat(available.count) * 98, 360))
+            .disabled(ProgramLaunchCoordinator.shared.isLaunching(programURL: url))
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 465, alignment: .leading)
+        .padding(16)
+        .task(id: record?.id) {
+            guard needsHelp, let record else { return }
+            let file = ProgramRunLogStore.shared.logFileURL(for: record)
+            let result = await Task.detached(priority: .utility) {
+                let text = ProgramRunLogStore.readTailText(url: file, maxBytes: 65536) ?? ""
+                return LaunchFailureHint.diagnose(output: text, code: record.exitCode)
+            }.value
+            if !Task.isCancelled { hint = result }
+        }
+    }
+
+    private func launch(_ choice: CompatibilityOption) {
+        showingOptions = false
+        let program = bottle.programs.first { $0.url == url } ?? Program(url: url, bottle: bottle)
+        program.markLaunched()
+        Task {
+            do {
+                try await program.launchWithProgress(recipe: recipe, alternative: choice)
+            } catch { errorText = error.localizedDescription }
         }
     }
 }
 
-private struct FrameComparison: View {
-    let runs: [ProgramRunRecord]
-
-    var body: some View {
-        if runs.count == 2 {
-            let program = runs[0].comparableFrames(with: runs[1], display: false)
-            let display = runs[0].comparableFrames(with: runs[1], display: true)
-            VStack(alignment: .leading, spacing: 12) {
-                Text("runtime.compare").font(.headline)
-                if program == nil && display == nil {
-                    Text("runtime.compareUnavailable")
-                } else {
-                    Grid(alignment: .trailing, horizontalSpacing: 18, verticalSpacing: 6) {
-                        GridRow {
-                            Text("logs.section.runs").gridColumnAlignment(.leading)
-                            ForEach(runs) { run in
-                                Text(run.startedAt.formatted(date: .numeric, time: .standard))
-                            }
-                        }
-                        if runs.contains(where: { $0.runtime?.snapshot?.frameQueue != nil }) {
-                            GridRow {
-                                Text("runtime.dxvkFrameQueue")
-                                ForEach(runs) { run in
-                                    if let depth = run.runtime?.snapshot?.frameQueue {
-                                        if depth == 0 { Text("runtime.dxvkQueueGameDefault") } else { Text("\(depth)") }
-                                    } else { Text("—") }
-                                }
-                            }
-                            GridRow {
-                                Text("runtime.dxvkShaderCompilation")
-                                ForEach(runs) { run in
-                                    if let async = run.runtime?.snapshot?.dxvkAsync {
-                                        Text(async ? "runtime.dxvkShaderCompilation.async" :
-                                                "runtime.dxvkShaderCompilation.sync")
-                                    } else { Text("—") }
-                                }
-                            }
-                            GridRow {
-                                Text("runtime.dxvkCache")
-                                ForEach(runs) { run in
-                                    if let disabled = run.runtime?.snapshot?.cacheDisabled {
-                                        Image(systemName: disabled ? "minus.circle" : "checkmark.circle")
-                                    } else { Text("—") }
-                                }
-                            }
-                        }
-                        if runs.contains(where: { $0.runtime?.snapshot?.moltenVK != nil }) {
-                            GridRow {
-                                Text("MoltenVK · Fast Math")
-                                ForEach(runs) { run in Text(run.runtime?.snapshot?.moltenVK?.fastMath.value ?? "—") }
-                            }
-                            GridRow {
-                                Text("runtime.mvkQueue")
-                                ForEach(runs) { run in
-                                    Text(run.runtime?.snapshot?.moltenVK?.synchronousQueue.value ?? "—")
-                                }
-                            }
-                        }
-                        if let program { metrics(program, title: "runtime.programFrames") }
-                        if let display { metrics(display, title: "runtime.displayFrames") }
-                    }
-                    Text("runtime.compareHint").foregroundStyle(.secondary)
-                }
-            }
-            .font(.callout.monospacedDigit())
-            .padding(18)
-            .frame(width: 530)
-        }
-    }
-
-    @ViewBuilder
-    private func metrics(_ stats: [FrameTimeParser.Stats], title: LocalizedStringKey) -> some View {
-        Divider()
-        GridRow {
-            Text(title).fontWeight(.semibold)
-            ForEach(stats.indices, id: \.self) { index in Text("\(stats[index].sampleCount)") }
-        }
-        GridRow {
-            Text("P95 / P99 (ms)")
-            ForEach(stats.indices, id: \.self) { index in
-                Text(String(format: "%.2f / %.2f", stats[index].p95Milliseconds, stats[index].p99Milliseconds ?? 0))
-            }
-        }
-        GridRow {
-            Text("runtime.longFramesPerMinute")
-            ForEach(stats.indices, id: \.self) { index in
-                Text(String(format: "%.1f", stats[index].longFramesPerMinute ?? 0))
-            }
-        }
-    }
+private extension CompatibilityOption.Source {
+    var label: LocalizedStringKey { LocalizedStringKey("compat." + rawValue) }
 }
 
 private struct RuntimeDetails: View {
     let run: ProgramRunRecord
+    @Environment(\.dismiss) private var dismiss
+    @State private var errorText: String?
 
     var body: some View {
         if let runtime = run.runtime, let snapshot = runtime.snapshot {
-            let route = snapshot.route
-            VStack(alignment: .leading, spacing: 9) {
-                HStack {
-                    Text("runtime.evidence").font(.headline)
-                    Spacer()
-                    Text(run.startedAt.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
-                }
+            ScrollView {
+                evidence(runtime, snapshot: snapshot)
+            }
+            .frame(width: 490, height: 540)
+        }
+    }
+
+    private func evidence(_ runtime: LaunchRuntime, snapshot: RuntimeSnapshot) -> some View {
+        let route = snapshot.route
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text("runtime.evidence").font(.headline)
+                Spacer()
+                Text(run.startedAt.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+            }
+            HStack {
                 Text(run.verificationScope.label).font(.callout.weight(.medium))
-                Divider()
-                LabeledContent("runtime.gameVersion", value: snapshot.gameVersion ?? short(snapshot.gameBuild))
-                if let id = runtime.recipe?.id {
-                    LabeledContent("runtime.recipeVersion", value: id + " · " + short(snapshot.recipeRevision))
-                }
-                LabeledContent("runtime.programEngine", value: runtime.buildID)
-                LabeledContent("runtime.machine", value: snapshot.chip + " · " + snapshot.system)
-                LabeledContent("runtime.architectures", value: [
-                    route.mac.rawValue, route.wine?.rawValue ?? "—", route.program.rawValue
-                ].joined(separator: " → "))
-                LabeledContent("runtime.configured",
-                               value: route.translator.rawValue + " · " + route.graphics.rawValue)
-                LabeledContent("runtime.detected", value: [run.observation?.translator?.rawValue ?? "—",
-                               run.observation?.graphics?.rawValue ?? "—"].joined(separator: " · "))
-                if let fallback = route.fallback {
-                    LabeledContent("runtime.fallback", value: fallback)
-                }
-                if let tuning = snapshot.moltenVK {
-                    LabeledContent("MoltenVK · Fast Math", value: parameter(tuning.fastMath))
-                    LabeledContent("runtime.mvkQueue", value: parameter(tuning.synchronousQueue))
-                }
-                if let queue = snapshot.frameQueue {
-                    LabeledContent("runtime.dxvkFrameQueue") {
-                        if queue == 0 { Text("runtime.dxvkQueueGameDefault") } else { Text(verbatim: "\(queue)") }
+                Spacer()
+                if run.status != .running {
+                    Button {
+                        do {
+                            try ProgramRunLogStore.shared.setVisualIssue(run.visualIssue != true, for: run)
+                            dismiss()
+                        } catch { errorText = error.localizedDescription }
+                    } label: {
+                        Text(LocalizedStringKey(run.visualIssue == true ? "compat.undo" : "compat.report"))
                     }
                 }
-                if let stats = run.frameStats {
-                    LabeledContent("runtime.programFrames", value: metric(stats))
-                }
-                if let stats = run.metalFrameTrace?.stats {
-                    LabeledContent("runtime.displayFrames", value: metric(stats))
-                }
-                DisclosureGroup("runtime.components") {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 3) {
-                            if let names = run.observation?.modules, !names.isEmpty {
-                                Text(verbatim: names.joined(separator: ", "))
-                            }
-                            ForEach(snapshot.components.keys.sorted(), id: \.self) { path in
-                                LabeledContent {
-                                    Text(verbatim: short(snapshot.components[path]))
-                                } label: {
-                                    Text(verbatim: path)
-                                }
-                            }
-                        }.font(.caption.monospaced())
-                    }.frame(maxHeight: 150)
-                }
-                Text("runtime.evidenceHint").foregroundStyle(.secondary).font(.caption)
             }
-            .textSelection(.enabled)
-            .font(.callout)
-            .padding(18)
-            .frame(width: 490)
+            if let errorText { Text(verbatim: errorText).foregroundStyle(.red) }
+            if let source = run.choiceSource { Text(source.label).foregroundStyle(.secondary) }
+            if let metrics = run.decisionMetrics { PerformanceSummary(metrics: metrics) }
+            if run.crashDetected == true { Text("compat.crash").foregroundStyle(.red) }
+            if run.visualIssue == true { Text("compat.reported") }
+            Divider()
+            LabeledContent("runtime.gameVersion", value: snapshot.gameVersion ?? short(snapshot.gameBuild))
+            if let id = runtime.recipe?.id {
+                LabeledContent("runtime.recipeVersion", value: id + " · " + short(snapshot.recipeRevision))
+            }
+            LabeledContent("runtime.programEngine", value: runtime.buildID)
+            LabeledContent("runtime.machine", value: snapshot.chip + " · " + snapshot.system)
+            LabeledContent("runtime.architectures", value: [
+                route.mac.rawValue, route.wine?.rawValue ?? "—", route.program.rawValue
+            ].joined(separator: " → "))
+            LabeledContent("runtime.configured",
+                           value: route.translator.rawValue + " · " + route.graphics.rawValue)
+            LabeledContent("runtime.detected", value: [run.observation?.translator?.rawValue ?? "—",
+                           run.observation?.graphics?.rawValue ?? "—"].joined(separator: " · "))
+            if let selection = runtime.metalSharp {
+                ARMRuntimeDetails(selection: selection, run: run)
+            }
+            if let fallback = route.fallback {
+                LabeledContent("runtime.fallback", value: fallback)
+            }
+            if snapshot.kosmicKrispRequested == true {
+                LabeledContent("runtime.requestedDriver", value: "KosmicKrisp")
+            }
+            if let tuning = snapshot.moltenVK {
+                LabeledContent("MoltenVK · Fast Math", value: parameter(tuning.fastMath))
+                LabeledContent("runtime.mvkQueue", value: parameter(tuning.synchronousQueue))
+            }
+            if let queue = snapshot.frameQueue {
+                LabeledContent("runtime.dxvkFrameQueue") {
+                    if queue == 0 { Text("runtime.dxvkQueueGameDefault") } else { Text(verbatim: "\(queue)") }
+                }
+            }
+            if let stats = run.frameStats {
+                LabeledContent("runtime.programFrames", value: metric(stats))
+            }
+            if let stats = run.metalFrameTrace?.stats {
+                LabeledContent("runtime.displayFrames", value: metric(stats))
+            }
+            if let seconds = run.spawnSeconds {
+                LabeledContent("runtime.spawnDelay", value: String(format: "%.0f ms", seconds * 1000))
+            }
+            if let caches = run.caches {
+                DisclosureGroup("runtime.caches") {
+                    ForEach(caches, id: \.name) { cache in
+                        LabeledContent {
+                            if let before = cache.beforeBytes, let after = cache.afterBytes {
+                                Text(verbatim: "\(before) → \(after) B")
+                            } else {
+                                Text(LocalizedStringKey("runtime.cache." + cache.mode.rawValue))
+                            }
+                        } label: {
+                            Text(verbatim: cache.name)
+                        }
+                    }
+                    if let messages = run.observation?.cacheMessages {
+                        Text(verbatim: messages.joined(separator: "\n")).font(.caption.monospaced())
+                    }
+                    Text("runtime.cacheHint").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let overview = run.metalOverview {
+                DisclosureGroup("metalperftrace") {
+                    if let pid = overview.processID { Text(verbatim: "PID \(pid)") } else {
+                        Text("runtime.overviewUnscoped").foregroundStyle(.secondary)
+                    }
+                    ForEach(overview.signals, id: \.self) { signal in
+                        Text(LocalizedStringKey("runtime.metalSignal." + signal.rawValue))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    ScrollView {
+                        Text(verbatim: overview.fields.joined(separator: "\n")).font(.caption.monospaced())
+                    }.frame(maxHeight: 140)
+                }
+            }
+            DisclosureGroup("runtime.components") {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 3) {
+                        if let names = run.observation?.modules, !names.isEmpty {
+                            Text(verbatim: names.joined(separator: ", "))
+                        }
+                        ForEach(snapshot.components.keys.sorted(), id: \.self) { path in
+                            LabeledContent {
+                                Text(verbatim: short(snapshot.components[path]))
+                            } label: {
+                                Text(verbatim: path)
+                            }
+                        }
+                    }.font(.caption.monospaced())
+                }.frame(maxHeight: 150)
+            }
+            Text("runtime.evidenceHint").foregroundStyle(.secondary).font(.caption)
         }
+        .textSelection(.enabled)
+        .font(.callout)
+        .padding(18)
     }
 
     private func short(_ digest: String?) -> String {
@@ -888,5 +986,6 @@ private struct RuntimeDetails: View {
     private func metric(_ stats: FrameTimeParser.Stats) -> String {
         let value = String(format: "%d · P95 %.2f ms", stats.sampleCount, stats.p95Milliseconds)
         return value + (stats.p99Milliseconds.map { String(format: " · P99 %.2f ms", $0) } ?? "")
+            + String(format: " · 1%% Low %.1f FPS", stats.onePercentLowFPS)
     }
 }

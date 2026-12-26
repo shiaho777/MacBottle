@@ -35,6 +35,23 @@ final class InstalledGameRegistryTests: XCTestCase {
         )
     }
 
+    func testWitcherMigrationNeedsGameEvidence() throws {
+        let file = makeTempStoreURL()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let registry = InstalledGameRegistry(storeURL: file)
+        let old = RecipeStore.witcherLegacy
+        let new = RecipeStore.witcherTwo
+        let game = InstalledGame(recipeID: old, bottleURL: file.deletingLastPathComponent(),
+                                 mainExe: "C:\\Games\\The Witcher 2\\bin\\witcher2.exe")
+        try registry.record(game)
+        XCTAssertEqual(registry.game(forRecipe: new)?.mainExe, game.mainExe)
+        XCTAssertNil(registry.game(forRecipe: old))
+        try registry.record(makeGame(recipeID: old))
+        XCTAssertEqual(registry.all().count, 2)
+        XCTAssertEqual(RecipeStore.migratedID(old, executable: "C:\\Witcher\\witcher.exe"), old)
+        XCTAssertEqual(RecipeStore.shared.recipe(id: new)?.title, "The Witcher 2: Assassins of Kings")
+    }
+
     func testRecordRoundTripAndRemove() throws {
         let storeURL = makeTempStoreURL()
         let registry = InstalledGameRegistry(storeURL: storeURL)

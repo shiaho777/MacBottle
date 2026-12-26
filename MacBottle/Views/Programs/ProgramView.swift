@@ -51,15 +51,7 @@ struct ProgramView: View {
                 programHeader
             }
             Section("program.config", isExpanded: $configSectionExpanded) {
-                Picker("runtime.programEngine", selection: $program.settings.engineID) {
-                    Text("runtime.inherit").tag(String?.none)
-                    ForEach(installedEngines.keys.sorted(), id: \.self) { id in
-                        Text(verbatim: installedEngines[id] ?? id).tag(Optional(id))
-                    }
-                    if let id = program.settings.engineID, installedEngines[id] == nil {
-                        Text(String(format: String(localized: "runtime.missing %@"), id)).tag(Optional(id))
-                    }
-                }
+                ProgramEnginePicker(program: program, installed: installedEngines).id(program.url)
                 if !program.settings.useNativeJava {
                     LabeledContent("runtime.evidence") {
                         RuntimeVerificationView(url: program.url, bottle: program.bottle, recipe: nil,
@@ -67,7 +59,8 @@ struct ProgramView: View {
                     }
                 }
                 #if arch(arm64)
-                if #available(macOS 15, *), program.settings.launchMode == .file {
+                if #available(macOS 15, *), program.settings.launchMode == .file, !program.settings.useNativeJava,
+                   !SteamLibraryMarker.isMarked(program.bottle) || program.settings.metalSharp != nil {
                     FEXTrialControl(program: program).id(program.url)
                 }
                 #endif
@@ -77,7 +70,7 @@ struct ProgramView: View {
                             .disabled(launchCoordinator.isLaunching(programURL: program.url))
                     } label: {
                         Text("runtime.lastSuccessful")
-                        Text(verbatim: [successfulRuntime.buildID, successfulRuntime.renderer?.rawValue,
+                        Text(verbatim: [successfulRuntime.buildID, successfulRuntime.snapshot?.route.graphics.rawValue,
                                         successfulRuntime.recipe?.id].compactMap { $0 }.joined(separator: " · "))
                     }
                 }
@@ -434,22 +427,178 @@ struct ProgramView: View {
     }
 }
 
+private struct ProgramEnginePicker: View {
+    @Bindable var program: Program
+    let installed: [String: String]
+    @State private var resolving = false
+    @State private var failure: String?
+
+    private enum Choice: Hashable {
+        case wine(String?)
+        case v8
+    }
+
+    private var selected: Bool {
+        program.settings.launchMode == .file && !program.settings.useNativeJava
+            && program.settings.metalSharp?.mullionMode == .v8
+    }
+
+    private var eligible: Bool {
+        program.settings.launchMode == .file && !program.settings.useNativeJava
+            && MullionV8.available && program.peFile?.architecture == .x64
+            && !SteamLibraryMarker.isMarked(program.bottle)
+    }
+
+    var body: some View {
+        Picker("runtime.programEngine", selection: Binding(
+            get: { selected ? Choice.v8 : .wine(program.settings.engineID) },
+            set: choose
+        )) {
+            Text("runtime.inherit").tag(Choice.wine(nil))
+            ForEach(installed.keys.sorted(), id: \.self) { id in
+                Text(verbatim: installed[id] ?? id).tag(Choice.wine(id))
+            }
+            if let id = program.settings.engineID, installed[id] == nil {
+                Text(String(format: String(localized: "runtime.missing %@"), id)).tag(Choice.wine(id))
+            }
+            if selected || eligible {
+                Divider()
+                Text("runtime.v8Title").tag(Choice.v8)
+            }
+        }
+        .disabled(resolving || ProgramLaunchCoordinator.shared.isLaunching(programURL: program.url)
+            || (!selected && program.settings.metalSharp != nil && program.settings.launchMode == .file))
+        if resolving { ProgressView().controlSize(.small) }
+        if let failure {
+            Text(verbatim: failure).foregroundStyle(.red)
+        } else if selected {
+            Text("runtime.v8Scope").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func choose(_ choice: Choice) {
+        failure = nil
+        switch choice {
+        case .wine(let id):
+            var settings = program.settings
+            if selected { settings.metalSharp = nil }
+            settings.engineID = id
+            program.settings = settings
+        case .v8:
+            guard eligible, !resolving else { return }
+            resolving = true
+            Task {
+                defer { resolving = false }
+                do {
+                    let selection = try await MullionV8.selection()
+                    guard eligible, !ProgramLaunchCoordinator.shared.isLaunching(programURL: program.url) else { return }
+                    program.settings.metalSharp = selection
+                } catch {
+                    failure = error.localizedDescription
+                }
+            }
+        }
+    }
+}
+
+extension MullionMode {
+    var title: String {
+        switch self {
+        case .standard: return String(localized: "runtime.icbStandard")
+        case .compat: return String(localized: "runtime.icbCompat")
+        case .pool: return String(localized: "runtime.icbPool")
+        case .v8: return String(localized: "runtime.v8Title")
+        }
+    }
+}
+
+struct ARMRuntimeDetails: View {
+    let selection: MetalSharpSelection
+    let run: ProgramRunRecord
+
+    var body: some View {
+        if let fingerprint = selection.componentID {
+            LabeledContent("runtime.armFingerprint", value: String(fingerprint.prefix(12)))
+        }
+        if let mode = selection.mullionMode, mode != .standard {
+            LabeledContent("runtime.icbRequested", value: mode.title)
+            LabeledContent("runtime.icbLoaded", value: run.observation?.mullionMode?.title ?? "—")
+            if let count = run.observation?.recoveredPipelines {
+                LabeledContent("runtime.icbRecovered", value: "≥ \(count)")
+            }
+            if let limit = run.observation?.poolIdleLimit, limit > 0 {
+                LabeledContent("runtime.icbBudget", value: "\(limit / 1_048_576) MiB")
+            }
+            if let peak = run.observation?.processFootprintPeak {
+                LabeledContent("runtime.processFootprintPeak", value: "≥ \(peak / 1_048_576) MiB")
+            }
+            if let peak = run.observation?.metalSamplePeak {
+                LabeledContent("runtime.metalSamplePeak", value: "≥ \(peak / 1_048_576) MiB")
+            }
+            if let peak = run.observation?.poolPinnedPeak {
+                LabeledContent("runtime.poolPinnedPeak", value: "\(peak / 1_048_576) MiB")
+            }
+            if let limit = run.observation?.poolLiveLimit {
+                LabeledContent("runtime.poolLiveLimit", value: "\(limit / 1_048_576) MiB")
+            }
+            if let peak = run.observation?.poolActivePeak {
+                let blocks = run.observation?.poolActiveBlocks.map { " · \($0) ICB" } ?? ""
+                LabeledContent("runtime.poolActivePeak", value: "\(peak / 1_048_576) MiB" + blocks)
+            }
+            if let peak = run.observation?.poolLivePeak {
+                LabeledContent("runtime.poolLivePeak", value: "≥ \(peak / 1_048_576) MiB")
+            }
+            if let peak = run.observation?.poolIdlePeak {
+                LabeledContent("runtime.poolIdlePeak", value: "≥ \(peak / 1_048_576) MiB")
+            }
+            if run.observation?.poolTrimming == true { Text("runtime.icbTrim") }
+            if run.observation?.poolPaused == true { Text("runtime.icbPressure") }
+        }
+    }
+}
+
 private struct FEXTrialControl: View {
     let program: Program
     @State private var running = false
     @State private var result: String?
-    @State private var logURL: URL?
+    @State private var candidate: ProgramRunRecord?
+    @State private var selectedApp: URL?
 
     var body: some View {
         LabeledContent {
-            HStack {
-                if running { ProgressView().controlSize(.small) }
-                if let logURL {
-                    Button("runtime.trialLog") { NSWorkspace.shared.open(logURL) }
+            VStack(alignment: .trailing) {
+                if let saved = program.settings.metalSharp {
+                    Text(verbatim: (saved.mullionMode?.title ?? label(saved.backend))
+                        + (saved.crossArchitecture ? " · CrossArchitecture" : " · FEX"))
+                        .help(saved.app.path)
+                    Button("runtime.restoreWine") {
+                        candidate = nil
+                        program.settings.metalSharp = nil
+                    }
                 }
+                if let candidate, let selection = candidate.runtime?.metalSharp,
+                   selection != program.settings.metalSharp {
+                    Button("runtime.saveARM") {
+                        if latest?.id == candidate.id, latest?.visualIssue != true {
+                            program.settings.metalSharp = selection
+                        } else {
+                            result = String(localized: "runtime.armUnconfirmed")
+                        }
+                        self.candidate = nil
+                    }
+                }
+                if running { ProgressView().controlSize(.small) }
                 Menu("runtime.trialStart") {
                     ForEach(backends, id: \.self) { backend in
-                        Button(label(backend)) { start(backend: backend) }
+                        if backend == "dxmt", program.peFile?.architecture == .x64 {
+                            Menu("Mullion · FEX") {
+                                ForEach(trialModes, id: \.self) { mode in
+                                    Button(mode.title) { start(backend: backend, mode: mode) }
+                                }
+                            }
+                        } else {
+                            Button(label(backend)) { start(backend: backend) }
+                        }
                     }
                     if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27,
                        program.peFile?.architecture == .x64 {
@@ -460,12 +609,18 @@ private struct FEXTrialControl: View {
                         }
                     }
                 }
-                .disabled(running)
             }
+            .disabled(running || ProgramLaunchCoordinator.shared.isLaunching(programURL: program.url))
         } label: {
             Text("runtime.trial")
+            Text("runtime.armScope").font(.caption).foregroundStyle(.secondary)
             if let result { Text(verbatim: result) }
         }
+    }
+
+    private var trialModes: [MullionMode] {
+        if #available(macOS 26, *) { return MullionMode.allCases }
+        return [.standard, .compat, .pool]
     }
 
     private var backends: [String] {
@@ -484,58 +639,173 @@ private struct FEXTrialControl: View {
         }
     }
 
-    private func start(backend: String, crossArchitecture: Bool = false) {
+    private var latest: ProgramRunRecord? {
+        ProgramRunLogStore.shared.runs(for: program.bottle,
+                                      programKey: ProgramRunLogStore.programKey(for: program.url)).first
+    }
+
+    private func start(backend: String, crossArchitecture: Bool = false, mode: MullionMode? = nil) {
         let panel = NSOpenPanel()
         panel.prompt = String(localized: "runtime.trialStart")
-        panel.message = String(localized: "runtime.trialSelect")
+        if mode == .v8 {
+            panel.message = String(localized: "runtime.v8Select")
+            panel.directoryURL = MullionV8.app.deletingLastPathComponent()
+        } else {
+            panel.message = mode == .pool ? String(localized: "runtime.icbWarning")
+                : String(localized: "runtime.trialSelect")
+            panel.directoryURL = (selectedApp ?? program.settings.metalSharp?.app)?.deletingLastPathComponent()
+        }
         panel.allowedContentTypes = [.applicationBundle]
-        guard panel.runModal() == .OK, let app = panel.url,
-              let cli = Bundle.main.url(forResource: "MacBottleCmd", withExtension: nil) else { return }
-        let root = URL.applicationSupportDirectory.appending(path: Bundle.main.bundleIdentifier ?? "MacBottle")
-            .appending(path: "FEXTrials")
-        let version = Bundle(url: app)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        let appKey = ProgramRunLogStore.programKey(for: app.appending(path: version))
-        let bottleKey = ProgramRunLogStore.bottleKey(for: program.bottle)
-        let key = bottleKey + "-" + ProgramRunLogStore.programKey(for: program.url)
-        let suffix = crossArchitecture ? "-cross" : ""
-        let workspace = root.appending(path: [key, appKey, backend].joined(separator: "-") + suffix)
-        var options = ["trial", "--engine-app", app.path, "--backend", backend, "--workspace", workspace.path]
-        if backend == "dxvk" {
-            if program.settings.dxvkAsync == true { options.append("--dxvk-async") }
-            if program.settings.disableDXVKCache == true { options.append("--no-dxvk-cache") }
-            options += ["--dxvk-queue", String(program.settings.dxvkFrameQueueLimit)]
-            if let limit = program.settings.dxvkFrameLimit { options += ["--dxvk-fps", String(limit)] }
-        }
-        if backend == "dxvk" || backend == "vkd3d", let mode = program.settings.moltenVKMode {
-            options += ["--mvk-mode", mode.rawValue]
-        }
-        let args = options + (crossArchitecture ? ["--cross-architecture"] : []) +
-            [program.url.path] + ShellArgumentParser.parse(program.settings.arguments)
-        running = true
+        guard panel.runModal() == .OK, let app = panel.url else { return }
+        selectedApp = app
+        let selection = MetalSharpSelection(app: app, backend: backend, crossArchitecture: crossArchitecture,
+                                            mullionMode: mode)
+        let previous = latest?.id
+        candidate = nil
         result = nil
-        let file = root.appending(path: UUID().uuidString + ".log")
+        running = true
         Task {
+            defer { running = false }
             do {
-                let status = try await Task.detached(priority: .userInitiated) {
-                    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-                    try Data().write(to: file)
-                    let handle = try FileHandle(forWritingTo: file)
-                    defer { try? handle.close() }
-                    let child = Process()
-                    child.executableURL = cli
-                    child.arguments = args
-                    child.standardOutput = handle
-                    child.standardError = handle
-                    try child.run()
-                    child.waitUntilExit()
-                    return child.terminationStatus
-                }.value
-                result = String(format: String(localized: "runtime.trialExit %lld"), Int(status))
-                logURL = file
+                program.markLaunched()
+                let code = try await program.launchWithProgress(metalSharp: selection)
+                result = String(format: String(localized: "runtime.trialExit %lld"), Int(code))
+                if code == 0, let run = latest, run.id != previous, run.runtimeConfirmed == true,
+                   run.hasEngineEvidence, run.visualIssue != true, let actual = run.runtime?.metalSharp,
+                   actual.app == selection.app, actual.backend == backend,
+                   actual.crossArchitecture == crossArchitecture,
+                   mode == nil || mode == actual.mullionMode {
+                    candidate = run
+                } else if code == 0 {
+                    result = String(localized: "runtime.armUnconfirmed")
+                }
             } catch {
                 result = error.localizedDescription
             }
-            running = false
+        }
+    }
+}
+
+struct PerformanceSummary: View {
+    let metrics: RuntimePerformance
+
+    var body: some View {
+        if metrics.attempts > 0 {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: String(format: String(localized: "compat.stability %lld %lld %lld"),
+                                      Int64(metrics.starts), Int64(metrics.attempts), Int64(metrics.crashes)))
+                if let frames = metrics.frames {
+                    Text(verbatim: String(format: "P95 %.2f · P99 %.2f ms · 1%% Low %.1f FPS",
+                                          frames.p95, frames.p99, frames.onePercentLowFPS))
+                    HStack {
+                        Text(LocalizedStringKey(frames.source == "metalTrace"
+                            ? "runtime.displayFrames" : "runtime.programFrames"))
+                        Text(verbatim: "×\(frames.sessions)")
+                        if metrics.compared {
+                            let key = frames.costMilliseconds > frames.medianCostMilliseconds
+                                ? String(localized: "compat.recent %@") : String(localized: "compat.cost %@")
+                            let value = String(format: "%.2f", frames.costMilliseconds)
+                            Text(verbatim: String(format: key, value))
+                                .foregroundStyle(Color.accentColor)
+                                .help(Text("compat.costHelp"))
+                        }
+                    }
+                }
+            }
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct FrameComparison: View {
+    let runs: [ProgramRunRecord]
+
+    var body: some View {
+        if runs.count == 2 {
+            let program = runs[0].comparableFrames(with: runs[1], display: false)
+            let display = runs[0].comparableFrames(with: runs[1], display: true)
+            VStack(alignment: .leading, spacing: 12) {
+                Text("runtime.compare").font(.headline)
+                if program == nil && display == nil {
+                    Text("runtime.compareUnavailable")
+                } else {
+                    Grid(alignment: .trailing, horizontalSpacing: 18, verticalSpacing: 6) {
+                        GridRow {
+                            Text("logs.section.runs").gridColumnAlignment(.leading)
+                            ForEach(runs) { run in
+                                Text(run.startedAt.formatted(date: .numeric, time: .standard))
+                            }
+                        }
+                        if runs.contains(where: { $0.runtime?.snapshot?.frameQueue != nil }) {
+                            GridRow {
+                                Text("runtime.dxvkFrameQueue")
+                                ForEach(runs) { run in
+                                    if let depth = run.runtime?.snapshot?.frameQueue {
+                                        if depth == 0 { Text("runtime.dxvkQueueGameDefault") } else { Text("\(depth)") }
+                                    } else { Text("—") }
+                                }
+                            }
+                            GridRow {
+                                Text("runtime.dxvkShaderCompilation")
+                                ForEach(runs) { run in
+                                    if let async = run.runtime?.snapshot?.dxvkAsync {
+                                        Text(async ? "runtime.dxvkShaderCompilation.async" :
+                                                "runtime.dxvkShaderCompilation.sync")
+                                    } else { Text("—") }
+                                }
+                            }
+                            GridRow {
+                                Text("runtime.dxvkCache")
+                                ForEach(runs) { run in
+                                    if let disabled = run.runtime?.snapshot?.cacheDisabled {
+                                        Image(systemName: disabled ? "minus.circle" : "checkmark.circle")
+                                    } else { Text("—") }
+                                }
+                            }
+                        }
+                        if runs.contains(where: { $0.runtime?.snapshot?.moltenVK != nil }) {
+                            GridRow {
+                                Text("MoltenVK · Fast Math")
+                                ForEach(runs) { run in Text(run.runtime?.snapshot?.moltenVK?.fastMath.value ?? "—") }
+                            }
+                            GridRow {
+                                Text("runtime.mvkQueue")
+                                ForEach(runs) { run in
+                                    Text(run.runtime?.snapshot?.moltenVK?.synchronousQueue.value ?? "—")
+                                }
+                            }
+                        }
+                        if let program { metrics(program, title: "runtime.programFrames") }
+                        if let display { metrics(display, title: "runtime.displayFrames") }
+                    }
+                    Text("runtime.compareHint").foregroundStyle(.secondary)
+                }
+            }
+            .font(.callout.monospacedDigit())
+            .padding(18)
+            .frame(width: 530)
+        }
+    }
+
+    @ViewBuilder
+    private func metrics(_ stats: [FrameTimeParser.Stats], title: LocalizedStringKey) -> some View {
+        Divider()
+        GridRow {
+            Text(title).fontWeight(.semibold)
+            ForEach(stats.indices, id: \.self) { index in Text("\(stats[index].sampleCount)") }
+        }
+        GridRow {
+            Text("P95 / P99 (ms)")
+            ForEach(stats.indices, id: \.self) { index in
+                Text(String(format: "%.2f / %.2f", stats[index].p95Milliseconds, stats[index].p99Milliseconds ?? 0))
+            }
+        }
+        GridRow {
+            Text("runtime.longFramesPerMinute")
+            ForEach(stats.indices, id: \.self) { index in
+                Text(String(format: "%.1f", stats[index].longFramesPerMinute ?? 0))
+            }
         }
     }
 }

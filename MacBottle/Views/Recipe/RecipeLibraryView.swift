@@ -60,6 +60,7 @@ struct RecipeLibraryView: View {
             switch self {
             case .all: return "library.filter.all"
             case .installed: return "library.filter.installed"
+            case .tier(.benchmark): return "compatibility.benchmark"
             case .tier(.platinum): return "compatibility.platinum"
             case .tier(.gold): return "compatibility.gold"
             case .tier(.silver): return "compatibility.silver"
@@ -92,7 +93,8 @@ struct RecipeLibraryView: View {
             .tier(.gold),
             .tier(.silver),
             .tier(.bronze),
-            .tier(.broken)
+            .tier(.broken),
+            .tier(.benchmark)
         ]
     }
 

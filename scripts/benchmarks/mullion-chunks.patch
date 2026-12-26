@@ -1,0 +1,729 @@
+--- a/src/mullion/mullion_context.hpp
++++ b/src/mullion/mullion_context.hpp
+@@ -353,4 +353,8 @@
+   // a clear pass's: what another clear needs to join it (JoinableClear)
+   uint8_t clear_sample_count = 0;
++  const void *icb_plan = nullptr;
++  const wmtcmd_base *icb_tail = nullptr, *icb_before_tail = nullptr;
++  uint32_t icb_block = 0, icb_total = 0;
++  bool icb_fused = false;
+ };
+ 
+--- a/src/d3d12/d3d12_command_queue.cpp
++++ b/src/d3d12/d3d12_command_queue.cpp
+@@ -1811,4 +1811,5 @@
+     }
+     OpenPass open;
++    bool split_plan = false;
+     // a list's passes, and those of the list the queue records on. `kept` goes on in the next list's first
+     auto encode = [&](auto &encode, EncoderData *current, MTLD3D12CommandAllocator *allocator,
+@@ -1855,5 +1856,23 @@
+       };
+       const uint32_t *decided = nullptr;
++      WMT::Reference<MetalCommandBuffer> planner{};
++      icb::PlanTicket ticket;
+       while (current) {
++        auto planned = current->type == EncoderType::Render ? static_cast<RenderEncoderData *>(current) : nullptr;
++        if constexpr (Metal4) {
++          if (ticket.rows && planned && planned->icb_plan && planned->icb_block && !open.active() &&
++              !order_aliases_ && !kept && joined.empty() && unresolved_.empty() &&
++              icb::canElide(*planned, PassOverlap::Ordered, WMTLoadActionLoad, WMTStoreActionStore)) {
++            if (ticket.skip(planned->icb_plan, planned->icb_block, planned->icb_total,
++                            [&] { return planner.status() == WMTCommandBufferStatusCompleted; })) {
++              static std::atomic<bool> noted = false;
++              if (!noted.exchange(true))
++                WARN("MacBottle ICB empty pass elided");
++              order_next_ = true;
++              current = current->next;
++              continue;
++            }
++          }
++        }
+         // with MULLION_D3D12_ISOLATE set every pass is a command buffer that is waited for, and the trace names each:
+         // the last one named is the one the GPU does not finish
+@@ -1939,4 +1958,25 @@
+           // its encoder began with an aliasing barrier the queue carried (OrderAliases)
+           order_aliases_ = false;
++          if constexpr (Metal4) {
++            if (planned && planned->icb_plan && !planned->icb_block) {
++              ticket = {};
++              if (!split_plan && !open.active() && !kept && joined.empty() && !profile_ && !isolate &&
++                  !record_totals_ && !diag::events && !own && unresolved_.empty() && !sparse_mappings &&
++                  !gate_->closed && current->next &&
++                  inflight_cmdbuf_count_.load(std::memory_order_acquire) < kCommandQueueSize / 2) {
++                split_plan = true;
++                planner = scope.End();
++                scope.Start();
++                cmdbuf = scope.inflight->cmdbuf;
++                if (!cmdbuf)
++                  return;
++                order_next_ = true;
++                if (planner) {
++                  ticket.rows = static_cast<const icb::StreamCursor *>(planned->icb_plan);
++                  ticket.staggered = planned->icb_fused;
++                }
++              }
++            }
++          }
+           break;
+         case EncoderType::AccelerationStructure: {
+--- a/src/d3d12/d3d12_device.hpp
++++ b/src/d3d12/d3d12_device.hpp
+@@ -559,5 +559,5 @@
+ 
+   // both run as kernels: the one of draws in a compute pass before the render pass that runs its commands
+-  WMT::Reference<WMT::ComputePipelineState> render_resolver;
++  WMT::Reference<WMT::ComputePipelineState> render_resolver, render_plan, render_select;
+   virtual WMT::ComputePipelineState StatisticsResolver() = 0;
+   WMT::Reference<WMT::ComputePipelineState> compute_resolver;
+--- a/src/d3d12/d3d12_command_allocator.hpp
++++ b/src/d3d12/d3d12_command_allocator.hpp
+@@ -18,4 +18,5 @@
+ 
+ #pragma once
++#include "mullion-icb-chunks.hpp"
+ 
+ #include "d3d12_pageable.hpp"
+@@ -136,4 +137,7 @@
+   // copies them to each command it runs (rootsig_qwords, vertex_buffer) before the command's own, zero otherwise
+   uint64_t rootsig_base, vertex_base;
++  uint32_t chunk_base, chunk_stride;
++  uint64_t chunk_states, chunk_cursor;
++  uint32_t chunk_total, chunk_planned;
+ };
+ // where the resolver's own declarations of the two have these (mullion_compute_command_data and
+@@ -142,5 +146,9 @@
+ static_assert(
+     offsetof(IndirectRenderCommandData, rootsig_base) == 288 &&
+-    offsetof(IndirectRenderCommandData, vertex_base) == 296 && sizeof(IndirectRenderCommandData) == 304
++    offsetof(IndirectRenderCommandData, vertex_base) == 296 &&
++    offsetof(IndirectRenderCommandData, chunk_base) == 304 && offsetof(IndirectRenderCommandData, chunk_states) == 312 &&
++    offsetof(IndirectRenderCommandData, chunk_cursor) == 320 &&
++    offsetof(IndirectRenderCommandData, chunk_total) == 328 && offsetof(IndirectRenderCommandData, chunk_planned) == 332 &&
++    sizeof(IndirectRenderCommandData) == 336
+ );
+ 
+@@ -252,9 +260,18 @@
+   };
+   static constexpr uint64_t kLocalICBMaxCommands = 1 << 16;
++  struct {
++    MTLD3D12CommandSignature *signature;
++    MTLD3D12Resource *arguments;
++    uint32_t stride;
++    IndirectRenderCommandData *data;
++    wmtcmd_compute_dispatch *dispatch;
++    wmtcmd_render_executecommands *execute;
++  } batch_{};
+   small_vector<ActiveICB, 4> pass_icbs_;
+   small_vector<ActiveICB, 4> reusable_icbs_;
+   std::unordered_multimap<uint64_t, PooledICB> icb_pool_;
+   WMT::IndirectCommandBuffer AcquireICB(
+-      WMTIndirectCommandBufferInfo &info, uint64_t count, WMTResourceOptions options, uint64_t *out_capacity = nullptr
++      WMTIndirectCommandBufferInfo &info, uint64_t count, WMTResourceOptions options, uint64_t *out_capacity = nullptr,
++      uint64_t required_id = 0
+   );
+   uint64_t visibility_address_ = 0;
+@@ -375,4 +392,5 @@
+   void
+   InvalidateCurrentPass() {
++    batch_ = {};
+     if (!encoder_current)
+       return;
+@@ -705,5 +723,5 @@
+   IndirectRenderCommandData *EncodeIndirectRenderCommand(
+       MTLD3D12CommandSignature *pCmdSig, MTLD3D12GraphicsPipelineState *pPSO, WMT::RenderPipelineState Pipeline,
+-      size_t MaxCount, bool tessellation, bool statistics_cuts, bool runs_max_count
++      size_t MaxCount, bool tessellation, bool statistics_cuts, bool runs_max_count, icb::Chunk chunk
+   );
+ };
+--- a/src/d3d12/d3d12_command_allocator.cpp
++++ b/src/d3d12/d3d12_command_allocator.cpp
+@@ -430,4 +430,5 @@
+   encoder_last = nullptr;
+   encoder_count_ = 0;
++  batch_ = {};
+ 
+   // the pool keeps only what the last use made (up to kLocalICBMaxCommands), so it grows with a use and never past it;
+@@ -534,5 +535,5 @@
+ WMT::IndirectCommandBuffer
+ MTLD3D12CommandAllocatorImpl::AcquireICB(
+-    WMTIndirectCommandBufferInfo &info, uint64_t count, WMTResourceOptions options, uint64_t *out_capacity
++    WMTIndirectCommandBufferInfo &info, uint64_t count, WMTResourceOptions options, uint64_t *out_capacity, uint64_t required_id
+ ) {
+   constexpr uint64_t kLargeICBGranule = 16384;
+@@ -550,5 +551,5 @@
+   ActiveICB active{};
+   bool pooled = false;
+-  for (auto [it, end] = icb_pool_.equal_range(key); it != end; ++it)
++  for (auto [it, end] = icb_pool_.equal_range(key); !required_id && it != end; ++it)
+     if (it->second.Is(key, kind, capacity, options)) {
+       active.entry = std::move(it->second);
+@@ -560,5 +561,6 @@
+   if (!pooled && encoder_current) {
+     for (auto it = reusable_icbs_.begin(); it != reusable_icbs_.end(); ++it)
+-      if (it->entry.Is(key, kind, capacity, options)) {
++      if ((!required_id || it->entry.gpu_resource_id == required_id) &&
++          it->entry.Is(key, kind, capacity, options)) {
+         active = std::move(*it);
+         reusable_icbs_.erase(it);
+@@ -574,4 +576,10 @@
+         break;
+       }
++  }
++  if (!pooled && required_id) {
++    ERR("MacBottle ICB lost ordered reuse");
++    exhausted_ = true;
++    info.gpu_resource_id = 0;
++    return {};
+   }
+   bool managed = device_->indirect_command_buffers.Managed(capacity, options);
+@@ -672,5 +680,5 @@
+ MTLD3D12CommandAllocatorImpl::EncodeIndirectRenderCommand(
+     MTLD3D12CommandSignature *pCmdSig, MTLD3D12GraphicsPipelineState *pPSO, WMT::RenderPipelineState Pipeline,
+-    size_t MaxCount, bool tessellation, bool statistics_cuts, bool runs_max_count
++    size_t MaxCount, bool tessellation, bool statistics_cuts, bool runs_max_count, icb::Chunk chunk
+ ) {
+   // for a tessellated, geometry or mesh command (`tessellation`) the resolver leaves an IndirectMeshDraw, and the
+@@ -709,5 +717,6 @@
+   constexpr size_t kMaxIndexedExtras = 16384;
+   bool indexed = !tessellation && pCmdSig->CommandType == D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED;
+-  size_t needed = indexed ? MaxCount * kIndexedCommands : MaxCount;
++  static_assert(kIndexedCommands == icb::indexedSlots);
++  size_t needed = chunk.stride ? chunk.capacity : (indexed ? MaxCount * kIndexedCommands : MaxCount);
+   size_t capped = indexed ? MaxCount + std::min<size_t>(MaxCount * (kIndexedCommands - 1), kMaxIndexedExtras) : MaxCount;
+   uint64_t icb_capacity = MaxCount;
+@@ -715,6 +724,6 @@
+   if (!draws) {
+     bool was_exhausted = exhausted_;
+-    icb = AcquireICB(info, needed, WMTResourceStorageModePrivate, &icb_capacity);
+-    if (!icb && capped < needed && !device_->indirect_command_buffers.Managed(icb_capacity, WMTResourceStorageModePrivate)) {
++    icb = AcquireICB(info, needed, WMTResourceStorageModePrivate, &icb_capacity, chunk.required_id);
++    if (!chunk.stride && !icb && capped < needed && !device_->indirect_command_buffers.Managed(icb_capacity, WMTResourceStorageModePrivate)) {
+       exhausted_ = was_exhausted;
+       icb = AcquireICB(info, capped, WMTResourceStorageModePrivate, &icb_capacity);
+@@ -730,4 +739,28 @@
+   data->cmd_buf = draws ? 0 : info.gpu_resource_id;
+   data->max_count = MaxCount;
++  data->chunk_base = chunk.base;
++  data->chunk_stride = chunk.stride;
++  data->chunk_cursor = chunk.cursor;
++  data->chunk_total = chunk.total;
++  data->chunk_planned = chunk.fused ? 3u : chunk.adaptive ? 2u : uint32_t(chunk.planned);
++  if (chunk.fused)
++    data->max_count = chunk.total - chunk.base;
++  data->chunk_states = 0;
++  if (chunk.cursor) {
++    if (!chunk.scratch || !chunk.compact || !icb || pCmdSig->render_resolver.maxTotalThreadsPerThreadgroup() < MB_ICB_GROUP) {
++      exhausted_ = true;
++      return data;
++    }
++    data->chunk_states = chunk.scratch;
++  } else if (chunk.compact && icb && pCmdSig->render_resolver.maxTotalThreadsPerThreadgroup() >= MB_ICB_GROUP) {
++    size_t bytes = ((MaxCount + MB_ICB_GROUP - 1) / MB_ICB_GROUP) * sizeof(uint32_t);
++    auto [states, offset] = AllocateGPUHeap(bytes, 16);
++    if (!states || exhausted_) {
++      exhausted_ = true;
++      return data;
++    }
++    memset(states, 0, bytes);
++    data->chunk_states = gpu_heap_buffer_address_ + offset;
++  }
+ 
+   {
+@@ -762,5 +795,5 @@
+   data->zeros = indexed ? gpu_heap_buffer_address_ + zeros.offset : 0;
+   data->zero_count = zeros.length / sizeof(uint16_t);
+-  data->icb_capacity = uint32_t(std::min<uint64_t>(icb_capacity, UINT32_MAX));
++  data->icb_capacity = uint32_t(std::min<uint64_t>(icb_capacity, chunk.cursor ? chunk.capacity : UINT32_MAX));
+   // the resolver's last thread runs the extras an execution claims, and leaves the counts at zero for the next
+   data->extras_claimed = data->extras_done = 0;
+@@ -836,7 +869,47 @@
+   }
+ 
+-  auto &cmd_dispatch_res = EncodeBeforeRender<wmtcmd_compute_dispatch>();
+-  cmd_dispatch_res.type = WMTComputeCommandDispatchThreads;
+-  cmd_dispatch_res.size = {std::max<size_t>(MaxCount, 1), 1, 1};
++  if (data->chunk_states)
++    cmd_setpso_res.threadgroup_size = {MB_ICB_GROUP, 1, 1};
++  auto indirect = [&](uint64_t address) {
++    auto &dispatch = EncodeBeforeRender<wmtcmd_compute_dispatch_indirect>();
++    dispatch.type = WMTComputeCommandDispatchIndirect;
++    dispatch.indirect_args_buffer = obj_handle_t(chunk.binding.buffer);
++    dispatch.indirect_args_offset = chunk.binding.gridOffset(address);
++  };
++  if (chunk.planned && !chunk.base) {
++    auto next = [&](WMT::ComputePipelineState pipeline) {
++      auto &barrier = EncodeBeforeRender<wmtcmd_compute_memory_barrier>();
++      barrier.type = WMTComputeCommandMemoryBarrier;
++      barrier.scope = WMTBarrierScopeBuffers;
++      auto &restore = EncodeBeforeRender<wmtcmd_compute_setpso>();
++      restore.type = WMTComputeCommandSetPSO;
++      restore.pso = pipeline;
++      restore.threadgroup_size = {MB_ICB_GROUP, 1, 1};
++    };
++    if (chunk.adaptive) {
++      cmd_setpso_res.pso = pCmdSig->render_select;
++      auto &select = EncodeBeforeRender<wmtcmd_compute_dispatch>();
++      select.type = WMTComputeCommandDispatch;
++      select.size = {1, 1, 1};
++      next(pCmdSig->render_plan);
++      indirect(chunk.cursor + icb::cursorBytes);
++    } else if (chunk.shared_plan) {
++      cmd_setpso_res.pso = pCmdSig->render_plan;
++      indirect(chunk.cursor + icb::cursorBytes);
++    } else {
++      cmd_setpso_res.pso = pCmdSig->render_plan;
++      auto &plan = EncodeBeforeRender<wmtcmd_compute_dispatch>();
++      plan.type = WMTComputeCommandDispatch;
++      plan.size = {icb::planGroups(chunk.total), 1, 1};
++    }
++    next(pCmdSig->render_resolver);
++  }
++  if (chunk.cursor && (chunk.base || chunk.planned)) {
++    indirect(chunk.cursor);
++  } else {
++    auto &dispatch = EncodeBeforeRender<wmtcmd_compute_dispatch>();
++    dispatch.type = WMTComputeCommandDispatchThreads;
++    dispatch.size = {data->chunk_states ? align<size_t>(MaxCount, MB_ICB_GROUP) : std::max<size_t>(MaxCount, 1), 1, 1};
++  }
+ 
+   if (draws)
+--- a/src/d3d12/d3d12_command_list.cpp
++++ b/src/d3d12/d3d12_command_list.cpp
+@@ -348,4 +348,6 @@
+   // wrote, unless they wrote through UAVs or stream output (PassWrote)
+   const EncoderData *targets_pass_ = nullptr;
++  const EncoderData *chunk_tail_ = nullptr;
++  icb::FusionSpan fusion_{};
+   std::array<const Texture *, D3D12_SIMULTANEOUS_RENDER_TARGET_COUNT + 1> targets_{};
+   // the allocations DiscardResource left undefined whole, which the next render pass loads nothing of: while the
+@@ -953,4 +955,6 @@
+     discarded_.clear();
+     stores_.clear();
++    chunk_tail_ = nullptr;
++    fusion_ = {};
+     markers_.clear();
+     plain_pass_ = nullptr;
+@@ -1350,4 +1354,5 @@
+   void
+   TrackStore(RenderEncoderData *render) {
++    auto tail = std::exchange(chunk_tail_, nullptr);
+     auto texture = targets_[0];
+     auto &color = render->colors[0];
+@@ -1365,4 +1370,14 @@
+     if (color.load_action != WMTLoadActionClear) {
+       render->previous_write = old;
++      return;
++    }
++    if (old && old == tail && old == allocator_->encoder_last && old->before_head.next.ptr &&
++        old->colors[0].store_action == WMTStoreActionStore && !old->stamps && !old->statistics &&
++        !old->visibility_buffer && texture->sampleCount() == 1 && !texture->cast_owner && !texture->cast_twin &&
++        icb::overwrittenColor(*old, *render)) {
++      old->colors[0].store_action = WMTStoreActionDontCare;
++      static std::atomic<bool> noted = false;
++      if (!noted.exchange(true))
++        WARN("MacBottle ICB color store elided");
+       return;
+     }
+@@ -5488,5 +5503,189 @@
+     bool tessellation = pso_graphics_ && (pso_graphics_->threads_per_patch || geometry || dispatch_mesh);
+     bool encode_binding = tessellation || sig->UpdateRootArguments || sig->UpdateIndexBuffer || sig->UpdateVertexBuffers;
++    static const bool chunked = env::getEnvVar("MACBOTTLE_MULLION_ICB_CHUNKS") == "1";
++    bool indexed = sig->CommandType == D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED;
++    static const bool compact = env::getEnvVar("MACBOTTLE_MULLION_ICB_COMPACT") == "1";
++    static const bool adaptive = env::getEnvVar("MACBOTTLE_MULLION_ICB_ADAPTIVE") == "1";
++    static const bool plan = env::getEnvVar("MACBOTTLE_MULLION_ICB_PLAN") == "1";
++    static const bool fuse = env::getEnvVar("MACBOTTLE_MULLION_ICB_FUSE") == "1";
++    static const bool stream = env::getEnvVar("MACBOTTLE_MULLION_ICB_STREAM") == "1";
++    uint32_t capacity = 0;
++    if (chunked && (indexed || sig->CommandType == D3D12_INDIRECT_ARGUMENT_TYPE_DRAW) &&
++        MaxCommandCount >= MB_ICB_MIN_SLOTS / (indexed ? icb::indexedSlots : 1) && !tessellation) {
++      uint64_t pressure = 0, available = 0;
++      WMTGetMemoryState(&pressure, &available);
++      capacity = mb_chunk_capacity(pressure, available);
++      if (!device_->indirect_command_buffers.Managed(capacity, WMTResourceStorageModePrivate) ||
++          MaxCommandCount > capacity / (indexed ? icb::indexedSlots : 1) * icb::maxPasses) {
++        WARN("MacBottle ICB budget stopped max=", MaxCommandCount, " capacity=", capacity, " pressure=", pressure);
++        allocator_->exhausted_ = true;
++        return;
++      }
++    }
++    bool streaming = stream && compact && icb::streamable(MaxCommandCount, capacity, indexed, encode_binding) &&
++                     sig->render_resolver.maxTotalThreadsPerThreadgroup() >= MB_ICB_GROUP;
++    uint32_t block = streaming ? icb::streamCapacity(MaxCommandCount) : capacity;
++    if (streaming && !device_->indirect_command_buffers.Managed(block, WMTResourceStorageModePrivate)) {
++      allocator_->exhausted_ = true;
++      return;
++    }
++    if (capacity &&
++        pso_graphics_ && !tessellation && !pso_graphics_->stream_output && !pso_graphics_->uses_uav &&
++        !pso_graphics_->view_count && !pso_graphics_->depth_bounds_emulated && !pso_graphics_->shader_blend &&
++        !sig->UpdateVertexBuffers && !sig->UpdateIndexBuffer && !predication_region_ && !in_render_pass_ &&
++        !shading_rate_image_ && active_queries_.empty() && active_statistics_.empty() && !diag::errors &&
++        icb::eligible(MaxCommandCount, indexed, ArgBufferOffset, sig->ByteStride, pArgBuffer->GetDesc().Width, block, streaming) &&
++        uint64_t(MaxCommandCount) * sig->ByteStride <= UINT64_MAX - ArgBufferAddress) {
++      if (!encode_binding && pso_graphics_->buffers_only && !pso_graphics_->failed &&
++          !icb::mayCover(viewports, num_viewports, scissors, num_scissors)) {
++        static std::atomic<bool> noted = false;
++        if (!noted.exchange(true))
++          WARN("MacBottle ICB empty coverage elided");
++        return;
++      }
++      uint64_t cursor = 0;
++      const bool automatic = streaming && adaptive && !plan;
++      const bool planned = streaming && (plan || automatic);
++      const bool fused = streaming && plan && fuse;
++      const bool joinable = fused && !pCountBuffer && !allocator_->records_ && !diag::events &&
++                            pso_ordinary_ && pso_graphics_->buffers_only && !CoarseShading() && !PassesAdjacency();
++      icb::FusionKey key{};
++      if (joinable)
++        key = {sig, arg_buffer, pso_graphics_.ptr(), rootsig_graphics_.ptr(), index_buffer_address,
++               order_serial_, barrier_serial_, index_view_.SizeInBytes, uint32_t(index_type),
++               uint32_t(topology_), sig->ByteStride, block};
++      auto tail = allocator_->encoder_current;
++      const bool append = joinable && tail && tail == chunk_tail_ && tail->type == EncoderType::Render &&
++                          allocator_->pass_icbs_.size() == 1 &&
++                          fusion_.accepts(key, ArgBufferOffset, ArgBufferAddress, MaxCommandCount,
++                                          allocator_->pass_icbs_.back().entry.gpu_resource_id) &&
++                          !dirty_state_.test(DirtyState::GraphicsRootArguments) && FastDrawPre() &&
++                          icb::canElide(*static_cast<RenderEncoderData *>(tail), PassOverlap::Ordered,
++                                        WMTLoadActionLoad, WMTStoreActionStore);
++      const uint32_t previous = append ? fusion_.total : 0;
++      if (!append && fusion_.rows)
++        fusion_ = {};
++      uint32_t limit = joinable ? icb::fusionLimit(pArgBuffer->GetDesc().Width - ArgBufferOffset, sig->ByteStride, block) : 0;
++      bool shared = append || (limit > MaxCommandCount && limit - MaxCommandCount > MB_ICB_MIN_SLOTS / icb::indexedSlots);
++      icb::StreamCursor *rows = nullptr;
++      icb::StreamBinding binding;
++      if (planned && (!sig->render_plan || (automatic && !sig->render_select))) {
++        allocator_->exhausted_ = true;
++        return;
++      }
++      if (append) {
++        cursor = fusion_.cursor;
++        binding = fusion_.binding;
++        rows = fusion_.rows;
++      } else if (streaming) {
++        size_t bytes = shared ? icb::fusionBytes(limit) : fused ? icb::fusedBytes(MaxCommandCount) :
++                       icb::streamBytes(MaxCommandCount, block, planned, automatic);
++        auto [mapped, at] = allocator_->AllocateGPUHeap(bytes, 16);
++        if (!mapped || allocator_->exhausted_) {
++          allocator_->exhausted_ = true;
++          return;
++        }
++        binding = {uintptr_t(obj_handle_t(allocator_->gpu_heap_buffer_)), allocator_->gpu_heap_buffer_address_,
++                   allocator_->gpu_heap_buffer_length_};
++        cursor = binding.origin + at;
++        if (!binding.covers(cursor, bytes)) {
++          allocator_->exhausted_ = true;
++          return;
++        }
++        memset(mapped, 0, bytes);
++        rows = reinterpret_cast<icb::StreamCursor *>(mapped);
++        if (shared)
++          fusion_ = {key, binding, rows, ArgBufferAddress, ArgBufferOffset, cursor, 0, 0, limit};
++      }
++      if (shared && !fusion_.publish(MaxCommandCount)) {
++        allocator_->exhausted_ = true;
++        return;
++      }
++      if (append) {
++        static std::atomic<bool> noted = false;
++        if (!noted.exchange(true))
++          WARN("MacBottle ICB fused inputs=", fusion_.total);
++      }
++      const uint64_t start = shared ? fusion_.offset : ArgBufferOffset;
++      const uint64_t address = shared ? fusion_.address : ArgBufferAddress;
++      const uint64_t count = shared ? cursor + icb::cursorBytes : CountBufferAddress;
++      static std::atomic<uint32_t> reported = 0;
++      uint32_t mode = block | uint32_t(streaming) | (uint32_t(indexed) << 1) | (uint32_t(planned) << 2);
++      if (reported.load(std::memory_order_relaxed) != mode && reported.exchange(mode) != mode)
++        WARN("MacBottle ICB chunked slots=", block, " max=", MaxCommandCount, " indexed=", indexed,
++             " compact=", compact, " stream=", streaming, " indirectGrid=", streaming,
++             " lookahead=", streaming && !planned, " planned=", planned && !automatic, " adaptive=", automatic, " fuse=", fused);
++      icb::OrderedReuse reuse{shared ? fusion_.resource : 0};
++      bool complete = icb::encode(previous + MaxCommandCount, indexed, start, sig->ByteStride,
++          [&](icb::Chunk chunk, uint64_t offset) {
++            if (allocator_->exhausted_)
++              return false;
++            chunk.fused = fused;
++            if (shared)
++              fusion_.bind(chunk);
++            if (chunk.base || !allocator_->pass_icbs_.empty())
++              allocator_->InvalidateCurrentPass();
++            chunk.required_id = reuse.id;
++            chunk.binding = binding;
++            EncodeIndirectDraw(sig, arg_buffer, offset, address + (offset - start),
++                               count, primitive_type, cp_count, dispatch_mesh, geometry, tessellation,
++                               encode_binding, chunk);
++            if (allocator_->exhausted_)
++              return false;
++            if (allocator_->pass_icbs_.empty() || !reuse.accept(allocator_->pass_icbs_.back().entry.gpu_resource_id)) {
++              WARN("MacBottle ICB lost ordered reuse");
++              return false;
++            }
++            if (planned) {
++              auto pass = static_cast<RenderEncoderData *>(allocator_->encoder_current);
++              pass->overlap = PassOverlap::Ordered;
++              pass->late = false;
++              if (automatic)
++                return true;
++              pass->icb_block = chunk.base / (block / icb::indexedSlots);
++              if (fused || !chunk.base || icb::mayBeEmpty(pass->icb_block, MaxCommandCount, block, CountBufferAddress != 0))
++                pass->icb_plan = rows;
++              pass->icb_total = chunk.total;
++              pass->icb_fused = fused;
++              pass->icb_tail = pass->cmd_tail;
++              pass->icb_before_tail = pass->before_tail;
++            }
++            return true;
++          }, block, compact, cursor, planned, automatic, previous);
++      if (!complete)
++        allocator_->exhausted_ = true;
++      else {
++        chunk_tail_ = allocator_->encoder_current;
++        if (shared)
++          fusion_.resource = reuse.id;
++      }
++      return;
++    }
++    bool whole_uav = indexed && pso_graphics_ && pso_graphics_->uses_uav &&
++                     MaxCommandCount <= 2 * MB_ICB_MIN_SLOTS / icb::indexedSlots;
++    if (capacity && !whole_uav && MaxCommandCount > capacity / (indexed ? icb::indexedSlots : 1)) {
++      WARN("MacBottle ICB unsupported split max=", MaxCommandCount, " indexed=", indexed, " vb=", bool(sig->UpdateVertexBuffers),
++           " ib=", bool(sig->UpdateIndexBuffer), " uav=", pso_graphics_ && pso_graphics_->uses_uav);
++      allocator_->exhausted_ = true;
++      return;
++    }
++    if (capacity && indexed && pso_graphics_ && pso_graphics_->uses_uav && !pso_graphics_->stream_output &&
++        !in_render_pass_ && !predication_region_ && active_queries_.empty() && active_statistics_.empty() &&
++        !allocator_->pass_icbs_.empty())
++      allocator_->InvalidateCurrentPass();
++    EncodeIndirectDraw(sig, arg_buffer, ArgBufferOffset, ArgBufferAddress, CountBufferAddress, primitive_type,
++                       cp_count, dispatch_mesh, geometry, tessellation, encode_binding, {0, MaxCommandCount, 0, true});
++  }
++
++  void EncodeIndirectDraw(MTLD3D12CommandSignature *sig, MTLD3D12Resource *arg_buffer, uint64_t ArgBufferOffset,
++                          uint64_t ArgBufferAddress, uint64_t CountBufferAddress, WMTPrimitiveType primitive_type,
++                          uint32_t cp_count, bool dispatch_mesh, bool geometry, bool tessellation,
++                          bool encode_binding, icb::Chunk chunk) {
++    const UINT MaxCommandCount = chunk.count;
+     DrawCallStatus status = PreDraw(DeferredPipeline::Use::Immediate, encode_binding, sig->UpdateRootArguments);
++    if (chunk.stride && (status != DrawCallStatus::Ordinary || allocator_->exhausted_)) {
++      allocator_->exhausted_ = true;
++      return;
++    }
+     if (status == DrawCallStatus::Invalid)
+       return;
+@@ -5502,5 +5695,5 @@
+     if (sig->CommandType == D3D12_INDIRECT_ARGUMENT_TYPE_DRAW && !encode_binding && !CountBufferAddress &&
+         !predication_region_ && active_statistics_.empty() && !diag::errors &&
+-        MaxCommandCount <= kIndirectDrawsInPlace && !(ArgBufferOffset % sizeof(UINT))) {
++        !chunk.stride && MaxCommandCount <= kIndirectDrawsInPlace && !(ArgBufferOffset % sizeof(UINT))) {
+       for (UINT i = 0; i < MaxCommandCount; i++) {
+         auto &draw = allocator_->EncodeRenderCommand<wmtcmd_render_draw_indirect>();
+@@ -5534,6 +5727,35 @@
+     bool runs_max_count =
+         !CountBufferAddress && !predication_region_ && sig->CommandType != D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED;
++    static const bool batch = env::getEnvVar("MACBOTTLE_MULLION_ICB_BATCH") == "1";
++    auto &previous = allocator_->batch_;
++    bool plain = batch && status == DrawCallStatus::Ordinary && runs_max_count && !encode_binding &&
++                 !chunk.stride && !statistics && !diag::errors && active_queries_.empty() &&
++                 !pso_graphics_->uses_uav && !pso_graphics_->stream_output && !pso_graphics_->view_count &&
++                 !pso_graphics_->shader_blend && !pso_graphics_->depth_bounds_emulated && !shading_rate_image_ &&
++                 !allocator_->exhausted_ && !(ArgBufferOffset % 4) && ArgBufferOffset <= arg_buffer->GetDesc().Width &&
++                 uint64_t(MaxCommandCount) * sig->ByteStride <= arg_buffer->GetDesc().Width - ArgBufferOffset;
++    auto pass = static_cast<RenderEncoderData *>(allocator_->encoder_current);
++    if (plain && previous.signature == sig && previous.arguments == arg_buffer && previous.stride == sig->ByteStride && pass &&
++        pass->cmd_tail == reinterpret_cast<wmtcmd_base *>(previous.execute) &&
++        pass->before_tail == reinterpret_cast<wmtcmd_base *>(previous.dispatch) &&
++        previous.data->primitive_type == uint32_t(primitive_type) &&
++        icb::adjacent(previous.data->argument_buffer, previous.data->max_count, sig->ByteStride,
++                      ArgBufferAddress, MaxCommandCount, previous.data->icb_capacity)) {
++      previous.data->max_count += MaxCommandCount;
++      previous.dispatch->size.width += MaxCommandCount;
++      previous.execute->length += MaxCommandCount;
++      return;
++    }
++    previous = {};
+     auto cmd = allocator_->EncodeIndirectRenderCommand(sig, pso_graphics_.ptr(), Pipeline(), MaxCommandCount,
+-                                                       tessellation, statistics_cuts, runs_max_count);
++                                                       tessellation, statistics_cuts, runs_max_count, chunk);
++    if (chunk.stride && allocator_->exhausted_)
++      return;
++    if (plain && pass && !allocator_->exhausted_ && cmd->cmd_buf &&
++        pass->cmd_tail->type == WMTRenderCommandExecuteCommandsInBuffer &&
++        pass->before_tail->type == WMTComputeCommandDispatchThreads) {
++      previous = {sig, arg_buffer, sig->ByteStride, cmd, reinterpret_cast<wmtcmd_compute_dispatch *>(pass->before_tail),
++                  reinterpret_cast<wmtcmd_render_executecommands *>(pass->cmd_tail)};
++    }
+     ForgetBuffers();
+     cmd->statistics = statistics;
+@@ -5605,5 +5827,6 @@
+       cmd->vertex_argbuf_stride = VBStride;
+     }
+-    ResetIndirectState(sig, false);
++    if (chunk.last)
++      ResetIndirectState(sig, false);
+     if (!cmd->draws)
+       return;
+--- a/src/d3d12/d3d12_command_signature.cpp
++++ b/src/d3d12/d3d12_command_signature.cpp
+@@ -22,4 +22,5 @@
+ #include "d3d12_pageable.hpp"
+ #include "d3d12_command_allocator.hpp"
++#include "mullion-icb-scan.hpp"
+ 
+ namespace mullion {
+@@ -93,4 +94,10 @@
+   ulong pixels, primitives, vertices;
+ };
++
++struct mullion_stream_cursor {
++  uint first, remaining, x, y, z, limit, baseSlot, length;
++};
++
++static_assert(sizeof(mullion_stream_cursor) == 32, "StreamCursor layout");
+ 
+ struct mullion_render_command_data {
+@@ -137,6 +144,11 @@
+   device ulong * rootsig_base;
+   device mullion_vertex_buffer * vertex_base;
+-};
+-
++  uint chunk_base, chunk_stride;
++  device atomic_uint *chunk_states;
++  device mullion_stream_cursor *chunk_cursor;
++  uint chunk_total, chunk_planned;
++};
++
++static_assert(sizeof(mullion_render_command_data) == 336, "IndirectRenderCommandData layout");
+ )";
+ 
+@@ -183,5 +195,5 @@
+     UINT next_root = 0, next_constant = 0;
+ 
+-    source << kSharedHeader;
++    source << kSharedHeader << icb::rangeSource;
+ 
+     source << "struct __attribute__ ((packed)) d3d12_arguments {\n";
+@@ -389,4 +401,6 @@
+       source << "if (i == 0) command_data.most[" << std::size(of) << "] = count;\n";
+     };
++    static const bool adaptive = env::getEnvVar("MACBOTTLE_MULLION_ICB_ADAPTIVE") == "1";
++    static const bool plan = adaptive || env::getEnvVar("MACBOTTLE_MULLION_ICB_PLAN") == "1";
+     CommandType = side_effect;
+     ByteStride = pDesc->ByteStride;
+@@ -395,5 +409,8 @@
+     // an indexed signature's resolver is this, then what it does once all its threads have (below)
+     if (indexed)
+-      source << "static void resolve_command(uint x, device mullion_render_command_data &command_data) {\n";
++      source << "constant uint mb_stride = " << pDesc->ByteStride << ";\n"
++             << "constant uint mb_group = " << MB_ICB_GROUP << ";\n" << icb::scanSource
++             << (plan ? icb::planSource : "")
++             << "static void resolve_command(uint x, device mullion_render_command_data &command_data, uint packed_slot) {\n";
+     else
+       source << "[[kernel]] void resolve_indirect_commands([[thread_position_in_grid]] uint x, device "
+@@ -402,6 +419,9 @@
+     // each thread resolves one command
+     source << "ulong i = x;\n";
+-    source << "uint count = command_data.max_count_buffer ? "
+-              "command_data.max_count_buffer[0] : command_data.max_count;\n";
++    if (is_compute)
++      source << "uint count = command_data.max_count_buffer ? "
++                "command_data.max_count_buffer[0] : command_data.max_count;\n";
++    else
++      source << "uint count = chunk_count(command_data);\n";
+     if (!rays && !indexed) {
+       source << "if (i == 0) command_data.execution_range = uint2(0, "
+@@ -422,6 +442,6 @@
+     source << "{\n";
+     source << "device d3d12_arguments& arg = reinterpret_cast<device d3d12_arguments *>("
+-              "command_data.argument_buffer + i * "
+-           << pDesc->ByteStride << ")[0];\n";
++              "command_data.argument_buffer + "
++           << (indexed ? "mb_source(command_data, i)" : "i") << " * " << pDesc->ByteStride << ")[0];\n";
+     if (rays) {
+       source << "device char *ray = command_data.rays + i * " << sizeof(IndirectRays) << ";\n";
+@@ -434,5 +454,7 @@
+     } else {
+       // each command's draw is command i of the indirect command buffer (an indexed one's extras are past them, below)
+-      source << "render_command cmd(command_data.cmd_buf, i);\n";
++      source << "ulong slot = " << (indexed ? "command_data.chunk_states ? packed_slot : " : "")
++             << "command_data.chunk_stride ? i * command_data.chunk_stride : i;\n"
++                "render_command cmd(command_data.cmd_buf, slot);\n";
+       // no command to write where each command's draw is left in an IndirectMeshDraw, with no threadgroups so far. a
+       // command past the count is not run, and an indexed one's place may hold another's extra by now
+@@ -562,7 +584,10 @@
+         source << "uint wrapped_rest = command_data.zeros ? min(after - wrapped_inside, command_data.zero_count) : 0;\n";
+         source << "uint extras = command_data.zeros ? uint(rest != 0) + uint(wrapped_inside != 0) + uint(wrapped_rest != 0) : 0;\n";
++        source << "if (command_data.chunk_stride && !command_data.chunk_states) {\n"
++                  "for (uint j = extras + 1; j < command_data.chunk_stride; ++j) {\n"
++                  "render_command unused(command_data.cmd_buf, slot + j); unused.reset(); }\n}\n";
+         source << "if (extras) {\n";
+         // past the draws run: the command count, which `count` here is not (the draw's index count is)
+-        source << "uint at = min(command_data.max_count_buffer ? command_data.max_count_buffer[0] : "
++        source << "uint at = command_data.chunk_stride ? uint(slot + 1) : min(command_data.max_count_buffer ? command_data.max_count_buffer[0] : "
+                   "uint(command_data.max_count), uint(command_data.max_count)) + atomic_fetch_add_explicit(reinterpret_cast<device atomic_uint *>("
+                   "&command_data.extras_claimed), extras, memory_order_relaxed);\n";
+@@ -697,11 +722,34 @@
+                 "[[thread_index_in_threadgroup]] uint lid, [[threadgroups_per_grid]] uint groups, "
+                 "device mullion_render_command_data &command_data [[buffer(30)]]) {\n"
+-                "resolve_command(x, command_data);\n"
++                "threadgroup uint sums[" << MB_ICB_GROUP << "]; threadgroup uint observed;\n"
++                "if (mb_planned(command_data)) {\n"
++                "device mullion_stream_cursor &row = *command_data.chunk_cursor;\n"
++                "if (!x) command_data.execution_range = uint2(0, row.length);\n"
++                "if (!row.limit) return;\n"
++                "uint i = mb_fill_index(command_data, x);\n"
++                "uint width = mb_absolute_width(command_data, i, row.first + row.limit);\n"
++                "uint end = mb_inclusive(width, lid, sums);\n"
++                "if (width && i >= row.first && i - row.first < row.limit)\n"
++                "  resolve_command(i - row.first, command_data, mb_planned_slot(command_data, i, end, width));\n"
++                "return; }\n"
++                "uint packed_slot = 0;\n"
++                "uint active = mb_groups(command_data, groups, x);\n"
++                "if (command_data.chunk_cursor && x / mb_group >= active) return;\n"
++                "if (command_data.chunk_states) packed_slot = mb_scan(command_data, x, lid, active, sums, observed);\n"
++                "if (!command_data.chunk_cursor || packed_slot < command_data.icb_capacity) resolve_command(x, command_data, packed_slot);\n"
++                "if (command_data.chunk_stride && !command_data.chunk_states) {\n"
++                "if (!x) command_data.execution_range = uint2(0, chunk_count(command_data) * command_data.chunk_stride);\n"
++                "return;\n}\n"
+                 "threadgroup_barrier(mem_flags::mem_device);\n"
+                 "if (lid != 0) return;\n"
+                 "atomic_thread_fence(mem_flags::mem_device, memory_order_seq_cst, thread_scope_device);\n"
+                 "if (atomic_fetch_add_explicit(reinterpret_cast<device atomic_uint *>(&command_data.extras_done), 1, "
+-                "memory_order_relaxed) != groups - 1) return;\n"
++                "memory_order_relaxed) != active - 1) return;\n"
+                 "atomic_thread_fence(mem_flags::mem_device, memory_order_seq_cst, thread_scope_device);\n"
++                "if (command_data.chunk_states) {\n"
++                "if (command_data.chunk_cursor) mb_finish(command_data, active);\n"
++                "for (uint g = 0; g < active; ++g) atomic_store_explicit(command_data.chunk_states + g, 0, memory_order_relaxed);\n"
++                "atomic_store_explicit(reinterpret_cast<device atomic_uint *>(&command_data.extras_done), 0, memory_order_relaxed);\n"
++                "return; }\n"
+                 "uint claimed = atomic_exchange_explicit(reinterpret_cast<device atomic_uint *>(&command_data.extras_claimed), "
+                 "0, memory_order_relaxed);\n"
+@@ -771,4 +819,23 @@
+     }
+ 
++    if (indexed && plan) {
++      if (adaptive) {
++        auto selector = lib.newFunction("select_indirect_path");
++        if (selector)
++          render_select = device_->GetMTLDevice().newComputePipelineState(selector, err);
++        if (!render_select || render_select.maxTotalThreadsPerThreadgroup() < MB_ICB_GROUP) {
++          ERR("MacBottle ICB selector unavailable");
++          return E_FAIL;
++        }
++      }
++      auto planner = lib.newFunction("plan_indirect_commands");
++      if (planner)
++        render_plan = device_->GetMTLDevice().newComputePipelineState(planner, err);
++      if (!render_plan || render_plan.maxTotalThreadsPerThreadgroup() < MB_ICB_GROUP) {
++        ERR("MacBottle ICB planner unavailable");
++        return E_FAIL;
++      }
++    }
++
+     return S_OK;
+   };

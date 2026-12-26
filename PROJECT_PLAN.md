@@ -37,6 +37,19 @@
 
 详见 [`docs/RECIPE_AUTHORING.md`](./docs/RECIPE_AUTHORING.md) 和 [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)。
 
+## 下一阶段开发顺序
+
+| 阶段 | 核心任务 | 验收重点 |
+| --- | --- | --- |
+| P0 | 修正配方、统一 Steam 启动、识别目标进程 | 安装与游玩分流，配方、清单和程序匹配，进程交接不重复启动 |
+| P1 | ARM64/FEX 正式集成、Mullion、统一运行记录 | 能区分请求和实际加载的运行库，保留旧容器和可回退配置 |
+| P2 | 跨引擎性能对比、真实游戏基准测试 | 固定场景与设置，报告帧时间、1% Low、启动和崩溃情况，独立记录基准工具结果 |
+| P3 | 配方升级、本机历史最优配置、智能运行决策 | 尊重显式选择，按游戏版本、系统、硬件和引擎匹配证据，说明失败与回退原因 |
+| P4 | KosmicKrisp、MetalFX、低延迟和多级缓存 | 分离变量比较冷启动和热启动，同时检查画面、延迟和内存压力 |
+| P5 | 脱敏兼容性报告、硬件分级和版本回归 | 导出前可检查脱敏结果，按硬件和版本对照同一工作负载 |
+
+以上为开发优先级。当前实测范围与限制见[运行验证记录](docs/RUNTIME_VALIDATION.md)。
+
 ## 工作方式:四条 Track
 
 规划按 track 并行推进,版本号只是检查点。每条 track 由追踪 Issue 承载,一切改动仍走 Issue → PR → main → CI 闭环([AGENTS.md](AGENTS.md) / [CONTRIBUTING.md](CONTRIBUTING.md))。

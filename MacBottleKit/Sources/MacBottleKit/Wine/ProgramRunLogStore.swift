@@ -52,9 +52,20 @@ public struct LaunchRuntime: Codable, Hashable, Sendable {
     public let renderer: RecipeRenderer?
     public let recipe: Recipe?
     public let snapshot: RuntimeSnapshot?
+    public let metalSharp: MetalSharpSelection?
+
+    init(metalSharp: MetalSharpSelection, version: String, snapshot: RuntimeSnapshot, recipe: Recipe?) {
+        self.metalSharp = metalSharp
+        self.snapshot = snapshot
+        self.recipe = recipe
+        renderer = RecipeRenderer(rawValue: metalSharp.backend)
+        engineID = metalSharp.runtimeID
+        buildID = engineID + "-" + version
+    }
 
     init(engine: any WineEngine, renderer: RecipeRenderer?, recipe: Recipe?, snapshot: RuntimeSnapshot? = nil) {
         self.snapshot = snapshot
+        metalSharp = nil
         engineID = engine.identifier
         buildID = Wine.buildID(for: engine)
         self.renderer = renderer
@@ -86,10 +97,16 @@ public struct ProgramRunRecord: Codable, Identifiable, Hashable, Sendable {
     public var javaGCPauses: JavaGCPauseStats?
     public var observation: RuntimeObservation?
     public var runtimeConfirmed: Bool?
+    public var visualIssue: Bool?
+    public var choiceSource: CompatibilityOption.Source?
+    public var decisionMetrics: RuntimePerformance?
+    public var crashDetected: Bool?
     public var runtime: LaunchRuntime?
     public var hostProcessID: Int32?
+    public var caches: [RuntimeCacheReport]?
+    public var spawnSeconds: Double?
+    public var metalOverview: MetalOverview?
     public var metalFrameTrace: MetalFrameTrace.Layer?
-
     public var duration: TimeInterval {
         let end = endedAt ?? Date()
         return max(0, end.timeIntervalSince(startedAt))
@@ -239,6 +256,7 @@ public final class ProgramRunLogStore {
         programURL: URL,
         bottle: Bottle,
         runtime: LaunchRuntime? = nil,
+        choice: CompatibilityOption? = nil,
         nativeJava: Bool = false
     ) throws -> ProgramRunCapture {
         let bottleKey = bottleKey(for: bottle)
@@ -266,6 +284,8 @@ public final class ProgramRunLogStore {
             status: .running,
             fileName: fileName,
             byteCount: 0,
+            choiceSource: choice?.source ?? (runtime?.metalSharp == nil ? nil : .manual),
+            decisionMetrics: choice?.performance,
             runtime: runtime,
             hostProcessID: nil
         )
@@ -276,6 +296,7 @@ public final class ProgramRunLogStore {
         handle.write(line: "Program Path: \(record.programPath)\n")
         if let runtime {
             handle.write(line: "Engine: \(runtime.buildID)\n")
+            if let source = record.choiceSource { handle.write(line: "Selection: \(source.rawValue)\n") }
             if let snapshot = runtime.snapshot {
                 let encoder = JSONEncoder()
                 encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -285,7 +306,8 @@ public final class ProgramRunLogStore {
             }
             handle.write(line: "Recipe: \(runtime.recipe?.id ?? "none")\n")
             handle.write(line: "Requested renderer: \(runtime.recipe?.renderer.rawValue ?? "auto")\n")
-            handle.write(line: "Configured renderer: \(runtime.renderer?.rawValue ?? "engine default")\n")
+            let renderer = runtime.snapshot?.route.graphics.rawValue ?? runtime.renderer?.rawValue ?? "engine default"
+            handle.write(line: "Configured renderer: \(renderer)\n")
         }
         handle.write(line: "Run ID: \(runID.uuidString)\n")
         let debugMode = verboseWineDebugEnabled
@@ -349,6 +371,7 @@ public final class ProgramRunLogStore {
         if let session = sessions[runID] {
             var record = session.record
             record.hostProcessID = processID
+            if record.spawnSeconds == nil { record.spawnSeconds = max(0, Date().timeIntervalSince(record.startedAt)) }
             session.update(record: record)
             updateIndex(record: record)
             bump()
@@ -370,7 +393,8 @@ public final class ProgramRunLogStore {
 
     public func finishRun(runID: UUID, exitCode: Int32?, confirmed: Bool = false,
                           frameStats: FrameTimeParser.Stats? = nil, javaGCPauses: JavaGCPauseStats? = nil,
-                          observation: RuntimeObservation? = nil) {
+                          observation: RuntimeObservation? = nil, crashDetected: Bool? = nil,
+                          caches: [RuntimeCacheReport]? = nil) {
         guard var record = sessions[runID]?.record
             ?? findRecord(runID: runID)
             ?? findRecordInIndexes(runID: runID) else { return }
@@ -380,10 +404,14 @@ public final class ProgramRunLogStore {
         record.endedAt = Date()
         record.exitCode = exitCode
         record.observation = observation
+        record.caches = caches
+        record.crashDetected = crashDetected
         record.frameStats = frameStats
         record.javaGCPauses = javaGCPauses
-        record.runtimeConfirmed = confirmed && exitCode == 0 && record.runtime != nil
-        if let exitCode, exitCode != 0 {
+        let failed = observation?.presentationFailed == true || (exitCode ?? 0) != 0
+        record.runtimeConfirmed = confirmed && exitCode == 0 && record.runtime != nil && !failed
+            && record.hasEngineEvidence
+        if failed {
             record.status = .failed
         } else {
             record.status = .finished
@@ -504,8 +532,8 @@ public final class ProgramRunLogStore {
 
     func lastSuccessfulRuntime(url: URL, bottle: Bottle) -> LaunchRuntime? {
         runs(for: bottle, programKey: Self.programKey(for: url)).first {
-            $0.runtimeConfirmed == true && $0.status == .finished && $0.exitCode == 0
-                && $0.runtime?.hasKnownBuild == true
+            $0.visualIssue != true && $0.runtimeConfirmed == true && $0.status == .finished && $0.exitCode == 0
+                && $0.runtime?.hasKnownBuild == true && $0.hasEngineEvidence
         }?.runtime
     }
 
@@ -859,12 +887,28 @@ extension ProgramRunLogStore {
 }
 
 extension ProgramRunLogStore {
+    nonisolated static func history(url: URL, bottle: Bottle) -> [ProgramRunRecord] {
+        loadIndexStatic(bottleKey: bottleKey(for: bottle), programKey: programKey(for: url)).runs
+    }
+
+    public func setVisualIssue(_ value: Bool, for run: ProgramRunRecord) throws {
+        try updateFinished(run) { $0.visualIssue = value }
+    }
+
     public func attachMetalFrameTrace(_ layer: MetalFrameTrace.Layer, to run: ProgramRunRecord) throws {
+        try updateFinished(run) { $0.metalFrameTrace = layer }
+    }
+
+    public func attachMetalOverview(_ overview: MetalOverview, to run: ProgramRunRecord) throws {
+        try updateFinished(run) { $0.metalOverview = overview }
+    }
+
+    private func updateFinished(_ run: ProgramRunRecord, change: (inout ProgramRunRecord) -> Void) throws {
         var updated: ProgramRunRecord?
         try Self.mutateIndex(bottleKey: run.bottleKey, programKey: run.programKey) { index in
             guard let position = index.runs.firstIndex(where: { $0.id == run.id }),
                   index.runs[position].status != .running else { return false }
-            index.runs[position].metalFrameTrace = layer
+            change(&index.runs[position])
             updated = index.runs[position]
             return true
         }

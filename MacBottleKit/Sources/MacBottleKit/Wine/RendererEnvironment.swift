@@ -172,3 +172,43 @@ public enum RendererEnvironment {
         return parts.joined(separator: ";")
     }
 }
+
+struct KosmicKrispDriver {
+    static let key = "MACBOTTLE_KOSMICKRISP_ICD"
+    private static let selectors = ["VK_DRIVER_FILES", "VK_ICD_FILENAMES", "VK_ADD_DRIVER_FILES"]
+    let manifest: URL
+
+    static func resolve(_ path: String?, supported: Bool, environment: [String: String],
+                        inherited: [String: String] = [:]) throws -> Self? {
+        guard let path else { return nil }
+        guard supported, !selectors.contains(where: { environment[$0] != nil || inherited[$0] != nil }) else {
+            throw MetalSharpError("KosmicKrisp requires a Vulkan backend and no other Vulkan driver override.")
+        }
+        guard path.hasPrefix("/"), !path.contains(":"), !path.contains("\0") else {
+            throw MetalSharpError("Use an absolute path to one KosmicKrisp driver manifest.")
+        }
+        let url = URL(filePath: path).standardizedFileURL
+        let info = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard url.pathExtension.lowercased() == "json",
+              info.isRegularFile == true, let size = info.fileSize, (1...65536).contains(size),
+              let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any],
+              object["file_format_version"] is String, let icd = object["ICD"] as? [String: Any],
+              icd["api_version"] is String, let library = icd["library_path"] as? String,
+              !library.contains("\0"), library.contains("/"), !library.hasPrefix("@") else {
+            throw MetalSharpError("Invalid KosmicKrisp driver manifest.")
+        }
+        let binary = URL(filePath: library, relativeTo: url.deletingLastPathComponent()).standardizedFileURL
+        guard binary.lastPathComponent == "libvulkan_kosmickrisp.dylib",
+              (try binary.resourceValues(forKeys: [.isRegularFileKey])).isRegularFile == true,
+              FileManager.default.isReadableFile(atPath: binary.path) else {
+            throw MetalSharpError("The KosmicKrisp driver library is unavailable.")
+        }
+        return Self(manifest: url)
+    }
+
+    func apply(to environment: inout [String: String]) {
+        environment.removeValue(forKey: Self.key)
+        environment["VK_DRIVER_FILES"] = manifest.path
+        environment["VK_ICD_FILENAMES"] = manifest.path
+    }
+}

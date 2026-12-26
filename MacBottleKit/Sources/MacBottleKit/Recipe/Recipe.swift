@@ -40,7 +40,6 @@ public struct Recipe: Codable, Hashable, Sendable, Identifiable {
     ///
     /// Examples:
     /// - `steam.2358720`   — Black Myth: Wukong on Steam
-    /// - `gog.1207658924`  — The Witcher 3 on GOG
     /// - `generic.skyrim-se` — installer-based or out-of-platform title
     public let id: String
 
@@ -98,6 +97,15 @@ public struct Recipe: Codable, Hashable, Sendable, Identifiable {
 
     /// Human-authored compatibility tier. See `CompatibilityTier`.
     public let compatibility: CompatibilityTier
+    public let measurements: [Measurement]?
+
+    public struct Measurement: Codable, Hashable, Sendable {
+        public let gameVersion: String
+        public let chip: String
+        public let system: String
+        public let engineBuild: String
+        public let renderer: RecipeRenderer
+    }
 
     /// Free-form notes shown to the user in the UI. May contain Markdown.
     /// Kept short; long explanations belong in the game's README sidecar.
@@ -117,6 +125,7 @@ public struct Recipe: Codable, Hashable, Sendable, Identifiable {
         env: [String: String] = [:],
         registry: [RegistryEntry] = [],
         compatibility: CompatibilityTier,
+        measurements: [Measurement]? = nil,
         notes: String? = nil
     ) {
         self.schema = schema
@@ -132,6 +141,7 @@ public struct Recipe: Codable, Hashable, Sendable, Identifiable {
         self.env = env
         self.registry = registry
         self.compatibility = compatibility
+        self.measurements = measurements
         self.notes = notes
     }
 
@@ -151,6 +161,7 @@ public struct Recipe: Codable, Hashable, Sendable, Identifiable {
         case env
         case registry
         case compatibility
+        case measurements
         case notes
     }
 
@@ -169,6 +180,7 @@ public struct Recipe: Codable, Hashable, Sendable, Identifiable {
         self.env = try container.decodeIfPresent([String: String].self, forKey: .env) ?? [:]
         self.registry = try container.decodeIfPresent([RegistryEntry].self, forKey: .registry) ?? []
         self.compatibility = try container.decode(CompatibilityTier.self, forKey: .compatibility)
+        measurements = try container.decodeIfPresent([Measurement].self, forKey: .measurements)
         self.notes = try container.decodeIfPresent(String.self, forKey: .notes)
     }
 }
@@ -219,6 +231,7 @@ public enum InstallerKind: String, Codable, CaseIterable, Sendable {
 /// - `bronze`: runs but with significant issues
 /// - `broken`: does not run or crashes on launch
 public enum CompatibilityTier: String, Codable, CaseIterable, Sendable {
+    case benchmark
     case platinum
     case gold
     case silver

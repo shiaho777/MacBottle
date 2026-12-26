@@ -198,6 +198,7 @@ struct QuickActionTile: View {
 extension CompatibilityTier {
     var localizedName: String {
         switch self {
+        case .benchmark: return String(localized: "compatibility.benchmark")
         case .platinum: return String(localized: "compatibility.platinum")
         case .gold:     return String(localized: "compatibility.gold")
         case .silver:   return String(localized: "compatibility.silver")

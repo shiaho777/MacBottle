@@ -6,6 +6,10 @@
 #include <dxgi.h>
 #include <stdio.h>
 #include <stdlib.h>
+#ifdef PROBE_RPCSS
+#include <objbase.h>
+#include <winsvc.h>
+#endif
 #ifdef PROBE_D3D12
 #include <d3d12.h>
 #else
@@ -38,6 +42,9 @@ static void module(const char *name) {
 static const float color[4] = {1, 0, 0, 1};
 
 #ifdef PROBE_D3D12
+#ifdef PROBE_RESOURCES
+#include "d3d12-resource-probe.h"
+#endif
 static IDXGISwapChain *draw(DXGI_SWAP_CHAIN_DESC *desc) {
     ID3D12Device *device = NULL;
     HRESULT hr = D3D12CreateDevice(NULL, D3D_FEATURE_LEVEL_11_0, &IID_ID3D12Device, (void **)&device);
@@ -58,6 +65,9 @@ static IDXGISwapChain *draw(DXGI_SWAP_CHAIN_DESC *desc) {
     ID3D12DescriptorHeap *heap = NULL;
     check(ID3D12Device_CreateDescriptorHeap(device, &view, &IID_ID3D12DescriptorHeap, (void **)&heap), "heap");
     D3D12_CPU_DESCRIPTOR_HANDLE handle = ID3D12DescriptorHeap_GetCPUDescriptorHandleForHeapStart(heap);
+#ifdef PROBE_RESOURCES
+    resourceProbe(device, queue, swap, handle);
+#endif
     ID3D12Device_CreateRenderTargetView(device, image, NULL, handle);
     D3D12_HEAP_PROPERTIES properties = {.Type = D3D12_HEAP_TYPE_READBACK};
     D3D12_RESOURCE_DESC buffer = {.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER, .Width = 256, .Height = 1,
@@ -163,6 +173,29 @@ static IDXGISwapChain *draw(DXGI_SWAP_CHAIN_DESC *desc) {
 }
 #endif
 
+#ifdef PROBE_RPCSS
+static void verifyRpcss(void) {
+    check(CoInitializeEx(NULL, COINIT_MULTITHREADED), "com");
+    IRunningObjectTable *rot = NULL;
+    IEnumMoniker *items = NULL;
+    check(GetRunningObjectTable(0, &rot), "rot");
+    check(IRunningObjectTable_EnumRunning(rot, &items), "enum");
+    IEnumMoniker_Release(items);
+    IRunningObjectTable_Release(rot);
+    SC_HANDLE manager = OpenSCManagerW(NULL, NULL, SC_MANAGER_CONNECT);
+    SC_HANDLE rpc = manager ? OpenServiceW(manager, L"RpcSs", SERVICE_QUERY_STATUS) : NULL;
+    SERVICE_STATUS status = {0};
+    if (!rpc || !QueryServiceStatus(rpc, &status) || status.dwCurrentState != SERVICE_RUNNING) {
+        fprintf(stderr, "stage=rpcss state=%lu error=%lu\n", status.dwCurrentState, GetLastError());
+        exit(85);
+    }
+    CloseServiceHandle(rpc);
+    CloseServiceHandle(manager);
+    CoUninitialize();
+    fprintf(stderr, "stage=rpcss running=1\n");
+}
+#endif
+
 int main(void) {
     module("libarm64ecfex.dll");
     module("libwow64fex.dll");
@@ -195,5 +228,8 @@ int main(void) {
     fprintf(stderr, "stage=presented pixel=ff0000ff\n");
     IDXGISwapChain_Release(swap);
     DestroyWindow(window);
+#ifdef PROBE_RPCSS
+    verifyRpcss();
+#endif
     return 0;
 }

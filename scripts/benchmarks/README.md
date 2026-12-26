@@ -314,3 +314,429 @@ MacBottleCmd run --by-path "$WINEPREFIX" "$WINEPREFIX/drive_c/probe/queue-probe.
 ```
 
 Set the DXVK frame queue in the program details and leave the FPS limit unset. Set `MACBOTTLE_PROBE_GPU_ITERATIONS`, `MACBOTTLE_PROBE_CPU_MICROS` and `MACBOTTLE_PROBE_SECONDS` in the program environment. The probe defaults to vsync and writes `queue-probe.bin` next to the executable. The first six little-endian 64-bit fields hold counter frequency, process CPU time in 100 ns units, frame count, shader iterations, CPU wait in microseconds, and sync interval. The remaining fields hold each interval in counter ticks. Divide frame count by the sum of those intervals in seconds to get Presents/s.
+
+### Cache controls and frame validation
+
+Run the DXVK 1.x state-cache sequence in a fresh directory. Choose a new seed for a new series. Keep that seed constant across all five runs.
+
+```sh
+python3 scripts/benchmarks/bench-dxvk.py --cache-only --seed 731207 \
+  --cli .build/dd/Build/Products/Debug/MacBottleCmd --graphics-cc zig \
+  --output "$TMPDIR/macbottle-state-731207"
+```
+
+The sequence uses cold, warm, warm-repeat, disabled and restored configurations. The runner checks the launch environment, the managed state file's size before and after each run, every measured draw and 24 warm-up draws. Exit 27 indicates a pixel mismatch. A missing report, failed exit, wrong backend or unverified file transition invalidates the sample. The disabled case retains files. The OS and driver remain warm. Each 64-frame probe has just one sample in the slowest 1%, so use this as a correctness and stall probe only. Wall time covers the full command. The log-to-host-process interval excludes earlier preparation and says nothing about first-frame latency.
+
+For ARM64 use one of these options with `MacBottleCmd trial` or `probe-fex.py` for each comparison. Keep the translator and backend fixed.
+
+| Option | Scope | Evidence |
+| --- | --- | --- |
+| `--fex-disk-cache` | FEX translation | Isolated Windows cache path and observed `.foz` bytes on supported builds |
+| `--no-pipeline-replay` | MetalSharp DXVK | Replay disabled independently of shader storage. Compare replay and shader bytes and runtime replay counters |
+| `--no-dxvk-cache` | DXVK | Bypass state, shader and replay caches together |
+| `--pipeline-cache` | MetalSharp D3DMetal | Opt in to experimental archives. Check the engine's `metalsharp: pipeline cache:` messages and free space |
+| `--no-mullion-cache` | Mullion via `--backend dxmt` | Disable Mullion's shader cache independently of Metal's own cache |
+
+The ARM64 probe records aggregate directory sizes for the isolated workspace. An engine may ignore a flag. File growth confirms writes, while reuse needs engine evidence and a controlled timing comparison. [FEX configuration](https://github.com/FEX-Emu/FEX/blob/main/FEXCore/Source/Interface/Config/Config.json.in) · [MetalSharp cache options](https://github.com/metalsharp/MetalSharp-Wine/blob/main/docs/OPTIONS.md) · [Mullion debugging guide](https://github.com/dttdrv/mullion/blob/main/docs/DEBUGGING.md)
+
+### Comparing fixed game scenes
+
+`python3 scripts/benchmarks/game-matrix.py /path/to/index.json series.json > comparison.json` reads the index next to the program's run logs. It never launches a game or writes to rating history. Create one entry per run in a series, with the exact ID from the index and the observed settings for that run. This example is a template for the [standalone Wukong tool](https://store.steampowered.com/app/3132990/Black_Myth_Wukong_Benchmark_Tool/). Replace every empty field and confirm completion and image quality after checking the run. Use at least two distinct conditions.
+
+```json
+{
+  "variable": "cachePhase",
+  "source": "metalTrace",
+  "runs": [
+    {
+      "id": "",
+      "completed": false,
+      "imageChecked": false,
+      "profile": {
+        "build": "",
+        "scene": "Built-in benchmark",
+        "launchMode": "standard",
+        "api": "d3d12",
+        "resolution": "",
+        "preset": "",
+        "upscaling": "",
+        "rayTracing": "",
+        "frameGeneration": "",
+        "fpsLimit": "",
+        "cachePhase": "cold"
+      }
+    }
+  ]
+}
+```
+
+Use strings such as `1920x1080`, `off`, `uncapped` and the exact upscaling algorithm and percentage. Include any extra quality settings as additional profile fields. Check the API in the game log. Configuration, cache phase and visual checks are operator observations. The tool compares recorded versions, components, machine, route and settings within groups. It cannot detect an undeclared in-game change. Compare `cachePhase`, `cacheDisabled`, `dxvkAsync` or `frameQueue` separately. Use `program` for explicit game frame times or `metalTrace` for an imported Instruments layer. Unknown Steam exits require a matching PID and manual completion evidence, and stay labeled unknown. Reject incomplete, crashed or visually invalid scenes for frame comparisons and retain them in the original logs for reliability analysis.
+
+### ARM64 first launch and RpcSs
+
+Use a fresh output directory and one graphics backend. The startup probe skips the CPU test so that the first graphics launch includes initialization. Mullion, D3DMetal and VKD3D use D3D12. DXVK uses D3D11.
+
+```sh
+python3 scripts/benchmarks/probe-fex.py --startup-only --backend dxmt \
+  --engine-app /Applications/MetalSharp-Wine.app \
+  --cli .build/dd/Build/Products/Debug/MacBottleCmd --graphics-cc zig \
+  --output "$TMPDIR/macbottle-rpc-$(uuidgen)"
+```
+
+The probe measures elapsed wall time from before starting the CLI. It polls the combined log every 10 ms and records when each marker becomes visible. The `program` marker precedes spawning the Windows process. The `window` marker is printed by the program before window creation. The `presented` marker follows pixel readback and a successful Present call. After Present the probe enumerates the COM running object table and checks that the service manager reports RpcSs running. This last check can itself start a demand-start service, so it runs outside the time-to-Present interval.
+
+A successful fresh launch must include initialization and a successful reuse must skip it. The harness rejects RpcSs start/open errors even when the probe eventually exits normally. With custom Wine debug channels, retain error output. Use the same application build, probe, flags and hardware when comparing two CLI versions.
+
+MacBottle lets Wine initialize on its first registry query and checks the RpcSs ImagePath before marking the prefix ready. Unless Explorer was explicitly configured, the bootstrap process alone defers Explorer. This can log a missing Explorer or desktop window during setup. The program receives the original overrides. Check the program-stage window, COM and pixel results separately from setup messages.
+
+### GravityMark D3D12 control
+
+When the Steam workload is unavailable, a Windows [GravityMark](https://gravitymark.tellusim.com/) run provides a separate D3D12 measurement. Keep its results separate from Steam and game ratings. For the 1.89 rasterization workload, use the following arguments with GravityMark.exe in its bin directory.
+
+```text
+-d3d12 -width 1280 -height 720 -fullscreen 0 -vsync 0 -asteroids 200000 -temporal 1 -fps 0 -info 0 -sensors 0 -raytracing 0 -meshlet 0 -benchmark 1 -count 1 -close 1 -times times.csv -image shot.png
+```
+
+After each successful exit, save times.csv and shot.png from the working directory and GravityMark.log from the Windows user's .GravityMark directory together. Inspect the scene and the screenshot. Verify Direct3D12, the loaded bridge and the completion marker. Run `python3 scripts/benchmarks/gravitymark.py /path/to/run` for the last session in that log. The script checks the sequential frame IDs, clock deltas, score, duration and FPS. It skips only the initial timestamp with no interval. It uses nearest-rank percentiles and the reciprocal of the mean duration of the slowest 1% of frames, rounded down to whole frames.
+
+CrossOver D3DMetal can share its cache by executable basename across prefixes. The log reports the byte sizes of pipeline_cache.bin and bytecode_cache.bin in the macOS user cache under `d3dm/<executable>/shaders.cache` when available. Multiple GPU subdirectories may contribute. File size alone cannot establish a hit, the active renderer or the contents used by one process. Preserve existing caches when measuring. Record any changes to system load or available disk space.
+
+For repeated measurements of one condition, run `python3 scripts/benchmarks/gravitymark.py run1 --repeat run2`. The output includes the arithmetic mean of each per-run metric. Keep the per-run values to spot reversals. The checker compares the version, API, resolution, antialiasing and asteroid count. Check the remaining flags, executable, renderer, cache state and screenshots separately.
+
+#### D3DMetal read-ahead
+
+Set `MACBOTTLE_D3DM_PREFETCH=1` in program settings to request read-ahead from the existing CrossOver D3DMetal cache during launch. Use `0` for ordinary reuse. The launcher checks up to 128 entries, with an 8 ms soft deadline, an 8 MiB limit per file and a 16 MiB total budget. It prioritizes pipeline and bytecode data. The log entry `readAheadRequestedBytes` counts accepted OS hints. It cannot confirm physical reads or pipeline hits. No extra game launch is needed.
+
+To compare an empty cache, reuse and read-ahead, use a dedicated copy of the executable with a unique basename and keep that basename fixed. Check that its cache does not already exist. After each exit save the run artifacts and inventory the cache files before changing conditions. Use the order empty, reuse, read-ahead, read-ahead, reuse, empty. For the final empty run move only the dedicated test cache while the engine is stopped. This does not reset OS or driver caches.
+
+#### Experimental Mullion ICB bridge
+
+Use an unmodified [MetalSharp-Wine 17.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v17.0) ARM64 bundle and the matching [Mullion source](https://github.com/aaf2tbz/mullion/tree/aaa41972c174813945813c72a7f56af0abf2d8fb) on Apple Silicon. The local build below was tested on macOS 26.6.2 with the macOS 26.2 SDK. Choose a new output directory outside the source bundle.
+
+```bash
+export PATH="/path/to/llvm-mingw/bin:$PATH"
+bash scripts/benchmarks/build-mullion-allocator.sh /path/to/MetalSharp-Wine.app /path/to/mullion .build/icb-core
+bash scripts/benchmarks/build-mullion-icb.sh /path/to/MetalSharp-Wine.app /path/to/mullion .build/icb-v3 .build/icb-core
+```
+
+The allocator build uses [llvm-mingw 20260908](https://github.com/mstorsjo/llvm-mingw/releases/tag/20260908), Meson, Ninja, Xcode Metal tools and the Wine development files in the engine. It builds only the ARM64X Windows core and its link dependencies in a source copy, one compilation at a time. The bridge script verifies the original signature and checks the bridge, D3D12 core and source hashes. It can also upgrade the specific MacBottle v1 lab copy identified by the script's bridge hash into a separate directory. It keeps the original library for shader conversion and cache routines. Only the new library is ad hoc signed. The copy no longer has the vendor's bundle signature. Keep the official installation for ordinary launches. The generated SHA-256 pair identifies the local v3 bridge and rebuilt core and detects accidental changes. It cannot authenticate a third-party build.
+
+On Apple Silicon, open an x64 program's settings and choose Mullion · FEX in the ARM64 menu. Use the standard backend, the ICB compatibility fix, or experimental buffer reuse. Select the v3 copy for either ICB option. Existing v2 builds with the pinned original core remain supported. Save the trial only after checking game rendering. Restore the previous Wine engine from the same panel.
+
+For the managed CLI path, use the same program settings and choose the mode explicitly. The standard mode clears both ICB flags. The compat mode enables the pipeline fix alone. The pool mode enables the fix and large-buffer reuse.
+
+```bash
+.build/dd/Build/Products/Debug/MacBottleCmd run --by-path \
+  --arm64-app .build/icb-v3/MetalSharp-Wine.app --backend dxmt --mullion-mode pool \
+  /path/to/bottle /path/to/game.exe
+```
+
+The same mode option is available to the standalone `trial` diagnostic. Without an explicit mode, existing program flags `MACBOTTLE_MULLION_ICB=1` and `MACBOTTLE_MULLION_ICB_POOL=1` still request the corresponding mode, subject to the same component checks. MacBottle separates the managed ICB shader cache from standard Mullion. Explicit custom paths remain under caller control.
+
+The bridge retries only the matching compute or fragment ICB rejection, once, outside archive-only lookup. It enables [binary functions for compute](https://developer.apple.com/documentation/metal/mtlcomputepipelinedescriptor/supportaddingbinaryfunctions) or fragment functions on a regular render descriptor. On a mesh descriptor it links a small [binary function](https://developer.apple.com/documentation/metal/mtllinkedfunctions/binaryfunctions) to the fragment stage. Every accepted retry must report indirect command support. Check the log for `MacBottle Mullion ICB recovered` by stage. Any remaining PSO failure, device removal, incomplete frame file or missing scene disqualifies the run.
+
+In v3 pool mode the managed threshold is 65,536 commands, or 32,768 when chunking is enabled. Managed private ICBs bypass the D3D12 device pool after retirement. Up to 16 of these buffers can be tracked at once. Checkout matches device, size, and normalized descriptor. The bridge reserves the larger of 2 GiB and one eighth of physical memory for the system. It considers free pages plus the smaller of inactive and file-backed page counts as an estimate. GPU headroom uses 70% of the [recommended working set](https://developer.apple.com/documentation/metal/mtldevice/recommendedmaxworkingsetsize) or half of RAM, whichever is lower, less current allocations. The smaller of system and GPU headroom controls admission. Preflight estimates 1,024 bytes per command in pool mode and 1,536 with chunking enabled. The bridge checks the actual Metal allocation before admission. These thresholds are experimental and apply only to managed allocations.
+
+The idle budget is the smallest of 1 GiB, one twenty-fourth of RAM and one third of remaining headroom. Idle entries expire on a memory check after one second. Hits trigger checks at 250 ms intervals, misses check before and after creation, and Mullion memory queries also trigger eviction. At warning pressure or worse idle entries are released and new large allocations are refused. The retry decision uses the rounded allocation capacity. A request rounded up to 65,536 slots is already managed and cannot retry with fewer indexed commands. Check for budget denials in logs even on exit 0.
+
+The managed record shows process footprint peak, peak sampled [Metal allocation total](https://developer.apple.com/documentation/metal/mtldevice/currentallocatedsize), managed ICB peak (active plus idle), and peak idle bytes. Chunk logs also report the peak bytes held by Metal 4 command buffers from encoding through feedback, counting each resource once, and the managed allocation limit. These figures overlap. Never add them or multiply cumulative allocation counts by buffer size to estimate resident memory. Older logs may omit measurements.
+
+Run the lifecycle checks without a GPU workload using the same pinned source tree.
+
+```bash
+xcrun clang -fblocks -I/path/to/mullion/src/winemetal scripts/benchmarks/check-mullion-icb.m \
+  -framework Foundation -framework Metal -o .build/check-mullion-icb
+.build/check-mullion-icb
+python3 scripts/benchmarks/gravitymark-guard.py
+```
+
+The last command only checks memory. An explicit run compares the v2 bridge that reports memory samples against v3 with the same GravityMark 1.89 Windows installation in a local APFS copy. The installation root must contain `bin/GravityMark.exe`. Choose a new output directory outside it. The order is v2, v3, v3, v2 with separate trial prefixes, one cold and one warm run per engine. The v2 and v3 builds differ in both core and bridge. Inspect each log and use the screenshot checks below before drawing conclusions.
+
+```bash
+python3 scripts/benchmarks/gravitymark-guard.py --run .build/dd/Build/Products/Debug/MacBottleCmd \
+  .build/icb-memory/MetalSharp-Wine.app .build/icb-v3/MetalSharp-Wine.app /path/to/GravityMark .build/guarded-runs
+```
+
+For this scene the guard requires normal pressure, at least 12 GiB estimated headroom, at most 2 GiB used swap, at most 4 GiB compressor occupancy and no new swapouts during five seconds. It checks before every launch and stops the series on failure. During a run it polls at about half-second intervals, with a 4 GiB headroom floor. It only targets the child process group and its dedicated Wine prefix. Bursts between samples can still cause stalls. No automatic retries or scheduled launches.
+
+This depends on the pinned Mullion command allocator retiring work before releasing its references and initializing the commands it executes when a buffer is reused. Outside the experimental Metal 4 chunk path, the bridge relies on the engine for GPU retirement. Keep the experiment off for other workloads until those lifetimes, memory use and rendering have been checked. The build script checks the D3D12 core hash as well as the bridge hash.
+
+For a 1280×720 screenshot comparison, run `swift scripts/benchmarks/gravitymark-pixels.swift reference repeat1 repeat2 candidate` using run folders. It excludes the center 320 columns with the score panel, averages each sRGB channel in 40×40 blocks, then reports mean and maximum absolute differences from the reference on a 0–255 scale. Compare against known-good repeats and inspect the images. End screens cannot validate every frame or identify smaller rendering defects.
+
+#### Experimental D3D12 ICB chunking
+
+The default allocator build leaves chunking out. The optional patch targets the pinned Mullion source above and applies after the v3 allocator patch. To run the small CPU model without Wine, an engine build, or a GPU submission, use the following commands from the repository root.
+
+```bash
+mkdir -p .build
+clang++ -std=c++20 -O1 -Wall -Wextra -Werror scripts/benchmarks/check-mullion-chunks.cpp -o .build/check-icb-chunks
+.build/check-icb-chunks
+```
+
+For an experimental engine build, append `--chunks` to the allocator build command above, use a fresh output directory for both stages, and pass the new allocator directory to the bridge build. The path also requires pool mode and `MACBOTTLE_MULLION_ICB_CHUNKS=1` in the Windows program environment. Look for `MacBottle ICB chunked slots=` on first use. The v3 bridge banner alone does not confirm a split. This patch changes the generated render resolver and its private parameter layout, even when the per-program switch is off. Keep this engine separate until tested.
+
+The v8 chunk build keeps the v6 private parameter size of 336 bytes and 32-byte stream records. The allocator build emits `chunks-v8.sha256`. The bridge installer checks it and copies the paired hashes into `macbottle-icb-chunks-v8.sha256`. The base pool receipt stays at v3. Older v2 through v7 chunk builds keep separate managed shader caches. Streaming requires v3 or later. Keep any custom shader cache path distinct for each build. MacBottle checks this receipt before accepting any of these program flags and isolates the experimental shader cache and verification history. The flags require the pool mode and the chunk build. No flags are enabled by default.
+
+| Program variable set to 1 | Effect |
+| --- | --- |
+| `MACBOTTLE_MULLION_ICB_CHUNKS` | Use up to 32 ordered blocks. Choose 65,536 slots above 3 GiB estimated available RAM, 131,072 at 5 GiB and 262,144 at 9 GiB. The bridge separately checks Metal headroom. |
+| `MACBOTTLE_MULLION_ICB_COMPACT` | Within indexed chunks, write a primary command and only the required extras in order. The resolver uses 128 threads per group and falls back to fixed slots if the pipeline cannot support that group size. |
+| `MACBOTTLE_MULLION_ICB_STREAM` | Also requires compact mode and a v3 or newer chunk build. Carry the next complete indexed draw on the GPU. Use 32,768 slots through 262,144 draws, then 65,536 through 524,288 draws. |
+| `MACBOTTLE_MULLION_ICB_PLAN` | Requires streaming and v6 or newer. Compute ordered block boundaries before filling the ICB. Allow the serial Metal 4 queue to skip confirmed empty tail passes. |
+| `MACBOTTLE_MULLION_ICB_ADAPTIVE` | Requires streaming and v7 or newer. Let the GPU choose between streaming and planning on every execution. Leave `MACBOTTLE_MULLION_ICB_PLAN` unset. |
+| `MACBOTTLE_MULLION_ICB_FUSE` | Requires v8, streaming and forced planning. Leave adaptive mode off. Pack eligible adjacent indexed calls together and omit zero-index or zero-instance draws from the plan. |
+| `MACBOTTLE_MULLION_ICB_BATCH` | Merge adjacent non-indexed draws only if argument ranges are consecutive, signature, buffer, primitive and pass tails match and the previous ICB has enough spare capacity. |
+
+The CPU schedules enough blocks for four slots per indexed draw. With streaming enabled, ordinary indexed calls of 16,385 through 524,288 draws that change no bindings can fill each block up to its actual slot capacity. In v5, 33 GPU records of 24 bytes each carry the next draw, remaining count, three dispatch dimensions and an input limit between passes. The first draw that would overflow remains entirely in the next block. A zero-length block forwards the cursor and clears its execution range. For both ordinary and streaming splits, each later block must reuse the first block’s exact GPU resource ID with a matching descriptor. If this fails, the allocator stops without requesting another ICB. Without these conditions the existing eligibility and memory limits still apply. Check the `stream` field of the chunk log to confirm selection.
+
+For 240,000 draws with one slot per draw, 32,768 slots give eight nonempty blocks out of thirty planned. The 65,536-slot control gives four out of fifteen. Empty blocks still incur dispatch and potentially attachment overhead. Compare total GPU time and live bytes against compact mode at the same capacity before enabling it for a workload.
+
+Look for `indirectGrid=1` and `lookahead=1` in the v5 chunk log. The first block dispatches directly. Each subsequent [indirect dispatch](https://developer.apple.com/documentation/metal/mtl4computecommandencoder/dispatchthreadgroups%28indirectbuffer%3Athreadsperthreadgroup%3A%29) reads three 32-bit dimensions at byte offset 8 in its own record. The preceding block bounds the next grid using the remaining draws, the block capacity and the observed prefix sums, rounded up to groups of 128. Empty trailing blocks run one group to clear the execution range and advance the cursor even on replay. This avoids relying on a zero-width grid. There is no CPU readback. GPU count changes cannot remove already encoded passes.
+
+In v5, the current scan locates the end of the first block and an upper bound on the end of the next. A prefix beyond twice the slot capacity cannot fit in two blocks. If the scan ends earlier, each unexamined draw costs at least one slot. The last completing group reads both atomic results and publishes the next record. Each ordered block reuses the same scan storage after the preceding dispatch clears it. Size this storage for the largest grid plus two 32-bit words. There is no additional ICB.
+
+With `planned=1`, each planning threadgroup reduces four tiles of 128 widths. The last active group scans the tile totals, examining individual draws only where a tile crosses a block boundary. It publishes 32 spans and a summary, including empty rows on every replay. A dispatch barrier precedes the first indirect fill. Each fill uses the absolute tile prefix and a local scan, subtracting the block’s base slot. The v6 plan occupies `33 × 32 + 4 × ceil(maxDraws / 128)` bytes. The v7 build packs two tile sums per word, then stores the exclusive prefix and first tile sum in that word. Its forced plan occupies `33 × 32 + 4 × ceil(maxDraws / 256)` bytes. Both reuse one ICB.
+
+With `adaptive=1`, a 128-thread selector samples one draw per stratum of the current count, except when even four slots per draw would fit. It estimates repeated scans from the mean width. Planning is selected when estimated repeats exceed a quarter of the count plus 512 draws. This heuristic affects scheduling only. Every selected path computes the actual widths again. The GPU writes the [indirect dispatch dimensions](https://developer.apple.com/documentation/metal/mtl4computecommandencoder/dispatchthreadgroups%28indirectbuffer%3Athreadsperthreadgroup%3A%29) into a separate record. Streaming runs one reset group to clear any previous plan prefixes. Planning dispatches one group per 512 active inputs. The first fill also uses the GPU count. Barriers separate selection, reset or planning, and fill.
+
+Adaptive mode reserves `34 × 32 + max(4 × ceil(maxDraws / 256), 4 × (capacity / 128 + 2))` bytes. It does not split submissions or poll completion for pass removal. All scheduled passes remain, with zero execution ranges on empty blocks. The launch log identifies the enabled policy, not the GPU choice. Compare v7 streaming, forced planning and adaptive modes using identical input. Include the extra selector and reset or planning dispatches, barriers and attachment traffic in device timings.
+
+With forced planning on the serial Metal 4 path the queue can submit the first block early once per submission when fewer than 16 of 32 slots are occupied. Before each potentially empty tail pass, the encoder checks the producer’s [commit feedback](https://developer.apple.com/documentation/metal/mtl4commitoptions/addfeedbackhandler%28_%3A%29) once until success. Only then can it read this submission’s shared plan. An unchanged, ordered pass with preserved attachments and no tracked side effects can be omitted. Look for `MacBottle ICB empty pass elided`. The first pass always runs, even at count zero. Late feedback, parallel encoding and unsafe cases retain the passes. Empty fills then dispatch one group and publish a zero execution range. [Indirect execution](https://developer.apple.com/documentation/metal/mtl4rendercommandencoder/executecommands%28buffer%3Aindirectbuffer%3A%29) cannot cancel an existing render encoder. Measure feedback timing, extra submission cost and attachment traffic separately. One-slot workloads can dispatch more groups than v5.
+
+With `fuse=1`, ordinary buffer-only indexed calls can share one plan if the arguments are consecutive in the same buffer, there is no count buffer, and the signature, stride, index view, pipeline, root signature, topology, ordering and open pass remain compatible. The command list updates a count and grid in a separate record while recording. Only new physical blocks are encoded. Check for `MacBottle ICB fused inputs=` to confirm a join. At 32,768 slots the combined limit is 262,144 inputs and at most 32 physical passes. Larger or incompatible calls start their own plans. A shared plan reserves up to 5,696 bytes, including the grid and a 512-byte tile map. An isolated call may reserve unused headroom.
+
+When all live draws fit in one block, up to 128 nonempty tiles of 128 inputs each can be addressed directly. More live tiles or multiple physical blocks use the normal prefix scan and fill. A tile with a nonzero draw outside the original per-block input bound is still processed. GPU count buffers retain independent plans. The queue checks for completed work at tail indices 1, 2 and multiples of 4 until ready. It can miss up to three additional empty passes. No feedback is required to save passes from combining partial blocks during recording.
+
+Fusion happens before the ICB is written. Preserve every boundary that requires refilling the same slots. Metal 4 [suspended render passes](https://developer.apple.com/documentation/metal/mtl4renderencoderoptions) cannot interleave compute work, and a [render barrier](https://developer.apple.com/documentation/metal/mtl4rendercommandencoder) cannot establish completion of the entire ICB. Compare pass counts at equal feedback timing and measure attachment traffic separately on device.
+
+The CPU skips eligible indirect draws only when no viewport and scissor pair can cover a pixel, the shader uses only buffers, and the call has no binding changes or other tracked side effects. Check for `MacBottle ICB empty coverage elided`. The final color store can be omitted if the immediately following pass clears the same private single-sample view in full, subject to the existing store tracking and attachment checks. Check for `MacBottle ICB color store elided`. These messages appear once per process. Preserve intermediate color, depth and stencil contents across blocks.
+
+The compact resolver scans widths within a group and looks back through aggregate and inclusive states. After four unsuccessful reads it recomputes the missing group and attempts to publish its sum atomically. The last completing group clears the state for replay. The group size and polling limit are experimental. The CPU model can run without loading Wine or Metal.
+
+```bash
+bash scripts/benchmarks/check-mullion-scan.sh
+```
+
+The scan check compiles the actual scan helper as single-lane C++ with simulated atomics. It checks 16-bit and 32-bit address wrap, view bounds, partial counts and three group orders. It also checks whole-draw rollover, replay with a shorter count and the 240,000-draw stream against a sequential reference. It cannot test concurrent GPU communication. The chunk model separately checks ordered command output and blended pixels. The mock pool test compares delayed feedback with and without event reuse and checks cross-queue handoff, unrelated timelines, errors and out-of-order retirement.
+
+A managed ordinary request above the available cap fails the experimental run if it cannot split safely, including explicit passes, predication, active queries, multiview, vertex or index buffer changes and UAV writes. The same applies to pressure warnings, insufficient headroom and more than 32 blocks. An exhausted allocator can cause the game to exit. With chunking enabled, the bridge limits total managed active and idle ICBs in the process to the smaller of 512 MiB and 1/48 of physical memory. New allocations must fit both the remaining allowance and current headroom. The bridge can evict idle entries before refusing an allocation. Actual size can exceed the estimate during creation. Other resources, driver allocations and other processes are outside this limit.
+
+The Metal 4 bridge orders dispatch writes before vertex and fragment reads and those stages before the next dispatch on the same queue. A [render stage barrier](https://developer.apple.com/documentation/metal/mtl4rendercommandencoder) cannot signal completion of an entire ICB. Each command buffer holds a reference until [commit feedback](https://developer.apple.com/documentation/metal/mtl4commitoptions/addfeedbackhandler%28_%3A%29) or cancellation before submission. Failed submissions disqualify their resources from reuse. When the existing GPU wait succeeds, the bridge checks the [shared event](https://developer.apple.com/documentation/metal/mtl4commandqueue/signalevent%28_%3Avalue%3A%29) and sequence number before marking a producer complete. A matching buffer can be borrowed before feedback only after CPU owners release it and all outstanding pins confirm completion on one timeline. Pending pins still hold their references through feedback. Unfinished work on another queue or ambiguous dependencies block handoff.
+
+Before a cross-queue commit, the consumer [waits on the GPU](https://developer.apple.com/documentation/metal/mtl4commandqueue/waitforevent%28_%3Avalue%3A%29) for the highest confirmed value per distinct event. The bridge preserves the engine’s own waits. It adds no CPU wait and never schedules a wait for an unconfirmed value. The log samples early checkouts as `MacBottle ICB event reuses=` and cross-queue waits as `MacBottle ICB event waits=` at powers of two. These events operate at submission boundaries. Passes within a submission still rely on stage ordering.
+
+Verify dynamic counts and overlapping translucent draws in a small offscreen test before larger workloads. Compare complete images against a direct draw reference, including repeated submissions and a shorter final block. Measure live ICB bytes, Metal allocation peaks, render-pass count, GPU duration and tail frame times separately. A lower slot count can cost more attachment loads, stores and command resets.
+
+#### Optional Mullion v8 engine
+
+Use the v8 app from the chunk build above. With MacBottle closed, place a copy at `~/Library/Application Support/app.macbottle.MacBottle/ARM64Engines/mullion-v8/MetalSharp-Wine.app`. Keep the app bundle intact. The local installation is separate from the signed release catalog and the automatic Wine engine selector.
+
+On Apple silicon with macOS 26 or later, Settings shows the experimental engine and its Finder location. For an x64 EXE in file launch mode outside a Steam bottle, choose **Mullion v8 (Experimental)** in the program's **Wine engine** picker. If another ARM64 configuration is pinned, restore Wine first. Selection checks the bridge, core and receipts and saves the component fingerprint without launching anything. The original Wine choice remains available through **Restore previous Wine engine**. The v8 prefix does not inherit the original bottle's installed applications, saves or registry.
+
+The explicit `v8` mode uses FEX, the Mullion backend, ICB pool, chunking, compaction, streaming, forced planning and fusion. It disables adaptive scheduling and separate non-indexed batching for this launch. These overrides stay out of the program's custom environment and prefix initialization. The trial menu and CLI also accept a specific v8 bundle using the Mullion backend and `--mullion-mode v8`. The bridge still reports v3 pool mode. A pool observation by itself cannot establish whether the GPU fused any commands. Check for `MacBottle ICB fused inputs=` in the core log.
+
+#### Native Metal ICB timing probe
+
+Run on an Apple silicon Mac with normal memory pressure. This standalone probe creates one private indexed ICB with inherited bindings and a shared offscreen color target. It requires no Wine prefix or game. The default workload is 15,000 inputs and 2,048 slots. Add `-DMB_FULL_ICB` to the compile command for 240,000 inputs and 32,768 slots.
+
+```bash
+mkdir -p .build/benchmarks
+nice -n 15 clang++ -std=c++20 -O1 -Wall -Wextra -Werror -fobjc-arc -framework Foundation -framework Metal \
+  scripts/benchmarks/measure-mullion-icb.mm -o .build/benchmarks/measure-icb
+nice -n 15 .build/benchmarks/measure-icb 32 > .build/benchmarks/metal-icb.csv
+```
+
+The probe reuses the planning, selection, scanning and sparse tile helpers from `mullion-icb-scan.hpp`. Its small indexed point shader exercises one or two slots per input. The direct reference uses a CPU-expanded index list. Every timed submission must match the reference image and expected slot count. The image includes a unique pixel per input and overlapping blended points. A failure returns a nonzero exit status. Discard partial CSV output on failure.
+
+Each scene runs four warm-up rounds followed by 1–64 timed rounds with rotating order. `planned` uses twelve separate plans. `adaptive` selects per batch. `compact` uses v8 zero-draw removal with twelve separate plans. `fused` uses the same removal with one shared plan. All modes keep the worst-case render passes, including empty tails. Each sample submits one tracked Metal command buffer. CPU time covers parameter preparation through commit. GPU time is the command buffer end time minus its start time. Completion waits and pixel checks occur outside the CPU timer. Check memory pressure before every sample. The 48 MiB guard checks reported Metal allocations at checkpoints, not total system usage.
+
+These measurements isolate the scheduling kernels. The probe uses a simplified resolver and standard Metal command queue. It does not execute the patched D3D12 command list, Metal 4 queue feedback, Wine, or FEX. GPU times are per synthetic submission and cannot be used as frame times.
+
+#### Windows D3D12 indexed draw probe
+
+Use the pinned Mullion tree and llvm-mingw from the allocator build. Build x64 test programs in an isolated directory with a Windows x64 DXC runtime (`dxcompiler.dll` and `dxil.dll`). The programs use Mullion's test helpers. They need an initialized ARM64/FEX trial prefix with the verified v8 app, the Mullion backend and normal memory pressure.
+
+```bash
+tests=/path/to/mullion/tests/d3d12
+out=.build/benchmarks/windows-d3d12
+mkdir -p "$out"
+x86_64-w64-mingw32-clang -O1 -DPROBE_D3D12 scripts/benchmarks/d3d-present.c -o "$out/present.exe" -ld3d12 -ldxgi -luser32
+for src in "$tests/d3d12_indirect_draw.cpp" scripts/benchmarks/measure-mullion-d3d12.cpp; do
+  x86_64-w64-mingw32-clang++ -std=c++20 -static -O1 -I"$tests" "$src" \
+    -o "$out/$(basename "$src" .cpp).exe" -ld3d12 -ld3dcompiler_47 -ldxgi -lpsapi
+done
+```
+
+Run `present.exe` for swapchain and pixel validation, then `d3d12_indirect_draw.exe dxil` to compare direct, indirect and indexed draws. Run `measure-mullion-d3d12.exe dxil` with the v8 planning flags above, once without FUSE and once with FUSE. A missing compiler (exit 77) is a skip. Check the core's chunk and fusion messages as well as the bridge peaks. A requested flag alone does not establish which path ran.
+
+Each submission issues two adjacent 20,000-command indexed draws and copies a 256 × 256 R32_UINT target back to the CPU. Dense and sparse frames alternate. The latter select every 127th pixel with a rotating offset and mix zero index counts and zero instance counts. Every frame checks all 65,536 pixels including the untouched guard area. Require all 136 frames in order and exit 0. Exclude the first eight frames, leaving 64 samples per scene. The timer covers allocator reset, recording, submission, copy and fence wait. Argument preparation and CPU pixel checks are outside the interval. These serial offscreen times cannot be converted to gameplay FPS.
+
+#### Mullion GPU telemetry and v8 comparisons
+
+Rebuild the bridge with `build-mullion-icb.sh` and the v8 allocator. The new CLI flag
+`trial --gpu-trace` sets `MACBOTTLE_MULLION_GPU_TRACE=1` for the program on the
+dxmt pool or v8 path. It stays off during prefix creation. Older engines without
+the instrumentation cannot produce these measurements.
+
+The bridge aggregates completion feedback into 250 ms windows per process. GPU
+durations describe submissions. They can overlap and several can serve a single
+frame. Use the program's frame intervals for FPS. A final partial window is
+flushed when the library unloads normally, with no device reading. Abrupt exits
+can lose the tail. Sampled Metal allocation, process footprint and pool bytes
+overlap. Active bytes include pinned resources. Keep the raw log for timestamps
+and the allocation high-water marks between samples.
+
+Run the native check on macOS 26 or newer with the check binary built above.
+The alternating standard Metal and Metal 4 writes must pass byte verification
+and report six timed submissions, three from Metal 4.
+
+```bash
+MACBOTTLE_MULLION_GPU_TRACE=1 .build/check-mullion-icb --gpu 2> .build/metal-trace.log
+python3 scripts/benchmarks/mullion_gpu.py .build/metal-trace.log
+```
+
+For an isolated Windows trial, use a fresh output directory and the three
+executables from the preceding section. The guard verifies the v8 receipt,
+presentation, indirect drawing, then the alternating 136-frame pixel check.
+A reported pool hit alone cannot establish that fusion occurred. Review
+`chunkObserved` and `fusionObserved` alongside the core log.
+
+```bash
+python3 scripts/benchmarks/gravitymark-guard.py --probes "$cli" "$candidate" "$out" .build/v8-probes
+python3 scripts/benchmarks/gravitymark-guard.py --v8 --run "$cli" "$control" "$candidate" "$gravity" .build/v8-series
+```
+
+For GravityMark, use two instrumented v8 bridges with the same D3D12 core.
+The guard runs control, candidate, candidate, control with separate prefixes.
+Compare cold runs separately from warm runs. Each result keeps the full run,
+intervals starting at or after five seconds and the same intervals grouped by
+scene number. Check screenshots with `gravitymark-pixels.swift`. A stopped
+trial has no valid performance result.
+
+For an isolated retirement check, use the pinned Mullion source directory in
+`$source`. The check creates a real private indexed ICB, borrows it 40 times,
+then submits unrelated Metal fills for about 1.6 seconds. It prints device
+allocation bytes and pool counters before explicit cleanup. Exit 7 means the
+pool still retained the idle object. Exit 3 indicates allocation was refused.
+
+```bash
+xcrun clang -O1 -fblocks -I"$source/src/winemetal" scripts/benchmarks/check-mullion-retirement.m \
+  -framework Foundation -framework Metal -o .build/check-mullion-retirement
+MACBOTTLE_MULLION_ICB=1 MACBOTTLE_MULLION_ICB_POOL=1 MACBOTTLE_MULLION_ICB_CHUNKS=1 \
+  .build/check-mullion-retirement
+```
+
+#### Tracing GPU allocations and scene transitions
+
+Rebuild both the allocator with `--chunks` and the Wine bridge. The v8 allocator
+keeps up to 128 MiB of eligible idle textures. Before a standalone buffer or heap
+request of at least 64 MiB it retires textures idle for over 250 ms. Reuse still
+requires the original format, size, usage, GPU completion and initialization
+checks. Placement offsets, heap lengths and live buffer contents are preserved.
+The bridge caches successful heap size and alignment queries per thread and GPU,
+with 16 entries each for buffers and textures. The cache holds no GPU objects.
+
+Use `--gpu-trace` and run `mullion_gpu.py` on the raw bridge log. Each resource
+category reports live allocation bytes, its high water mark and cumulative
+creation count. Individual allocations of at least 1 MiB log their IDs, storage,
+parent IDs, offsets and texture properties. Matching releases identify when Metal
+drops the object. Large committed buffer requests in a rebuilt core are grouped
+by D3D12 heap type and flags. Request totals include repeated allocations.
+
+- `resources.atMetalPeak` uses the highest device sample paired with a resource
+  snapshot. Only standalone buffers, textures, heaps and scratch count toward
+  `directBytes`. Heap children and views may overlap. Mapped or sparse buffers
+  have separate accounting. Residual bytes can include mapping and driver costs.
+- `resources.observedMetalPeakBytes` also covers device samples from large
+  allocation events. Transient allocations can still fall between observations.
+- `processPeakBytes` is the kernel's process footprint high water mark at the
+  last available reading. `sampledPeaksBytes.footprint` uses periodic samples.
+  Metal memory can overlap process memory. Avoid adding them.
+- Layout hit and miss counters cover the sampled period. Trace collection itself
+  costs time. Compare like-for-like builds with tracing in the same state.
+
+Build the optional x64 probe in a separate test directory. Run each engine with
+its own output directory. Use `--resources --v8 --run` for a standard GravityMark
+comparison across different allocator cores. The existing `--v8 --run` comparison
+still requires identical cores.
+
+```bash
+x86_64-w64-mingw32-clang -O2 -DPROBE_D3D12 -DPROBE_RESOURCES scripts/benchmarks/d3d-present.c \
+  -o "$out/resource-probe.exe" -ld3d12 -ldxgi -luser32
+python3 scripts/benchmarks/gravitymark-guard.py --resources --probes "$cli" "$candidate" "$out" .build/resource-run
+```
+
+The probe clears and retires 16 committed 2048×2048 targets, pauses 325 ms,
+then creates a 128 MiB heap and a 128 MiB upload buffer. It places textures and
+buffers at rotating offsets, copies a region into the swapchain, presents and
+waits on a fence for each iteration. Timing covers 240 iterations after 16
+warm-ups. The original red pixel readback runs separately. The reported rate
+measures this synchronized test loop. Use GravityMark frame intervals or a
+game replay for gameplay conclusions.
+
+#### Large D3D12 buffers
+
+Use the same command-list patch in both builds. An indirect draw that cannot
+use the streaming path (for example a pipeline with UAV writes) must fit the
+regular allocation budget in full for new storage. A compatible indexed UAV
+draw of up to 32,768 commands can reuse an existing ICB after headroom drops
+below 5 GiB. The bridge still checks the current slot budget on a pool miss.
+Only eligible streaming draws use the smaller block size. A command list
+reporting an unsupported split is still a failed run.
+
+With GPU tracing enabled, `resources.largeBuffers` links each standalone Metal
+allocation of 16 MiB or more to the D3D12 heap type, requested size and flags
+when available. A per-allocation key joins the two logs without printing raw
+addresses. Compare sizes and usage across runs, since IDs are process-local.
+`eventsMs` records the first Map, Unmap, GPU address request, SRV and UAV
+requests and the times of application release and queue retirement, relative
+to D3D12 creation. These use the Windows tick clock. Metal allocation and
+release use the host monotonic clock. Without a release, `observedMs` gives
+only the lower bound through the last recorded event.
+
+The bridge records the first 128 encoded blits per direction, then powers of
+two. Copy counts are lower bounds and peers are sampled. Texture spans report
+the Metal image pitch, which can include padding. An upload heap alone does
+not establish that data went to a texture. Check `toTexture` and destination
+IDs. For resident geometry or storage, check copy destinations, shader views
+and the time those allocations remain live.
+
+The resource probe now copies 16 MiB from the end of the upload buffer into
+a default buffer and verifies every byte on iterations 1 and 16, releasing
+the upload after the first verification. Use the following command to compare
+two allocator builds with the same small scene.
+
+```bash
+python3 scripts/benchmarks/gravitymark-guard.py --light --resources --v8 --run \
+  "$cli" "$control" "$candidate" "$gravity" .build/gravity-20k
+```
+
+The light run checks 640×360, 20,000 asteroids and Temporal AA. It requires
+8.5 GiB of estimated available memory at startup and retains a 4 GiB floor.
+It stops on new swapouts, abnormal pressure, compressor usage above 6 GiB
+or a recorded process footprint over 5 GiB. The standard workload retains
+its existing preflight. Compare completed runs with matching screenshots and
+frame logs, and keep stopped runs separate.
+
+For a matching control build, pass `--chunks-control` to
+`build-mullion-allocator.sh` in a new directory and build the bridge with
+that directory. The bridge verifies the control receipt and bypasses layout
+caching. Use `--chunks` for the normal v8 build with the smaller texture pool
+and layout cache. Use `--chunks-buffers` to additionally test private GPU
+buffers and write-combined uploads. All three keep the same buffer trace and
+ordered ICB reuse fix, and require v8 at launch.
+
+In the optional `--chunks-buffers` build, eligible committed buffers of 16 MiB or more use write
+combining on UPLOAD and private storage on DEFAULT. READBACK, custom heaps,
+placed, shared, reserved and externally backed resources retain their original
+handling. A persistent mapping remains valid for the entire resource lifetime.
+The implementation does not recycle live GPU addresses or clear application
+memory based on time since the last observed copy.
+
+Pass `--wait-ready 600` to wait up to ten minutes for stable headroom before a
+run. An interrupted benchmark is never retried automatically. The image check compares block averages
+outside the score panel. It cannot verify every frame.
+
+```bash
+swift scripts/benchmarks/gravitymark-pixels.swift --light reference-directory candidate-directory
+```

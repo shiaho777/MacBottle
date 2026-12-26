@@ -56,7 +56,7 @@ Running Windows games on Apple Silicon shouldn't require a command-line tutorial
 - **No terminal required.** There is no need to build wine prefixes by hand or memorize `WINEPREFIX`. MacBottle creates, configures, and launches every bottle from a native macOS window.
 - **Free and open source.** Everything MacBottle does is GPL-3.0 and built in public — no license fees, no subscriptions, no locked-in features.
 - **Recipes that know each game.** A recipe is one JSON file describing what a single game needs: environment variables, winetricks verbs, registry tweaks, and the right renderer. Community-verified, synced from a shared catalog, and applied automatically — environment on every launch, winetricks/registry once per bottle with a resumable receipt. Most wrappers leave you to guess; a recipe hands MacBottle the answer.
-- **The right engine, chosen automatically.** Every launch inspects the executable (PE imports and runtime profile) and, with any attached recipe, picks **D3DMetal**, **DXVK**, **DXMT**, **vkd3d-proton**, **MoltenVK** (the game's own Vulkan renderer), or **WineD3D** — then runs the matching Wine engine without asking.
+- **Local compatibility decisions.** Explicit choices take priority. Automatic selection checks matching local runs, recipe measurements, the title's recommendation, PE imports and installed engine capabilities. Use Launch options to test an alternative once. Report visual issues from a run's details to exclude that combination from automatic selection.
 - **Chinese and English, written together.** The UI, recipes, and documentation are authored in both languages from the first line, not translated in afterward.
 
 ---
@@ -81,7 +81,7 @@ A quick scan of what's in the box.
 
 | Source | What MacBottle does | Good for |
 | --- | --- | --- |
-| Steam library | Point at the game's `.exe`; recipe (if any) applies tweaks automatically | AAA and indie titles on Apple Silicon |
+| Steam library | Install in the shared Steam bottle and identify the game EXE. Play starts the game through Steam and tracks the selected process. | AAA and indie titles on Apple Silicon |
 | GOG / DRM-free installers | Install once into a bottle, launch from the programs list | The games you actually own outright |
 | Retail / other installers | Attach a `generic` recipe or configure manually | Origin, Battle.net, random installers |
 | Legacy 32-bit titles | `classic32` runtime profile forces the WineD3D path | Old games that never got 64-bit ports |
@@ -98,6 +98,9 @@ MacBottle has more switches than a casual glance suggests. The sections below gr
 
 - **One-click creation** — name a bottle, pick a Windows version, go. No prefix path to type, no config file to edit.
 - **Per-bottle settings** — environment variables, Windows version (win10/…), enhanced sync (**msync** default, or esync), AVX toggle, Retina mode, DXR.
+- **ARM64 Wine on Apple silicon** — in a standalone EXE's program settings, select the local MetalSharp Wine ARM64 app and a backend. Save a confirmed runtime for this program or restore the previous Wine engine. The saved component fingerprint detects replacements even when the bundle version stays the same. See the [Mullion ICB setup](scripts/benchmarks/README.md#experimental-mullion-icb-bridge) for optional x64 compatibility and buffer reuse modes. This uses a separate Windows prefix. Original saves, registry entries, and Steam installations stay in the original bottle. See [launch and validation notes](docs/RUNTIME_VALIDATION.md#arm64-wine).
+- **Mullion v8 (experimental)** — on Apple silicon with macOS 26 or later, [install the local v8 build](scripts/benchmarks/README.md#optional-mullion-v8-engine) and select it under **Wine engine** for a standalone x64 program. Selecting it saves the configuration without starting the program. Use **Restore previous Wine engine** to switch back.
+- **Performance selection** — comparable, repeated frame measurements break ties between stable launch options. MacBottle tracks P95, P99 and 1% low alongside crash and startup history. Review the evidence in Launch options. [Measurement and ranking rules](docs/RUNTIME_VALIDATION.md#本机性能优选).
 - **Engine binding** — pin a bottle to a specific Wine engine, or leave it on auto-select (`LaunchEnginePolicy` decides per launch).
 - **Pins** — pin any installed program to the bottle home screen as a launch shortcut, with its own environment arguments.
 - **Winetricks catalog** — categorized verb table with one-click install (vcrun, dotnet, and friends).
@@ -157,7 +160,7 @@ Recipes are the reason this project exists as a distinct fork, and they are MacB
 ```
 MacBottleKit/Sources/MacBottleKit/Recipes/
   steam/<AppID>.json       # e.g. steam/2358720.json for Black Myth: Wukong
-  gog/<ProductID>.json     # e.g. gog/1207658924.json for The Witcher 2
+  gog/<ProductID>.json     # e.g. gog/1207658930.json for The Witcher 2
   generic/<slug>.json      # out-of-platform titles or retail installers
 ```
 

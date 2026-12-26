@@ -189,6 +189,32 @@ final class FrameTimeParserTests: XCTestCase {
         XCTAssertEqual(layer.stats.worstFrameOffsetSeconds, 2.6)
     }
 
+    func testOverviewSignalsRequireMatchedProcessUnitsAndLayer() throws {
+        let json = Data("""
+        {"layers":[{"pid":9,"cpuTimeMS":14,"gpuTimeMS":3,"frameIntervalMS":16},
+        {"pid":7,"cpuTimeNS":4000000,"gpuTimeUS":15000,"frameTimeMS":16,
+        "memoryBudgetBytes":100,"memoryUsedBytes":91},{"pid":7,"cpuTimeMS":18}]}
+        """.utf8)
+        XCTAssertEqual(try MetalOverview.parse(json, pid: 7).signals, [.gpu, .memory])
+        XCTAssertEqual(try MetalOverview.parse(json, pid: 9).signals, [.cpu])
+        let unknown = Data(#"{"pid":7,"cpuTime":20,"gpuTime":2,"frameTimeMS":22}"#.utf8)
+        XCTAssertTrue(try MetalOverview.parse(unknown, pid: 7).signals.isEmpty)
+    }
+
+    func testMetalOverviewIsolatesProcessesAndKeepsOriginalUnits() throws {
+        let json = Data("""
+        {"gpuMs":900,"layers":[{"pid":80,"cpuMS":91},{"pid":42,"GPU time (ns)":123,
+        "cpuBusy":true,"diskReadBytes":50,"timeline":[{"gpu":100}]}]}
+        """.utf8)
+        let report = try MetalOverview.parse(json, pid: 42)
+        XCTAssertEqual(report.processID, 42)
+        XCTAssertEqual(report.fields, ["layers[1].GPU time (ns) = 123", "layers[1].diskReadBytes = 50"])
+        XCTAssertThrowsError(try MetalOverview.parse(json, pid: 900))
+        let unscoped = try MetalOverview.parse(Data(#"{"memoryMB":12}"#.utf8), pid: 42)
+        XCTAssertNil(unscoped.processID)
+        XCTAssertThrowsError(try MetalOverview.parse(Data(#"{"label":"fps"}"#.utf8), pid: nil))
+    }
+
     func testEmptyStats() {
         XCTAssertNil(FrameTimeParser.stats([]))
     }

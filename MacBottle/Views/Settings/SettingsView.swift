@@ -138,6 +138,15 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
+                if MullionV8.available {
+                    LabeledContent("runtime.v8Title") {
+                        Button("button.showInFinder") {
+                            NSWorkspace.shared.activateFileViewerSelecting([MullionV8.app])
+                        }
+                    }
+                    Text("runtime.v8Scope").font(.caption).foregroundStyle(.secondary)
+                }
+
                 if !enginePackages.isEmpty {
                     Text("settings.engine.available")
                         .font(.caption)

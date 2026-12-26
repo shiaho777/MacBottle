@@ -265,6 +265,7 @@ extension Wine {
         result["WINEPREFIX"] = bottle.url.path
         result["WINEDEBUG"] = "-all"
         result["GST_DEBUG"] = "0"
+        bottle.settingsSnapshot.applySync(to: &result)
         guard !environment.isEmpty else { return result }
         result.merge(environment, uniquingKeysWith: { $1 })
         return result

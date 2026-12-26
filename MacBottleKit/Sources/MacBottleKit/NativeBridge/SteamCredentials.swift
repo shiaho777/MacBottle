@@ -38,8 +38,8 @@ public struct SteamCredentials: Sendable, Equatable {
 
 public enum SteamAppID {
     public static func parse(fromRecipeID recipeID: String) -> Int? {
-        let parts = recipeID.split(separator: ".")
-        guard parts.count >= 2, parts[0] == "steam" else { return nil }
-        return Int(parts[1])
+        guard recipeID.hasPrefix("steam."), let id = UInt32(recipeID.dropFirst(6)),
+              id > 0, recipeID == "steam.\(id)" else { return nil }
+        return Int(id)
     }
 }

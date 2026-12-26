@@ -20,6 +20,26 @@ import XCTest
 @testable import MacBottleKit
 
 final class RendererEnvironmentTests: XCTestCase {
+    func testKosmicKrispOptIn() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appending(path: "icd.json")
+        let json = """
+        {"file_format_version":"1.0.0","ICD":{"library_path":"./libvulkan_kosmickrisp.dylib","api_version":"1.3.0"}}
+        """
+        try Data(json.utf8).write(to: file)
+        XCTAssertThrowsError(try KosmicKrispDriver.resolve(file.path, supported: true, environment: [:]))
+        try Data([1]).write(to: root.appending(path: "libvulkan_kosmickrisp.dylib"))
+        XCTAssertNil(try KosmicKrispDriver.resolve(nil, supported: true, environment: [:]))
+        XCTAssertThrowsError(try KosmicKrispDriver.resolve(file.path, supported: false, environment: [:]))
+        var env = [KosmicKrispDriver.key: file.path]
+        let driver = try XCTUnwrap(KosmicKrispDriver.resolve(file.path, supported: true, environment: env))
+        driver.apply(to: &env)
+        XCTAssertEqual(env, ["VK_DRIVER_FILES": file.path, "VK_ICD_FILENAMES": file.path])
+        XCTAssertThrowsError(try KosmicKrispDriver.resolve(file.path, supported: true, environment: env))
+    }
+
     func testMoltenVKProfilesAndSources() throws {
         let fast = MoltenVKConfiguration.fastKey
         let queue = MoltenVKConfiguration.queueKey

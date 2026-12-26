@@ -302,6 +302,18 @@ public struct BottleSettings: Codable, Equatable, Sendable {    static let defau
         try data.write(to: metadataUrl, options: .atomic)
     }
 
+    func applySync(to wineEnv: inout [String: String]) {
+        switch enhancedSync {
+        case .none:
+            break
+        case .esync:
+            wineEnv.updateValue("1", forKey: "WINEESYNC")
+        case .msync:
+            wineEnv.updateValue("1", forKey: "WINEMSYNC")
+            wineEnv.updateValue("1", forKey: "WINEESYNC")
+        }
+    }
+
     public func environmentVariables(
         wineEnv: inout [String: String],
         dxvkAvailable: Bool = true
@@ -324,18 +336,7 @@ public struct BottleSettings: Codable, Equatable, Sendable {    static let defau
             wineEnv.updateValue("1", forKey: "DXVK_ASYNC")
         }
 
-        switch enhancedSync {
-        case .none:
-            break
-        case .esync:
-            wineEnv.updateValue("1", forKey: "WINEESYNC")
-        case .msync:
-            wineEnv.updateValue("1", forKey: "WINEMSYNC")
-            // D3DM detects ESYNC and changes behaviour accordingly
-            // so we have to lie to it so that it doesn't break
-            // under MSYNC. Values hardcoded in lid3dshared.dylib
-            wineEnv.updateValue("1", forKey: "WINEESYNC")
-        }
+        applySync(to: &wineEnv)
 
         if metalHud {
             wineEnv.updateValue("1", forKey: "MTL_HUD_ENABLED")

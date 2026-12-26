@@ -1,0 +1,59 @@
+--- a/src/d3d12/d3d12_device.hpp
++++ b/src/d3d12/d3d12_device.hpp
+@@ -18,4 +18,5 @@
+ 
+ #pragma once
++#include "mullion-icb-policy.h"
+ #include "d3d12.h"
+ #include "d3d12_command_encoder.hpp"
+@@ -1046,4 +1047,11 @@
+     static constexpr uint64_t kCommands = 1 << 20;
+ 
++    static bool Managed(uint64_t capacity, WMTResourceOptions options) {
++      static const bool enabled = env::getEnvVar("MACBOTTLE_MULLION_ICB") == "1" &&
++                                  env::getEnvVar("MACBOTTLE_MULLION_ICB_POOL") == "1";
++      static const bool chunks = env::getEnvVar("MACBOTTLE_MULLION_ICB_CHUNKS") == "1";
++      return enabled && options == WMTResourceStorageModePrivate && mb_icb_managed_count(capacity, chunks);
++    }
++
+     bool
+     Take(uint64_t key, const WMTIndirectCommandBufferInfo &kind, uint64_t capacity, WMTResourceOptions options,
+@@ -1061,5 +1069,5 @@
+     void
+     Give(Pooled &&pooled) {
+-      if (!pooled.icb || pooled.capacity > kCommands)
++      if (!pooled.icb || pooled.capacity > kCommands || Managed(pooled.capacity, pooled.options))
+         return;
+       std::lock_guard lock(mutex);
+--- a/src/d3d12/d3d12_command_allocator.cpp
++++ b/src/d3d12/d3d12_command_allocator.cpp
+@@ -440,5 +440,6 @@
+     if (!used.entry.icb)
+       return;
+-    if (used.entry.capacity > kLocalICBMaxCommands)
++    if (used.entry.capacity > kLocalICBMaxCommands ||
++        device_->indirect_command_buffers.Managed(used.entry.capacity, used.entry.options))
+       device_->indirect_command_buffers.Give(std::move(used.entry));
+     else
+@@ -574,5 +575,6 @@
+       }
+   }
+-  if (!pooled) {
++  bool managed = device_->indirect_command_buffers.Managed(capacity, options);
++  if (!pooled && !managed) {
+     pooled = device_->indirect_command_buffers.Take(key, kind, capacity, options, active.entry);
+     if (pooled)
+@@ -581,5 +583,5 @@
+   if (!pooled) {
+     active.entry.icb = device_->GetMTLDevice().newIndirectCommandBuffer(info, capacity, options);
+-    if (!active.entry.icb) {
++    if (!active.entry.icb && !managed) {
+       // free idle pooled ICBs of other sizes/kinds and retry once before failing
+       icb_pool_.clear();
+@@ -714,5 +716,5 @@
+     bool was_exhausted = exhausted_;
+     icb = AcquireICB(info, needed, WMTResourceStorageModePrivate, &icb_capacity);
+-    if (!icb && capped < needed) {
++    if (!icb && capped < needed && !device_->indirect_command_buffers.Managed(icb_capacity, WMTResourceStorageModePrivate)) {
+       exhausted_ = was_exhausted;
+       icb = AcquireICB(info, capped, WMTResourceStorageModePrivate, &icb_capacity);

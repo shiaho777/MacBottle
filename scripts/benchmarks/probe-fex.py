@@ -88,11 +88,16 @@ def build_scene(directory, compiler, source, name):
                          "-ld3dcompiler_47", "-luser32", "-o", directory / name], check=True)
 
 
-def build_graphics(directory, compiler, shaders=False):
+def build_graphics(directory, compiler, shaders=False, startup=None):
     cc = [compiler]
     if Path(compiler).name == "zig":
         cc += ["cc", "-target", "x86_64-windows-gnu"]
     source = Path(__file__).with_name("d3d-present.c").resolve()
+    if startup:
+        subprocess.run(cc + ["-O2", source, "-DPROBE_" + startup.upper(), "-DPROBE_RPCSS", "-l" + startup,
+                             "-ldxgi", "-luser32", "-lole32", "-ladvapi32", "-o", directory / (startup + ".exe")],
+                       check=True)
+        return
     cpu = directory / "cpu.c"
     cpu.write_text("int main(void) { return 37; }\n", encoding="utf-8")
     subprocess.run(cc + ["-O2", cpu, "-o", directory / "cpu.exe"], check=True)
@@ -117,7 +122,7 @@ def shader_stats(path, output=""):
                     firstMismatch=mismatch.group(1) if mismatch else None)
     intervals = sorted(1000 * t / hz for t in ticks)
     return dict(valid=True, frames=count, draws=draws, wrongPixels=0, badFrames=0, renderCPUms=cpu / 10000,
-                p50=intervals[31], p95=intervals[60], p99=intervals[63],
+                p50=intervals[31], p95=intervals[60], p99=intervals[63], onePercentLow=1000 / intervals[63],
                 over33=sum(t > 1000 / 30 for t in intervals))
 
 
@@ -136,6 +141,31 @@ def mapped_components(pid, bundle):
                    and any(name in line.lower() for name in names)})
 
 
+def measure_startup(command, env, handle, timeout, timing):
+    start = time.monotonic()
+    with subprocess.Popen(command, env=env, stdout=handle, stderr=subprocess.STDOUT) as process:
+        with Path(handle.name).open("rb") as stream:
+            pending = b""
+            markers = {b"MacBottle trial stage=wineboot": "bootstrap", b"MacBottle trial stage=program": "program",
+                       b"stage=window": "window", b"stage=presented pixel=ff0000ff": "presented",
+                       b"stage=rpcss running=1": "rpcss"}
+            while True:
+                status = process.poll()
+                elapsed = time.monotonic() - start
+                data = pending + stream.read()
+                for token, stage in markers.items():
+                    if token in data:
+                        timing.setdefault(stage, round(elapsed, 4))
+                pending = data[-64:]
+                if status is not None:
+                    timing["exit"] = round(elapsed, 4)
+                    return status
+                if elapsed >= timeout:
+                    process.kill()
+                    raise subprocess.TimeoutExpired(command, timeout)
+                time.sleep(0.01)
+
+
 def execute(command, env, handle, args, inspect):
     with subprocess.Popen(command, env=env, stdout=handle, stderr=subprocess.STDOUT) as process:
         paths = []
@@ -152,6 +182,15 @@ def execute(command, env, handle, args, inspect):
             raise
 
 
+def cache_sizes(trial):
+    root = trial / "prefix/drive_c/.macbottle"
+    def size(folder, pattern):
+        return sum(path.stat().st_size for path in (root / folder).rglob(pattern)
+                   if path.is_file() and not path.is_symlink())
+    return dict(fex=size("FEX", "*.foz"), mullion=size("Mullion", "*"),
+                dxvkShaders=size("DXVKShaders", "*.dxvk.bin"), dxvkReplay=size("DXVKShaders", "*.dxvk.replay"))
+
+
 def run_probe(args, root, env, backend, name, repeat):
     label = backend + ("-cross" if args.cross_architecture else "")
     trial = root / label
@@ -164,6 +203,13 @@ def run_probe(args, root, env, backend, name, repeat):
             command.append("--dxvk-async")
         if getattr(args, "no_dxvk_cache", False):
             command.append("--no-dxvk-cache")
+    switches = {"dxmt": "no-mullion-cache", "dxvk": "no-pipeline-replay", "d3dmetal": "pipeline-cache"}
+    flag = switches.get(backend)
+    if flag and getattr(args, flag.replace("-", "_"), False):
+        command.append("--" + flag)
+    if getattr(args, "fex_disk_cache", False):
+        command.append("--fex-disk-cache")
+    before = cache_sizes(trial)
     command.append(root / (name + ".exe"))
     log = root / (f"{label}-{name}" + ("-relaunch" if repeat else "") + ".log")
     shader = name == "shader-probe"
@@ -171,9 +217,14 @@ def run_probe(args, root, env, backend, name, repeat):
     paths = []
     if shader and report.exists():
         raise FileExistsError(report)
+    timing = {}
+    startup = getattr(args, "startup_only", False)
     with log.open("wb") as handle:
         try:
-            status, paths = execute(command, env, handle, args, shader and not repeat)
+            if startup:
+                status = measure_startup(command, env, handle, args.timeout, timing)
+            else:
+                status, paths = execute(command, env, handle, args, shader and not repeat)
         except subprocess.TimeoutExpired:
             status = "timeout"
             server = args.engine_app / "Contents/MacOS/wineserver"
@@ -191,11 +242,14 @@ def run_probe(args, root, env, backend, name, repeat):
         stats = shader_stats(report, output)
         if report.exists():
             report.rename(log.with_suffix(".bin"))
+        if status == 27:
+            stage = "pixel"
+            stats.update(valid=False, error="Pixel mismatch")
         if passed:
             stage, passed = ("shaders" if stats["valid"] else "pixel"), stats["valid"]
     elif args.graphics_cc and name != "cpu":
         presented = "stage=presented pixel=ff0000ff" in output
-        if presented and not passed:
+        if presented and not passed and stage == "presented":
             stage = "exit"
         passed = passed and presented
     if not args.graphics_cc and name != "cpu" and passed:
@@ -208,9 +262,18 @@ def run_probe(args, root, env, backend, name, repeat):
     failure = re.search(r"^.*(?:HRESULT=|dyld\[|Error:|error=|wineboot failed).*$", output, re.M)
     result = dict(backend=backend, probe=name, relaunch=repeat, status=status, passed=passed,
                   stage=stage, log=log.name, engine=info.group(1) if info else None,
+                  cacheBefore=before, cacheAfter=cache_sizes(trial),
+                  pipelineCacheMessages=output.lower().count("metalsharp: pipeline cache:"),
                   modules=re.findall(r"^module=(.*)$", output, re.M))
+    if startup:
+        result["stageSeconds"] = timing
+        result["rpcssErrors"] = len(re.findall(r"Failed to (?:start|open) RpcSs service", output, re.I))
+        if passed and not repeat and "bootstrap" not in timing:
+            result.update(passed=False, stage="bootstrap", error="Missing clean-prefix initialization")
+        elif passed and (result["rpcssErrors"] or "rpcss" not in timing):
+            result.update(passed=False, stage="rpcss", error="RpcSs did not start cleanly")
     if shader:
-        result["shaderStats"] = stats if status == 0 and stage in ("pixel", "shaders") else {"valid": False}
+        result["shaderStats"] = stats if status in (0, 27) and stage in ("pixel", "shaders") else {"valid": False}
         if backend == "dxvk":
             result["dxvkAsync"] = getattr(args, "dxvk_async", False)
             result["cacheEnabled"] = not getattr(args, "no_dxvk_cache", False)
@@ -234,7 +297,7 @@ def run_probe(args, root, env, backend, name, repeat):
         base = (args.engine_app / "Contents").resolve()
         result["mappings"] = {str(Path(p).relative_to(base)): hashlib.sha256(Path(p).read_bytes()).hexdigest()
                               for p in paths if Path(p).is_file() and Path(p).resolve().is_relative_to(base)}
-        if stats.get("error") and status == 0:
+        if stats.get("error") and status in (0, 27):
             result["error"] = stats["error"]
     route = re.search(r"^MacBottle trial route=(\{.*\})$", output, re.M)
     result["route"] = json.loads(route.group(1)) if route else None
@@ -276,9 +339,24 @@ def main():
     parser.add_argument("--backend", action="append", choices=suites)
     parser.add_argument("--dxvk-async", action="store_true", help="Explicitly test asynchronous DXVK compilation")
     parser.add_argument("--no-dxvk-cache", action="store_true", help="Do not use DXVK caches in this run")
+    parser.add_argument("--fex-disk-cache", action="store_true")
+    parser.add_argument("--pipeline-cache", action="store_true")
+    parser.add_argument("--no-mullion-cache", action="store_true")
+    parser.add_argument("--no-pipeline-replay", action="store_true")
     parser.add_argument("--shaders", action="store_true", help="Measure validated D3D11 shader frame intervals")
+    parser.add_argument("--startup-only", action="store_true", help="Time a clean graphics launch and prefix reuse")
     parser.add_argument("--timeout", type=int, default=180)
     args = parser.parse_args()
+    if args.startup_only:
+        if args.shaders or args.compare_translators or len(args.backend or []) > 1:
+            parser.error("Time a single graphics backend with --startup-only.")
+        args.backend = args.backend or ["dxmt"]
+    if args.fex_disk_cache and (args.compare_translators or args.cross_architecture):
+        parser.error("FEX disk caching needs a dedicated FEX trial.")
+    requested = args.backend or (["dxmt"] if args.compare_translators else list(suites))
+    if ((args.pipeline_cache and "d3dmetal" not in requested) or (args.no_mullion_cache and "dxmt" not in requested)
+            or (args.no_pipeline_replay and "dxvk" not in requested)):
+        parser.error("Cache options must match a selected graphics backend.")
     if args.compare_translators:
         if len(args.backend or []) > 1:
             parser.error("Choose a single backend to isolate the translator change.")
@@ -290,6 +368,8 @@ def main():
         args.linker = shutil.which("lld-link")
     if not args.linker and not args.graphics_cc:
         parser.error("Pass --graphics-cc for a complete check or --linker to test device creation only.")
+    if args.startup_only and not args.graphics_cc:
+        parser.error("Startup timing requires --graphics-cc for pixel and Present verification.")
     if args.shaders:
         if not args.graphics_cc or not any(b != "vkd3d" for b in args.backend or ["dxmt"]):
             parser.error("--shaders requires a graphics compiler and a D3D11 backend.")
@@ -305,6 +385,9 @@ def main():
                     version=info.get("CFBundleShortVersionString"), build=info.get("CFBundleVersion"),
                     launcherSHA256=hashlib.sha256((bundle / "MacOS/wine").read_bytes()).hexdigest(),
                     mode="present" if args.graphics_cc else "device", shaders=args.shaders,
+                    startupOnly=args.startup_only,
+                    cacheOptions={name: getattr(args, name) for name in ("fex_disk_cache", "pipeline_cache",
+                                  "no_mullion_cache", "no_pipeline_replay", "no_dxvk_cache")},
                     chip=platform.processor(),
                     translators=["FEX", "CrossArchitecture"] if args.compare_translators else
                     ["CrossArchitecture" if args.cross_architecture else "FEX"])
@@ -314,7 +397,8 @@ def main():
     root.mkdir()
     (root / "engine.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     if args.graphics_cc:
-        build_graphics(root, args.graphics_cc, args.shaders)
+        startup = suites[args.backend[0]][-1] if args.startup_only else None
+        build_graphics(root, args.graphics_cc, args.shaders, startup)
     else:
         build_probes(root, args.linker)
     home = root / "home"
@@ -324,7 +408,8 @@ def main():
     backends = list(dict.fromkeys(args.backend or ["dxmt", "dxvk", "vkd3d"]))
     for backend, variant in [(b, v) for b in backends for v in metadata["translators"]]:
         args.cross_architecture = variant == "CrossArchitecture"
-        for name in ["cpu"] + suites[backend]:
+        names = suites[backend][-1:] if args.startup_only else ["cpu"] + suites[backend]
+        for name in names:
             for repeat in ([False, True] if name != "cpu" and args.graphics_cc else [False]):
                 result = run_probe(args, root, env, backend, name, repeat)
                 results.append(result)

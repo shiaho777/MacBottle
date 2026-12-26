@@ -83,6 +83,7 @@ public struct ProgramSettings: Codable, Sendable, Equatable {
     public var captureWindowsOutput = false
     public var allowEngineDefault = false
     public var engineID: String?
+    public var metalSharp: MetalSharpSelection?
     public var recipeID: String?
     public var lastLaunchedAt: Date?
     public var launchMode: LaunchMode = .file
@@ -97,7 +98,7 @@ public struct ProgramSettings: Codable, Sendable, Equatable {
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case locale, environment, arguments, recipeID, lastLaunchedAt, moltenVKMode, disableDXVKCache
+        case locale, environment, arguments, metalSharp, recipeID, lastLaunchedAt, moltenVKMode, disableDXVKCache
         case launchMode, launchCommand, nativeJavaHome, engineID, dxvkFrameLimit, useNativeJava, captureWindowsOutput
         case reclaimIdleJavaHeap, cacheJavaStartup, dxvkAsync, dxvkFrameQueueLimit
         case limitJavaGCWorkers, recordJavaGCPauses, allowEngineDefault
@@ -117,6 +118,7 @@ public struct ProgramSettings: Codable, Sendable, Equatable {
         self.moltenVKMode = try container.decodeIfPresent(MoltenVKMode.self, forKey: .moltenVKMode)
         self.disableDXVKCache = try container.decodeIfPresent(Bool.self, forKey: .disableDXVKCache)
         self.allowEngineDefault = try container.decodeIfPresent(Bool.self, forKey: .allowEngineDefault) ?? false
+        metalSharp = try container.decodeIfPresent(MetalSharpSelection.self, forKey: .metalSharp)
         self.engineID = try container.decodeIfPresent(String.self, forKey: .engineID)
         self.recipeID = try container.decodeIfPresent(String.self, forKey: .recipeID)
         self.lastLaunchedAt = try container.decodeIfPresent(Date.self, forKey: .lastLaunchedAt)

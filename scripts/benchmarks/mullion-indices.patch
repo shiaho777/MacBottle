@@ -1,0 +1,56 @@
+--- a/src/d3d12/d3d12_command_list.cpp
++++ b/src/d3d12/d3d12_command_list.cpp
+@@ -5786,4 +5786,23 @@
+     cmd->index_buffer_format = index_type == WMTIndexTypeUInt32 ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT;
+     cmd->index_buffer_size = index_view_.SizeInBytes;
++    static const bool survey = env::getEnvVar("MACBOTTLE_MULLION_GPU_TRACE") == "1";
++    static std::atomic<uint64_t> ordinal{0};
++    if (survey && !diag::errors && !sig->UpdateIndexBuffer && !tessellation && !chunk.stride &&
++        sig->CommandType == D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED && index_buffer_address &&
++        !allocator_->exhausted_ && MaxCommandCount >= 1024 && !(ordinal.fetch_add(1, std::memory_order_relaxed) % 251)) {
++      auto [ptr, at] = allocator_->AllocateGPUHeap(6 * sizeof(uint32_t), alignof(uint32_t));
++      if (!ptr || allocator_->exhausted_)
++        return;
++      auto words = static_cast<uint32_t *>(ptr);
++      words[0] = UINT32_MAX;
++      words[1] = words[2] = 0;
++      words[3] = uint32_t(((index_buffer_address - index_offset) * 11400714819323198485ull) >> 32) | 1u;
++      words[4] = uint32_t(index_offset);
++      words[5] = uint32_t(index_offset >> 32);
++      cmd->most = allocator_->gpu_heap_buffer_address_ + at;
++      auto render = static_cast<RenderEncoderData *>(allocator_->encoder_current);
++      render->most = new (allocator_->AllocateCPUHeap(sizeof(RenderEncoderData::Most), alignof(RenderEncoderData::Most)))
++          RenderEncoderData::Most{words, cmd, render->most};
++    }
+     if (tessellation && !dispatch_mesh) {
+       // for indexed draws the bound view, or an empty one when the commands set their own; an empty view otherwise
+--- a/src/d3d12/d3d12_command_signature.cpp
++++ b/src/d3d12/d3d12_command_signature.cpp
+@@ -572,4 +572,12 @@
+         source << "uint before = uint(min(ulong(count), period - start)), after = uint(count - before);\n";
+         source << "uint inside = start < ib_there ? min(before, ib_there - start) : 0, wrapped_inside = min(after, ib_there);\n";
++        if (!diag::errors)
++          source << "if (command_data.most && arg.draw_indexed.instance_count && (inside || wrapped_inside)) {\n"
++                    "device atomic_uint *range = reinterpret_cast<device atomic_uint *>(command_data.most);\n"
++                    "uint first = wrapped_inside ? 0u : start * ib_size;\n"
++                    "uint end = max(inside ? start + inside : 0u, wrapped_inside) * ib_size;\n"
++                    "atomic_fetch_min_explicit(range, first, memory_order_relaxed);\n"
++                    "atomic_fetch_max_explicit(range + 1, end, memory_order_relaxed);\n"
++                    "atomic_fetch_add_explicit(range + 2, 1u, memory_order_relaxed);\n}\n";
+         source << "if (ib32bit) {\n";
+         draw("cmd", "inside", "reinterpret_cast<device uint *>(ib) + start");
+--- a/src/d3d12/d3d12_command_allocator.cpp
++++ b/src/d3d12/d3d12_command_allocator.cpp
+@@ -205,4 +205,12 @@
+     case EncoderType::Clear:
+     case EncoderType::Render:
++      if (!diag::errors && pass->type == EncoderType::Render) {
++        for (auto entry = static_cast<RenderEncoderData *>(pass)->most; entry; entry = entry->next) {
++          auto words = entry->words;
++          uint64_t offset = uint64_t(words[5]) << 32 | words[4];
++          WARN("MacBottle indices key=", words[3], " first=", offset + words[0], " end=", offset + words[1],
++               " draws=", words[2], " limit=", entry->call->max_count, " counted=", !!entry->call->max_count_buffer);
++        }
++      }
+       reinterpret_cast<RenderEncoderData *>(pass)->~RenderEncoderData();
+       break;

@@ -211,6 +211,7 @@ struct RendererBadge: View {
 extension CompatibilityTier {
     var symbol: String {
         switch self {
+        case .benchmark: return "gauge.with.dots.needle.67percent"
         case .platinum: return "sparkles"
         case .gold: return "star.fill"
         case .silver: return "circle.lefthalf.filled"

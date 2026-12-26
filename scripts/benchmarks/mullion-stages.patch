@@ -1,0 +1,135 @@
+--- a/bridge.c
++++ b/bridge.c
+@@ -5820,6 +5820,9 @@
+ };
+ 
++#include "mullion-stages.h"
++
+ API_AVAILABLE(macos(26.0)) @interface MullionMetal4Buffer : NSObject {
+ @public
++  MBSubmission stages;
+   id<MTLDevice> device;
+   id<MTL4CommandQueue> queue;
+@@ -6027,4 +6030,5 @@
+                afterEncoderStages:MTLStageDispatch | MTLStageBlit | MTLStageAccelerationStructure];
+     [state->encoder endEncoding];
++    mb_stage_end(&stages, buffer, 0);
+     state->ended = true;
+   }
+@@ -6146,4 +6150,8 @@
+   [residency release];
+   [global_residency release];
++  if (stages.passes) {
++    [stages.passes->heap release];
++    free(stages.passes);
++  }
+   if (icb_used)
+     mb_retire(icb_pins, true);
+@@ -6503,4 +6511,5 @@
+     }
+     [state->buffer beginCommandBufferWithAllocator:state->allocator];
++    mb_stage_begin(&state->stages, state->device, state->buffer);
+     if (p->residency) {
+       state->global_residency = [(id<MTLResidencySet>)p->residency retain];
+@@ -6845,4 +6854,5 @@
+       if (state->encoder && !state->ended) {
+         [state->encoder endEncoding];
++        mb_stage_end(&owner->stages, owner->buffer, MBRender);
+         state->ended = true;
+       }
+@@ -6906,5 +6916,8 @@
+       return STATUS_SUCCESS;
+     }
++    mb_stage_commit(&state->stages, state->drawable != nil, state->prefix_buffers.count != 0);
+     [options addFeedbackHandler:^(id<MTL4CommitFeedback> feedback) {
++      if (!feedback.error)
++        mb_stage_report(&state->stages, feedback.GPUEndTime - feedback.GPUStartTime);
+       if (state->icb_used)
+         mb_retire(state->icb_pins, feedback.error != nil);
+@@ -7762,4 +7775,5 @@
+     }
+     case WMTRenderCommandExecuteCommandsInBuffer: {
++      mb_stage_tag(&state->owner->stages, MBIndirect);
+       struct wmtcmd_render_executecommands *body = (struct wmtcmd_render_executecommands *)next;
+       metal4_resident(state->owner, (id<MTLAllocation>)body->indirect_command_buffer);
+@@ -7771,4 +7785,5 @@
+     }
+     case WMTRenderCommandExecuteCommandsInBufferIndirect: {
++      mb_stage_tag(&state->owner->stages, MBIndirect);
+       struct wmtcmd_render_executecommands_indirect *body = (struct wmtcmd_render_executecommands_indirect *)next;
+       metal4_resident(state->owner, (id<MTLAllocation>)body->indirect_command_buffer);
+@@ -7794,4 +7809,5 @@
+       break;
+     case WMTComputeCommandDispatch: {
++      mb_stage_tag(&state->owner->stages, MBDispatch);
+       struct wmtcmd_compute_dispatch *body = (struct wmtcmd_compute_dispatch *)next;
+       // a grid with no groups runs nothing in Direct3D (D3D11.3 18.6.2), and Metal rejects it
+@@ -7803,4 +7819,5 @@
+     }
+     case WMTComputeCommandDispatchPart: {
++      mb_stage_tag(&state->owner->stages, MBDispatch);
+       struct wmtcmd_compute_dispatch_part *body = (struct wmtcmd_compute_dispatch_part *)next;
+       if (!body->size.width || !body->size.height || !body->size.depth)
+@@ -7839,4 +7856,5 @@
+     }
+     case WMTComputeCommandDispatchThreads: {
++      mb_stage_tag(&state->owner->stages, MBDispatch);
+       struct wmtcmd_compute_dispatch *body = (struct wmtcmd_compute_dispatch *)next;
+       [encoder dispatchThreads:MTLSizeMake(body->size.width, body->size.height, body->size.depth)
+@@ -7845,4 +7863,5 @@
+     }
+     case WMTComputeCommandDispatchIndirect: {
++      mb_stage_tag(&state->owner->stages, MBDispatch);
+       struct wmtcmd_compute_dispatch_indirect *body = (struct wmtcmd_compute_dispatch_indirect *)next;
+       [encoder dispatchThreadgroupsWithIndirectBuffer:metal4_address(state->owner, body->indirect_args_buffer) +
+@@ -7876,4 +7895,7 @@
+     case WMTComputeCommandUseResource: {
+       const struct wmtcmd_compute_useresource *body = (const struct wmtcmd_compute_useresource *)next;
++      if (state->owner->stages.passes && (body->usage & WMTResourceUsageWrite) &&
++          [(id)body->resource conformsToProtocol:@protocol(MTLIndirectCommandBuffer)])
++        mb_stage_tag(&state->owner->stages, MBResolve);
+       metal4_resident(state->owner, (id<MTLResource>)body->resource);
+       if ((body->usage & WMTResourceUsageWrite) && !macbottle_order_icb(state, (id)body->resource, true))
+@@ -7945,4 +7967,6 @@
+   id<MTL4ComputeCommandEncoder> encoder = (id<MTL4ComputeCommandEncoder>)state->encoder;
+   state->blits |= next != NULL;
++  if (next)
++    mb_stage_tag(&state->owner->stages, MBCopy);
+   while (next && !state->owner->feedback.error) {
+     switch ((enum WMTBlitCommandType)next->type) {
+@@ -7957,4 +7981,5 @@
+       mb_blit((id)body->src, (id)body->dst, body->src_offset, body->copy_length, 0);
+       mb_blit((id)body->dst, (id)body->src, body->dst_offset, body->copy_length, 1);
++      mb_transfer(&state->owner->stages, (id)body->src, (id)body->dst, body->dst_offset, body->copy_length, false);
+       metal4_resident(state->owner, (id<MTLAllocation>)body->dst);
+       metal4_resident(state->owner, (id<MTLAllocation>)body->src);
+@@ -7970,4 +7995,11 @@
+       struct wmtcmd_blit_copy_from_buffer_to_texture *body = (struct wmtcmd_blit_copy_from_buffer_to_texture *)next;
+       mb_blit((id)body->src, (id)body->dst, body->src_offset, body->bytes_per_image, 2);
++      if (mb_trace_gpu) {
++        MTLPixelFormat format = [(id<MTLTexture>)body->dst pixelFormat];
++        bool bc = format >= MTLPixelFormatBC1_RGBA && format <= MTLPixelFormatBC7_RGBAUnorm_sRGB;
++        uint64_t rows = bc ? (body->size.height + 3) / 4 : body->size.height;
++        uint64_t pitch = body->bytes_per_image ?: body->bytes_per_row * rows;
++        mb_transfer(&state->owner->stages, (id)body->src, nil, 0, pitch * body->size.depth, true);
++      }
+       if (body->type == WMTBlitCommandCopyFromScratchToTexture)
+         [state->owner->transient addObject:(id<MTLBuffer>)body->src];
+@@ -7990,4 +8022,5 @@
+       struct wmtcmd_blit_copy_from_texture_to_buffer *body = (struct wmtcmd_blit_copy_from_texture_to_buffer *)next;
+       mb_blit((id)body->dst, (id)body->src, body->offset, body->bytes_per_image, 3);
++      mb_transfer(&state->owner->stages, nil, (id)body->dst, body->offset, body->bytes_per_image * body->size.depth, false);
+       if (body->type == WMTBlitCommandCopyFromTextureToScratch)
+         [state->owner->transient addObject:(id<MTLBuffer>)body->dst];
+@@ -8039,4 +8072,5 @@
+     case WMTBlitCommandFillBuffer: {
+       struct wmtcmd_blit_fillbuffer *body = (struct wmtcmd_blit_fillbuffer *)next;
++      mb_transfer(&state->owner->stages, nil, (id)body->buffer, body->offset, body->length, false);
+       metal4_resident(state->owner, (id<MTLAllocation>)body->buffer);
+       [encoder fillBuffer:(id<MTLBuffer>)body->buffer range:NSMakeRange(body->offset, body->length) value:body->value];
+@@ -8391,4 +8425,5 @@
+   }
+   [(id<MTL4RenderCommandEncoder>)state->encoder endEncoding];
++  mb_stage_end(&owner->stages, owner->buffer, MBRender);
+   state->encoder = nil;
+ }

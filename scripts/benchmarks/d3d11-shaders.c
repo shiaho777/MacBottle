@@ -240,5 +240,5 @@ void entry(void) {
                          frameCount, shaderCount, missed, failedFrames};
     report(header, sizeof(header));
     Sleep(250);
-    ExitProcess(0);
+    ExitProcess(missed || failedFrames || warmMisses ? 27 : 0);
 }

@@ -1,0 +1,397 @@
+--- a/src/winemetal/unix/winemetal_unix.c
++++ b/src/winemetal/unix/winemetal_unix.c
+@@ -50,6 +50,11 @@
+ }
+ 
++static NTSTATUS _WMTGetMemoryState(void *obj);
++#include "mullion-icb-pool.h"
++#include "mullion-gpu.h"
++
+ static NTSTATUS
+ _NSObject_retain(NSObject **obj) {
++  mb_reference(*obj, true);
+   [*obj retain];
+   return STATUS_SUCCESS;
+@@ -58,5 +63,6 @@
+ static NTSTATUS
+ _NSObject_release(NSObject **obj) {
+-  [*obj release];
++  if (!mb_reference(*obj, false))
++    [*obj release];
+   return STATUS_SUCCESS;
+ }
+@@ -148,7 +154,9 @@
+     descriptor.errorOptions = MTLCommandBufferErrorOptionEncoderExecutionStatus;
+     params->ret = (obj_handle_t)[(id<MTLCommandQueue>)params->handle commandBufferWithDescriptor:descriptor];
++    mb_track_buffer((id)params->ret);
+     return STATUS_SUCCESS;
+   }
+   params->ret = (obj_handle_t)[(id<MTLCommandQueue>)params->handle commandBuffer];
++  mb_track_buffer((id)params->ret);
+   return STATUS_SUCCESS;
+ }
+@@ -181,4 +189,5 @@
+   struct WMTBufferInfo *info = params->info.ptr;
+   id<MTLBuffer> buffer;
++  bool mapped = info->memory.ptr != NULL;
+   if (info->memory.ptr) {
+     buffer = [device newBufferWithBytesNoCopy:info->memory.ptr
+@@ -190,4 +199,5 @@
+     info->memory.ptr = [buffer storageMode] == MTLStorageModePrivate ? NULL : [buffer contents];
+   }
++  mb_resource(buffer, mapped ? MBMapped : MBBuffer, nil, 0, nil);
+   params->ret = (obj_handle_t)buffer;
+   info->gpu_address = [buffer gpuAddress];
+@@ -365,4 +375,5 @@
+ 
+   id<MTLTexture> ret = [device newTextureWithDescriptor:desc];
++  mb_resource(ret, MBTexture, nil, 0, desc);
+   params->ret = (obj_handle_t)ret;
+   info->gpu_resource_id = [ret gpuResourceID]._impl;
+@@ -382,4 +393,5 @@
+ 
+   id<MTLTexture> ret = [buffer newTextureWithDescriptor:desc offset:params->offset bytesPerRow:params->bytes_per_row];
++  mb_resource(ret, MBTextureView, buffer, params->offset, desc);
+   params->ret = (obj_handle_t)ret;
+   info->gpu_resource_id = [ret gpuResourceID]._impl;
+@@ -411,4 +423,5 @@
+                              slices:NSMakeRange(params->slice_start, params->slice_count)
+                             swizzle:to_metal_swizzle(params->swizzle, params->format)];
++  mb_resource(ret, MBTextureView, texture, 0, nil);
+   params->ret = (obj_handle_t)ret;
+   params->gpu_resource_id = [ret gpuResourceID]._impl;
+@@ -439,4 +452,32 @@
+ // (_MTLBinaryArchive_add)
+ static char archive_descriptor;
++
++static BOOL macbottle_icb_retry(NSError *error, NSString *message) {
++  const char *value = getenv("MACBOTTLE_MULLION_ICB");
++  return value && !strcmp(value, "1") && [error.localizedDescription isEqualToString:message];
++}
++
++static MTLLinkedFunctions *macbottle_fragment_link(id<MTLDevice> device) {
++  static char key;
++  @synchronized(device) {
++    MTLLinkedFunctions *linked = objc_getAssociatedObject(device, &key);
++    if (!linked) {
++      id<MTLLibrary> library = [device newLibraryWithSource:@"[[visible]] float macbottle_icb(float x) { return x; }"
++                                                  options:nil error:NULL];
++      MTLFunctionDescriptor *desc = [MTLFunctionDescriptor functionDescriptor];
++      desc.name = @"macbottle_icb";
++      desc.options = MTLFunctionOptionCompileToBinary;
++      id<MTLFunction> function = [library newFunctionWithDescriptor:desc error:NULL];
++      [library release];
++      if (!function)
++        return nil;
++      linked = [MTLLinkedFunctions linkedFunctions];
++      linked.binaryFunctions = @[function];
++      [function release];
++      objc_setAssociatedObject(device, &key, linked, OBJC_ASSOCIATION_RETAIN);
++    }
++    return linked;
++  }
++}
+ 
+ static NTSTATUS
+@@ -463,4 +504,18 @@
+   params->ret_pso =
+       (obj_handle_t)[device newComputePipelineStateWithDescriptor:descriptor options:options reflection:nil error:&err];
++  if (!params->ret_pso && descriptor.supportIndirectCommandBuffers && !info->fail_on_binary_archive_miss &&
++      macbottle_icb_retry(err, @"Compute function cannot be used with indirect command buffers")) {
++    descriptor.supportAddingBinaryFunctions = YES;
++    NSError *retry_error = nil;
++    id<MTLComputePipelineState> retry = [device newComputePipelineStateWithDescriptor:descriptor
++        options:options reflection:nil error:&retry_error];
++    if (retry.supportIndirectCommandBuffers) {
++      params->ret_pso = (obj_handle_t)retry;
++      err = nil;
++      fprintf(stderr, "MacBottle Mullion ICB recovered compute\n");
++    } else {
++      [retry release];
++    }
++  }
+   params->ret_error = (obj_handle_t)[err retain];
+   if (params->ret_pso && info->keep_for_binary_archive)
+@@ -678,4 +733,18 @@
+                                                                                            reflection:nil
+                                                                                                 error:&err];
++  if (!params->ret_pso && descriptor.supportIndirectCommandBuffers && !info->fail_on_binary_archive_miss &&
++      macbottle_icb_retry(err, @"Fragment shader cannot be used with indirect command buffers")) {
++    descriptor.supportAddingFragmentBinaryFunctions = YES;
++    NSError *retry_error = nil;
++    id<MTLRenderPipelineState> retry = [(id<MTLDevice>)params->device newRenderPipelineStateWithDescriptor:descriptor
++        options:options reflection:nil error:&retry_error];
++    if (retry.supportIndirectCommandBuffers) {
++      params->ret_pso = (obj_handle_t)retry;
++      err = nil;
++      fprintf(stderr, "MacBottle Mullion ICB recovered render\n");
++    } else {
++      [retry release];
++    }
++  }
+   params->ret_error = (obj_handle_t)[err retain];
+   if (params->ret_pso && info->keep_for_binary_archive)
+@@ -785,4 +854,21 @@
+                                                                                                reflection:nil
+                                                                                                     error:&err];
++  if (!params->ret_pso && descriptor.supportIndirectCommandBuffers && !info->fail_on_binary_archive_miss &&
++      macbottle_icb_retry(err, @"Fragment shader cannot be used with indirect command buffers")) {
++    MTLLinkedFunctions *linked = macbottle_fragment_link((id<MTLDevice>)params->device);
++    if (linked) {
++      descriptor.fragmentLinkedFunctions = linked;
++      NSError *retry_error = nil;
++      id<MTLRenderPipelineState> retry = [(id<MTLDevice>)params->device newRenderPipelineStateWithMeshDescriptor:descriptor
++          options:options reflection:nil error:&retry_error];
++      if (retry.supportIndirectCommandBuffers) {
++        params->ret_pso = (obj_handle_t)retry;
++        err = nil;
++        fprintf(stderr, "MacBottle Mullion ICB recovered mesh\n");
++      } else {
++        [retry release];
++      }
++    }
++  }
+   params->ret_error = (obj_handle_t)[err retain];
+ #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 150000
+@@ -809,4 +895,6 @@
+     case WMTBlitCommandCopyFromBufferToBuffer: {
+       struct wmtcmd_blit_copy_from_buffer_to_buffer *body = (struct wmtcmd_blit_copy_from_buffer_to_buffer *)next;
++      mb_blit((id)body->src, (id)body->dst, body->src_offset, body->copy_length, 0);
++      mb_blit((id)body->dst, (id)body->src, body->dst_offset, body->copy_length, 1);
+       [encoder copyFromBuffer:(id<MTLBuffer>)body->src
+                  sourceOffset:body->src_offset
+@@ -819,4 +907,5 @@
+     case WMTBlitCommandCopyFromBufferToTexture: {
+       struct wmtcmd_blit_copy_from_buffer_to_texture *body = (struct wmtcmd_blit_copy_from_buffer_to_texture *)next;
++      mb_blit((id)body->src, (id)body->dst, body->src_offset, body->bytes_per_image, 2);
+       [encoder copyFromBuffer:(id<MTLBuffer>)body->src
+                  sourceOffset:body->src_offset
+@@ -834,4 +923,5 @@
+     case WMTBlitCommandCopyFromTextureToBuffer: {
+       struct wmtcmd_blit_copy_from_texture_to_buffer *body = (struct wmtcmd_blit_copy_from_texture_to_buffer *)next;
++      mb_blit((id)body->dst, (id)body->src, body->offset, body->bytes_per_image, 3);
+       [encoder copyFromTexture:(id<MTLTexture>)body->src
+                        sourceSlice:body->slice
+@@ -3952,5 +4042,7 @@
+   size_t size = sizeof(level);
+   if (sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, NULL, 0))
+-    level = 1;
++    level = mb_pool ? DISPATCH_MEMORYPRESSURE_CRITICAL : 1;
++  if (mb_pool)
++    mb_memory_tick(level, clock_gettime_nsec_np(CLOCK_MONOTONIC));
+   params->ret_pressure = level;
+   vm_statistics64_data_t stats;
+@@ -3958,8 +4050,12 @@
+   vm_size_t page = 0;
+   params->ret_available = 0;
+-  if (host_page_size(mach_host_self(), &page) == KERN_SUCCESS &&
+-      host_statistics64(mach_host_self(), HOST_VM_INFO64, (host_info64_t)&stats, &count) == KERN_SUCCESS)
+-    params->ret_available =
+-        ((uint64_t)stats.free_count + stats.inactive_count + stats.purgeable_count + stats.speculative_count) * page;
++  mach_port_t host = mach_host_self();
++  if (host_page_size(host, &page) == KERN_SUCCESS &&
++      host_statistics64(host, HOST_VM_INFO64, (host_info64_t)&stats, &count) == KERN_SUCCESS) {
++    uint64_t reclaimable = mb_pool ? MIN(stats.inactive_count, stats.external_page_count)
++                                  : (uint64_t)stats.inactive_count + stats.purgeable_count + stats.speculative_count;
++    params->ret_available = ((uint64_t)stats.free_count + reclaimable) * page;
++  }
++  mach_port_deallocate(mach_task_self(), host);
+   return STATUS_SUCCESS;
+ }
+@@ -4436,4 +4532,5 @@
+                                                         options:(MTLResourceOptions)params->options
+                                         placementSparsePageSize:(MTLSparsePageSize)params->page_size];
++  mb_resource(buffer, MBMapped, nil, 0, nil);
+   params->ret = (obj_handle_t)buffer;
+   params->gpu_address = [buffer gpuAddress];
+@@ -4930,14 +5027,16 @@
+   params->ret = (obj_handle_t)[device newHeapWithDescriptor:desc];
+ 
++  mb_resource((id)params->ret, MBHeap, nil, 0, nil);
+   [desc release];
+   return STATUS_SUCCESS;
+ }
+ 
++#include "mullion-layout.h"
++
+ static NTSTATUS
+ _MTLDevice_heapBufferSizeAndAlign(void *obj) {
+   struct unixcall_mtldevice_heapbuffersizeandalign *params = obj;
+   id<MTLDevice> device = (id<MTLDevice>)params->device;
+-  MTLSizeAndAlign ret =
+-      [device heapBufferSizeAndAlignWithLength:params->length options:(MTLResourceOptions)params->options];
++  MTLSizeAndAlign ret = mb_buffer_layout(device, params->length, (MTLResourceOptions)params->options);
+   params->ret = (struct WMTSizeAndAlign){ret.size, ret.align};
+   return STATUS_SUCCESS;
+@@ -4949,9 +5048,6 @@
+   id<MTLDevice> device = (id<MTLDevice>)params->device;
+   struct WMTTextureInfo *info = params->info.ptr;
+-  MTLTextureDescriptor *desc = [[MTLTextureDescriptor alloc] init];
+-  fill_texture_descriptor(desc, info);
+-  MTLSizeAndAlign ret = [device heapTextureSizeAndAlignWithDescriptor:desc];
++  MTLSizeAndAlign ret = mb_texture_layout(device, info);
+   params->ret = (struct WMTSizeAndAlign){ret.size, ret.align};
+-  [desc release];
+   return STATUS_SUCCESS;
+ }
+@@ -4970,4 +5066,5 @@
+   info->memory.ptr = [heap storageMode] == MTLStorageModePrivate ? NULL : [buffer contents];
+ 
++  mb_resource(buffer, MBPlacedBuffer, heap, params->offset, nil);
+   params->ret = (obj_handle_t)buffer;
+   info->gpu_address = [buffer gpuAddress];
+@@ -4988,4 +5085,5 @@
+   else
+     ret = [heap newTextureWithDescriptor:desc offset:params->offset];
++  mb_resource(ret, MBPlacedTexture, heap, params->offset, desc);
+   params->ret = (obj_handle_t)ret;
+   info->gpu_resource_id = [ret gpuResourceID]._impl;
+@@ -5030,8 +5128,12 @@
+ #endif
+ 
+-  id<MTLIndirectCommandBuffer> icb =
+-      [device newIndirectCommandBufferWithDescriptor:desc
+-                                     maxCommandCount:params->max_count
+-                                             options:(MTLResourceOptions)params->options];
++  id<MTLIndirectCommandBuffer> icb;
++  if (mb_pool && params->options == MTLResourceStorageModePrivate && mb_icb_managed_count(params->max_count, mb_chunks)) {
++    MBICB key = {.kind = *info, .device = device, .count = params->max_count};
++    icb = mb_acquire(key, desc);
++  } else {
++    icb = [device newIndirectCommandBufferWithDescriptor:desc maxCommandCount:params->max_count
++                                                options:(MTLResourceOptions)params->options];
++  }
+   params->ret = (obj_handle_t)icb;
+   info->gpu_resource_id = [icb gpuResourceID]._impl;
+@@ -5747,4 +5849,6 @@
+   NSMutableSet *transient;
+   id recent[512];
++  MBPin icb_pins[MBSlotCount];
++  bool icb_used;
+   NSMutableArray *objects;
+   MTL4RenderPassDescriptor *render_desc;
+@@ -6042,4 +6146,6 @@
+   [residency release];
+   [global_residency release];
++  if (icb_used)
++    mb_retire(icb_pins, true);
+   [buffer release];
+   [allocator release];
+@@ -6101,5 +6207,25 @@
+     if ([resource respondsToSelector:@selector(iosurface)] && [(id<MTLTexture>)resource iosurface])
+       [state->transient addObject:resource];
++  }
++}
++
++static bool
++API_AVAILABLE(macos(26.0)) macbottle_order_icb(MullionMetal4Encoder *state, id resource, bool write) {
++  MullionMetal4Buffer *owner = state->owner;
++  MBPinResult result = mb_pin(resource, owner->queue, owner->icb_pins);
++  if (result == MBUnmanaged)
++    return true;
++  if (result == MBConflict) {
++    fprintf(stderr, "MacBottle ICB unsafe reuse rejected\n");
++    [owner fail:[NSError errorWithDomain:MTL4CommandQueueErrorDomain code:MTL4CommandQueueErrorInternal userInfo:nil]];
++    return false;
+   }
++  owner->icb_used = true;
++  [owner->transient addObject:resource];
++  MTLStages draws = MTLStageVertex | MTLStageFragment;
++  [state->encoder barrierAfterQueueStages:write ? MTLStageDispatch | draws : MTLStageDispatch
++                            beforeStages:write ? MTLStageDispatch : draws
++                       visibilityOptions:MTL4VisibilityOptionDevice];
++  return true;
+ }
+ 
+@@ -6284,4 +6410,5 @@
+       return;
+     }
++    mb_resource(buffer, MBScratch, nil, 0, nil);
+     [owner->objects addObject:buffer];
+     [buffer release];
+@@ -6745,4 +6872,8 @@
+   if (@available(macOS 26.0, *)) {
+     MullionMetal4Buffer *state = (MullionMetal4Buffer *)*(obj_handle_t *)obj;
++    if (state->icb_used && !mb_can_submit(state->icb_pins)) {
++      fprintf(stderr, "MacBottle ICB unsafe reuse rejected\n");
++      [state fail:[NSError errorWithDomain:MTL4CommandQueueErrorDomain code:MTL4CommandQueueErrorInternal userInfo:nil]];
++    }
+     // a buffer that failed to begin is never ended (MTL4CommandBuffer: begin before end), but any compute encoder
+     // that was already opened on it before an error occurred must still be closed before release
+@@ -6752,4 +6883,6 @@
+         state->finished = true;
+         [state closeCompute];
++        if (state->icb_used)
++          mb_retire(state->icb_pins, true);
+         return STATUS_SUCCESS;
+       }
+@@ -6768,8 +6901,15 @@
+       state->feedback.status = WMTCommandBufferStatusError;
+       state->finished = true;
++      if (state->icb_used)
++        mb_retire(state->icb_pins, true);
+       dispatch_group_leave(state->feedback_ready);
+       return STATUS_SUCCESS;
+     }
+     [options addFeedbackHandler:^(id<MTL4CommitFeedback> feedback) {
++      if (state->icb_used)
++        mb_retire(state->icb_pins, feedback.error != nil);
++      if (mb_trace_gpu || mb_chunks)
++        mb_feedback(state->device, feedback.GPUStartTime, feedback.GPUEndTime, feedback.error != nil,
++                    state->icb_used, true);
+       @synchronized(state) {
+         state->feedback.error = (obj_handle_t)[feedback.error retain];
+@@ -6787,4 +6927,6 @@
+       dispatch_group_leave(state->feedback_ready);
+     }];
++    if (state->icb_used)
++      mb_wait(state->queue, state->icb_pins);
+     if (state->wait_event)
+       [state->queue waitForEvent:state->wait_event value:state->wait_value];
+@@ -6873,4 +7015,6 @@
+       if ([state->event waitUntilSignaledValue:state->value timeoutMS:NSEC_PER_SEC / NSEC_PER_MSEC]) {
+         // the next submission can drop this set's old allocations even if feedback still owns the buffer
++        if (state->icb_used)
++          mb_gpu_done(state->icb_pins, state->event, state->value);
+         [state recycleParts];
+         break;
+@@ -7620,4 +7764,6 @@
+       struct wmtcmd_render_executecommands *body = (struct wmtcmd_render_executecommands *)next;
+       metal4_resident(state->owner, (id<MTLAllocation>)body->indirect_command_buffer);
++      if (!macbottle_order_icb(state, (id)body->indirect_command_buffer, false))
++        return;
+       [encoder executeCommandsInBuffer:(id<MTLIndirectCommandBuffer>)body->indirect_command_buffer
+                              withRange:NSMakeRange(body->location, body->length)];
+@@ -7627,4 +7773,6 @@
+       struct wmtcmd_render_executecommands_indirect *body = (struct wmtcmd_render_executecommands_indirect *)next;
+       metal4_resident(state->owner, (id<MTLAllocation>)body->indirect_command_buffer);
++      if (!macbottle_order_icb(state, (id)body->indirect_command_buffer, false))
++        return;
+       [encoder
+           executeCommandsInBuffer:(id<MTLIndirectCommandBuffer>)body->indirect_command_buffer
+@@ -7729,4 +7877,6 @@
+       const struct wmtcmd_compute_useresource *body = (const struct wmtcmd_compute_useresource *)next;
+       metal4_resident(state->owner, (id<MTLResource>)body->resource);
++      if ((body->usage & WMTResourceUsageWrite) && !macbottle_order_icb(state, (id)body->resource, true))
++        return;
+       break;
+     }
+@@ -7805,4 +7955,6 @@
+     case WMTBlitCommandCopyFromBufferToBuffer: {
+       struct wmtcmd_blit_copy_from_buffer_to_buffer *body = (struct wmtcmd_blit_copy_from_buffer_to_buffer *)next;
++      mb_blit((id)body->src, (id)body->dst, body->src_offset, body->copy_length, 0);
++      mb_blit((id)body->dst, (id)body->src, body->dst_offset, body->copy_length, 1);
+       metal4_resident(state->owner, (id<MTLAllocation>)body->dst);
+       metal4_resident(state->owner, (id<MTLAllocation>)body->src);
+@@ -7817,4 +7969,5 @@
+     case WMTBlitCommandCopyFromBufferToTexture: {
+       struct wmtcmd_blit_copy_from_buffer_to_texture *body = (struct wmtcmd_blit_copy_from_buffer_to_texture *)next;
++      mb_blit((id)body->src, (id)body->dst, body->src_offset, body->bytes_per_image, 2);
+       if (body->type == WMTBlitCommandCopyFromScratchToTexture)
+         [state->owner->transient addObject:(id<MTLBuffer>)body->src];
+@@ -7836,4 +7989,5 @@
+     case WMTBlitCommandCopyFromTextureToBuffer: {
+       struct wmtcmd_blit_copy_from_texture_to_buffer *body = (struct wmtcmd_blit_copy_from_texture_to_buffer *)next;
++      mb_blit((id)body->dst, (id)body->src, body->offset, body->bytes_per_image, 3);
+       if (body->type == WMTBlitCommandCopyFromTextureToScratch)
+         [state->owner->transient addObject:(id<MTLBuffer>)body->dst];

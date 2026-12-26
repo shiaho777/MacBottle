@@ -1,0 +1,17 @@
+--- a/src/d3d12/d3d12_buffer.cpp
++++ b/src/d3d12/d3d12_buffer.cpp
+@@ -112,4 +112,14 @@
+ 
+     Flags<BufferAllocationFlag> flags;
++    static const bool managed = env::getEnvVar("MACBOTTLE_MULLION_ICB_CHUNKS") == "1";
++    if (managed && !pHeap && !Reserved && !memory && length >= (16ull << 20) &&
++        !(unsigned(HeapFlags) & ~unsigned(D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS | D3D12_HEAP_FLAG_CREATE_NOT_ZEROED)) &&
++        !(unsigned(desc_.Flags) & ~unsigned(D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS |
++                                            D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE))) {
++      if (heap_props_.Type == D3D12_HEAP_TYPE_UPLOAD && !(desc_.Flags & D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS))
++        flags.set(BufferAllocationFlag::CpuWriteCombined);
++      else if (heap_props_.Type == D3D12_HEAP_TYPE_DEFAULT)
++        flags.set(BufferAllocationFlag::CpuInvisible);
++    }
+     if (Reserved)
+       buffer->rename(buffer->allocate(flags, device_->GetSparsePageSize()));

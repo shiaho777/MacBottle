@@ -85,6 +85,10 @@ public final class RecipeStore: @unchecked Sendable {
         if let corrected = merged["steam.2358720"], merged["steam.2050650"]?.title == corrected.title {
             merged.removeValue(forKey: "steam.2050650")
         }
+        if merged[Self.witcherLegacy]?.title == "The Witcher 2: Assassins of Kings",
+           merged[Self.witcherTwo] != nil {
+            merged.removeValue(forKey: Self.witcherLegacy)
+        }
         cache = merged
         return merged
     }
@@ -153,5 +157,17 @@ public final class RecipeStore: @unchecked Sendable {
             return catalog["steam.2358720"]
         }
         return catalog[id]
+    }
+}
+
+extension RecipeStore {
+    static let witcherLegacy = "gog.1207658924"
+    static let witcherTwo = "gog.1207658930"
+
+    static func migratedID(_ id: String, executable: String?) -> String {
+        guard id == witcherLegacy, let executable else { return id }
+        let parts = executable.lowercased().split { $0 == "/" || $0 == "\\" }
+        return parts.last == "witcher2.exe" || parts.contains(where: { $0.hasPrefix("the witcher 2") })
+            ? witcherTwo : id
     }
 }
