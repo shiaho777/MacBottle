@@ -205,17 +205,6 @@ public struct GameEntry: Identifiable, Hashable, Sendable {
         }
         return .game
     }
-
-    public func suggestedRecipe(in recipes: [Recipe]) -> Recipe? {
-        guard kind == .game || kind == .launcher else { return nil }
-        let matches = GameIdentity.identify(url, recipes: recipes).filter {
-            if $0.evidence == .product {
-                return $0.recipe.installer != .steam || GameIdentity.matchesExecutable(url, recipe: $0.recipe)
-            }
-            return $0.evidence == .executable && $0.recipe.installer != .steam
-        }
-        return matches.count == 1 ? matches.first?.recipe : nil
-    }
 }
 
 enum GameLayout: Equatable, Sendable {
@@ -291,9 +280,8 @@ enum GameLayout: Equatable, Sendable {
         return ["EasyAntiCheat", "EasyAntiCheat_EOS", "BattlEye"].contains { directory(root, $0) }
     }
 
-    static func primary(in entries: [GameEntry], folder: URL?) -> GameEntry? {
+    static func primary(in entries: [GameEntry]) -> GameEntry? {
         guard entries.count > 1, entries.count <= 48 else { return nil }
-        if let folder, let result = storefront(in: folder, entries: entries) { return result }
         let matches = entries.filter { entry in
             guard entry.kind == .game, let layout = detect(entry.url) else { return false }
             let root = entry.url.deletingLastPathComponent()
@@ -309,35 +297,6 @@ enum GameLayout: Equatable, Sendable {
                 }
             }
         }
-        return matches.count == 1 ? matches.first : nil
-    }
-
-    private struct PlayTask: Decodable {
-        let isPrimary: Bool?
-        let type: String?
-        let path: String?
-        let arguments: String?
-    }
-
-    private struct GOG: Decodable {
-        let gameId: String
-        let playTasks: [PlayTask]
-    }
-
-    private static func storefront(in folder: URL, entries: [GameEntry]) -> GameEntry? {
-        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        let names = files.filter { $0.hasPrefix("goggame-") && $0.hasSuffix(".info") }
-        guard names.count == 1, let name = names.first else { return nil }
-        let url = folder.appending(component: name)
-        guard file(url), let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 262144,
-              let data = try? Data(contentsOf: url), let metadata = try? JSONDecoder().decode(GOG.self, from: data),
-              UInt64(metadata.gameId) != nil, name == "goggame-\(metadata.gameId).info" else { return nil }
-        let tasks = metadata.playTasks.filter { $0.isPrimary == true }
-        guard tasks.count == 1, let task = tasks.first, task.type == "FileTask",
-              task.arguments?.isEmpty != false, let path = task.path?.replacingOccurrences(of: "\\", with: "/"),
-              !path.contains(":"), !path.hasPrefix("/"), !path.split(separator: "/").contains("..") else { return nil }
-        let target = folder.appending(path: path).standardizedFileURL
-        let matches = entries.filter { $0.url.path.caseInsensitiveCompare(target.path) == .orderedSame }
         return matches.count == 1 ? matches.first : nil
     }
 }

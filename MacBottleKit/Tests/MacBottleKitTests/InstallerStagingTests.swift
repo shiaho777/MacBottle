@@ -258,21 +258,18 @@ extension InstallerStagingTests {
         XCTAssertEqual(try selected("Novel"), novel)
     }
 
-    func testGOGUsesOnlyOneValidatedRelativeFileTask() throws {
+    func testStoreMetadataCannotChooseLaunchFile() throws {
         let game = try writeEXE("Store/bin/Game.exe")
         _ = try writeEXE("Store/Editor.exe")
         let folder = game.deletingLastPathComponent().deletingLastPathComponent()
         let entries = try GameEntry.discover(folder)
         let metadata = folder.appending(path: "goggame-123.info")
-        func choose(_ path: String, args: String = "") throws -> URL? {
-            let task: [String: Any] = ["isPrimary": true, "type": "FileTask", "path": path, "arguments": args]
-            try JSONSerialization.data(withJSONObject: ["gameId": "123", "playTasks": [task]]).write(to: metadata)
-            return GameEntry.preferred(in: entries, folder: folder, records: [])?.url
-        }
-        XCTAssertEqual(try choose("bin\\game.exe"), game)
-        XCTAssertNil(try choose("bin/../Editor.exe"))
-        XCTAssertNil(try choose("bin/game.exe", args: "/install"))
-        XCTAssertNil(try choose("/Editor.exe"))
+        let task: [String: Any] = ["isPrimary": true, "type": "FileTask", "path": "bin/Game.exe"]
+        try JSONSerialization.data(withJSONObject: ["gameId": "123", "playTasks": [task]]).write(to: metadata)
+        XCTAssertNil(GameEntry.preferred(in: entries, folder: folder, records: []))
+        let selected = try XCTUnwrap(entries.first { $0.url == game })
+        let saved = InstalledGame.deferred(entry: selected, folder: folder, title: "Selected")
+        XCTAssertEqual(GameEntry.preferred(in: entries, folder: folder, records: [saved]), selected)
     }
 }
 
@@ -368,6 +365,16 @@ extension InstallerStagingTests {
         let row = game("Real.exe", bytes: size, checksum: digest)
         let package = try GamePackage.unpack(zip, game: row, root: root)
         XCTAssertEqual(package.preferred?.name, "Real")
+        let entry = try XCTUnwrap(package.preferred)
+        let game = InstalledGame.deferred(entry: entry, folder: package.folder, title: row.title,
+                                          archive: package, source: row)
+        let store = InstalledGameRegistry(storeURL: workDir.appending(path: "library.json"))
+        _ = try store.registerDownload(game)
+        let saved = try XCTUnwrap(store.game(id: row.libraryID))
+        XCTAssertEqual(saved.version, row.version)
+        XCTAssertEqual(saved.managedFolder, package.folder)
+        XCTAssertTrue(saved.needsEnvironment)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: saved.bottleURL.path))
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).count, 1)
     }
 }
@@ -495,5 +502,105 @@ extension InstallerStagingTests {
             XCTAssertEqual(saved.executableURL?.path, entry.url.path)
             XCTAssertEqual(try GameEntry.discover(XCTUnwrap(saved.executableURL)).first, entry)
         }
+    }
+}
+
+extension InstallerStagingTests {
+    func testFirstPlayBindsExistingRecordWithoutMovingFilesOrLosingEdits() throws {
+        let file = try writeEXE("Local/Game.exe")
+        let entry = try XCTUnwrap(GameEntry.discover(file).first)
+        let game = InstalledGame.deferred(entry: entry, folder: file.deletingLastPathComponent(),
+                                          title: "Portable", automaticRepair: false)
+        let index = workDir.appending(path: "installed.json")
+        let store = InstalledGameRegistry(storeURL: index)
+        try store.record(game)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: game.bottleURL.path))
+        XCTAssertEqual(store.reconcileExistingBottles(), 0)
+        let loaded = try XCTUnwrap(InstalledGameRegistry(storeURL: index).game(id: game.id))
+        XCTAssertTrue(loaded.needsEnvironment)
+        XCTAssertTrue(loaded.canSwitchEnvironment)
+        XCTAssertEqual(loaded.automaticRepair, false)
+        XCTAssertEqual(LibraryGame(loaded).playableFile?.path, file.path)
+        XCTAssertNil(GameStorage.removableFolder(for: loaded, among: [loaded], root: workDir))
+        XCTAssertThrowsError(try store.uninstall(loaded, root: workDir))
+        try store.update(id: game.id, title: "My game", favorite: true)
+        let bound = try store.bind(loaded, to: bottleURL)
+        XCTAssertTrue(bound.isFavorite)
+        XCTAssertEqual(bound.title, "My game")
+        XCTAssertEqual(bound.id, game.id)
+        XCTAssertFalse(bound.needsEnvironment)
+        XCTAssertNil(bound.previousEnvironment)
+        XCTAssertThrowsError(try store.bind(loaded, to: workDir))
+        XCTAssertEqual(bound.executableURL?.path, file.path)
+        let other = workDir.appending(path: "NewEnvironment")
+        let fresh = try store.bind(bound, to: other)
+        XCTAssertEqual(fresh.previousEnvironment, bottleURL)
+        XCTAssertEqual(GameStorage.references(bottleURL, among: store.all()).map(\.id), [game.id])
+        XCTAssertEqual(GameStorage.references(other, among: store.all()).map(\.id), [game.id])
+        let restored = try store.bind(fresh, to: bottleURL)
+        XCTAssertEqual(restored.previousEnvironment, other)
+        XCTAssertEqual(restored.executableURL?.path, file.path)
+        XCTAssertEqual(store.all().count, 1)
+    }
+
+    func testInstallerAndSharedEnvironmentsStayProtected() throws {
+        let store = InstalledGameRegistry(storeURL: workDir.appending(path: "installed.json"))
+        let first = InstalledGame(id: "installed", bottleURL: bottleURL, mainExe: "C:\\Games\\A.exe")
+        let second = InstalledGame(id: "other", bottleURL: bottleURL, mainExe: "C:\\Games\\B.exe")
+        try store.record(first)
+        try store.record(second)
+        XCTAssertFalse(first.canSwitchEnvironment)
+        XCTAssertThrowsError(try store.bind(first, to: workDir))
+        XCTAssertEqual(GameStorage.references(bottleURL, among: store.all()).count, 2)
+        try store.remove(id: first.id)
+        XCTAssertEqual(GameStorage.references(bottleURL, among: store.all()).map(\.id), [second.id])
+        XCTAssertFalse(GameStorage.isEnvironment(workDir))
+    }
+
+    func testArchiveOwnershipDeduplicationAndSharedPaths() throws {
+        let root = workDir.appending(path: "Games")
+        let store = InstalledGameRegistry(storeURL: workDir.appending(path: "installed.json"))
+        let zip = try archive(["MyGame.exe", "Other.exe", "levels/data.bin"])
+        let package = try GamePackage.unpack(zip, game: nil, root: root)
+        let entry = try XCTUnwrap(package.entries.first)
+        let game = InstalledGame.deferred(entry: entry, folder: package.folder, title: "Demo", archive: package)
+        let other = InstalledGame.deferred(entry: entry, folder: package.folder, title: "Again", archive: package)
+        try store.record(game)
+        XCTAssertEqual(try store.registerDownload(other).id, game.id)
+        XCTAssertEqual(store.all().count, 1)
+        XCTAssertEqual(GameStorage.removableFolder(for: game, among: store.all(), root: root), package.folder)
+        XCTAssertNil(GameStorage.removableFolder(for: game, among: store.all(), root: workDir))
+        XCTAssertGreaterThan(try GameStorage.size(of: package.folder), 0)
+        let extra = try XCTUnwrap(package.entries.last)
+        let shared = InstalledGame.local(entry: extra, bottle: bottleURL, folder: nil, installing: false)
+        try store.record(shared)
+        XCTAssertNil(GameStorage.removableFolder(for: game, among: store.all(), root: root))
+        XCTAssertThrowsError(try store.uninstall(game, root: root))
+        try store.remove(id: shared.id)
+        let moved = workDir.appending(path: "External")
+        try FileManager.default.moveItem(at: package.folder, to: moved)
+        try FileManager.default.createSymbolicLink(at: package.folder, withDestinationURL: moved)
+        XCTAssertThrowsError(try store.uninstall(game, root: root))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: moved.appending(path: "MyGame.exe").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: zip.path))
+        XCTAssertEqual(store.all().count, 1)
+    }
+
+    func testDownloadHistorySeparatesInterruptedJobsWithoutResuming() throws {
+        let source = try XCTUnwrap(GameCatalog.bundled().games.first)
+        let file = workDir.appending(path: "Games/downloads.json")
+        let states: [GameTransfer.Status] = [.active, .waiting, .completed, .failed, .cancelled]
+        let jobs = states.map { status in
+            var job = GameTransfer(game: source)
+            job.status = status
+            return job
+        }
+        try GameTransfer.save(jobs, at: file)
+        let restored = GameTransfer.load(at: file)
+        XCTAssertEqual(restored.map(\.id), jobs.map(\.id))
+        XCTAssertEqual(restored.map(\.status), [.interrupted, .interrupted, .completed, .failed, .cancelled])
+        XCTAssertFalse(restored.contains { $0.status.unfinished })
+        try GameTransfer.save([], at: file)
+        XCTAssertTrue(GameTransfer.load(at: file).isEmpty)
     }
 }

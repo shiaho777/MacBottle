@@ -81,3 +81,40 @@ final class GameDownload: NSObject, URLSessionDownloadDelegate {
         if changed { progress(Double(percent) / 100) }
     }
 }
+
+public struct GameTransfer: Codable, Identifiable, Sendable {
+    public enum Status: String, Codable, Sendable {
+        case waiting, active, completed, cancelled, failed, interrupted
+
+        public var unfinished: Bool { self == .waiting || self == .active }
+    }
+
+    public let id: UUID
+    public let game: CatalogGame
+    public let started: Date
+    public var status: Status
+    public var message: String?
+
+    public init(game: CatalogGame) {
+        id = UUID()
+        self.game = game
+        started = Date()
+        status = .waiting
+    }
+
+    public static var historyURL: URL { GameCatalog.root.appending(path: "downloads.json") }
+
+    public static func load(at file: URL = historyURL) -> [Self] {
+        guard let data = try? Data(contentsOf: file),
+              var jobs = try? JSONDecoder().decode([Self].self, from: data) else { return [] }
+        for index in jobs.indices where jobs[index].status.unfinished {
+            jobs[index].status = .interrupted
+        }
+        return jobs
+    }
+
+    public static func save(_ jobs: [Self], at file: URL = historyURL) throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(jobs).write(to: file, options: .atomic)
+    }
+}

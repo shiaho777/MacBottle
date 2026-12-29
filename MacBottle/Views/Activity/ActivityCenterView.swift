@@ -21,6 +21,8 @@ import MacBottleKit
 
 struct ActivityCenterView: View {
     @Binding var selection: SidebarSelection?
+    @State private var pane = 0
+    @State private var scope: URL?
     @State private var coordinator = ProgramLaunchCoordinator.shared
     @State private var runningBottles: [RunningBottle] = []
     @State private var engineID = WineEngineRegistry.shared.current.identifier
@@ -32,6 +34,46 @@ struct ActivityCenterView: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            let choices = BottleVM.shared.bottles.filter { $0.isAvailable && !$0.inFlight }
+            HStack {
+                Picker("activity.title", selection: $pane) {
+                    Text("activity.overview").tag(0)
+                    Text("activity.processes").tag(1)
+                    Text("activity.logs").tag(2)
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 340)
+                if pane != 0, !choices.isEmpty {
+                    Picker("env.title", selection: $scope) {
+                        ForEach(choices) { bottle in
+                            Text(verbatim: bottle.settings.name).tag(Optional(bottle.url))
+                        }
+                    }
+                    .frame(maxWidth: 290)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 24).padding(.top, 20)
+            .onChange(of: choices.map(\.url), initial: true) {
+                if !choices.contains(where: { $0.url == scope }) { scope = choices.first?.url }
+            }
+            if pane == 0 {
+                overview
+            } else if let bottle = choices.first(where: { $0.url == scope }) {
+                if pane == 1 {
+                    RunningProcessesView(bottle: bottle).id(bottle.url)
+                } else {
+                    ProgramLogsView(bottle: bottle).id(bottle.url)
+                }
+            } else {
+                ContentUnavailableView("env.empty", systemImage: "cpu", description: Text("env.onFirstPlay"))
+            }
+        }
+        .background(AppBackground())
+        .navigationTitle("activity.title")
+    }
+
+    private var overview: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: MacBottleTheme.sectionSpacing) {
                 PageTitle(title: "activity.overview")

@@ -23,6 +23,7 @@ import UniformTypeIdentifiers
 
 struct ProgramView: View {
     @Bindable var program: Program
+    var gameTitle: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var launchCoordinator = ProgramLaunchCoordinator.shared
     @State private var cachedIconImage: Image?
@@ -208,15 +209,15 @@ struct ProgramView: View {
         .appGroupedForm()
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button {
-                    program.run()
-                } label: {
-                    Label("programs.run", systemImage: "play.fill")
+                if gameTitle == nil {
+                    Button { program.run() } label: {
+                        Label("programs.run", systemImage: "play.fill")
+                    }
+                    .appPrimaryButton()
+                    .disabled(launchCoordinator.isLaunching(programURL: program.url))
+                    .keyboardShortcut("r", modifiers: .command)
+                    .help("programs.run")
                 }
-                .appPrimaryButton()
-                .disabled(launchCoordinator.isLaunching(programURL: program.url))
-                .keyboardShortcut("r", modifiers: .command)
-                .help("programs.run")
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -227,9 +228,7 @@ struct ProgramView: View {
                         createShortcut()
                     }
                     Divider()
-                    Button("program.runLogs", systemImage: "doc.text") {
-                        showProgramLogs = true
-                    }
+                    Button("program.runLogs", systemImage: "doc.text") { showProgramLogs = true }
                 } label: {
                     Label("bottle.more", systemImage: "ellipsis.circle")
                 }
@@ -248,7 +247,7 @@ struct ProgramView: View {
             }
             .frame(minWidth: 500, idealWidth: 760, minHeight: 380, idealHeight: 500)
         }
-        .navigationTitle(program.name)
+        .navigationTitle(gameTitle ?? program.name)
         .animation(AppMotion.standard(reduceMotion: reduceMotion), value: configSectionExpanded)
         .animation(AppMotion.standard(reduceMotion: reduceMotion), value: envArgsSectionExpanded)
         .animation(AppMotion.standard(reduceMotion: reduceMotion), value: gameSettingsExpanded)

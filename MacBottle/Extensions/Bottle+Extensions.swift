@@ -210,7 +210,17 @@ extension Bottle {
     }
 
     @MainActor
+    var canDetach: Bool {
+        BottleVM.shared.preparingGames.isEmpty
+            && GameStorage.canDetach(self, registered: BottleVM.shared.bottlesList.paths)
+    }
+
+    @MainActor
     func move(destination: URL) {
+        guard canDetach, GameStorage.isEnvironment(url) else {
+            showRunError(message: String(localized: "env.protected"))
+            return
+        }
         guard let bottle = BottleVM.shared.bottles.first(where: { $0.url == url }) else { return }
         bottle.inFlight = true
         let previousPins = bottle.settings.pins
@@ -268,11 +278,15 @@ extension Bottle {
 
     @MainActor
     func remove(delete: Bool) {
+        guard canDetach, !delete || GameStorage.isEnvironment(url) else {
+            showRunError(message: String(localized: "env.protected"))
+            return
+        }
         guard let bottle = BottleVM.shared.bottles.first(where: { $0.url == url }) else { return }
         bottle.inFlight = true
         do {
             if delete {
-                try FileManager.default.removeItem(at: url)
+                try FileManager.default.trashItem(at: url, resultingItemURL: nil)
             }
 
             if let path = BottleVM.shared.bottlesList.paths.firstIndex(of: url) {

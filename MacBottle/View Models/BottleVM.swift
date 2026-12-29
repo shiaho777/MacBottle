@@ -36,6 +36,28 @@ final class BottleVM {
         bottles = bottlesList.loadBottles()
     }
 
+    func importEnvironment() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.message = String(localized: "env.importHint")
+        panel.begin { result in
+            guard result == .OK, let url = panel.url else { return }
+            do {
+                guard GameStorage.isEnvironment(url) else { throw CocoaError(.fileReadCorruptFile) }
+                try self.bottlesList.register(url)
+                if let bottle = self.bottles.first(where: { $0.url == url }) {
+                    bottle.isAvailable = true
+                } else {
+                    self.bottles.append(Bottle(bottleUrl: url, isAvailable: true))
+                }
+            } catch {
+                NSAlert(error: error).runModal()
+            }
+        }
+    }
+
     func countActive() -> Int {
         return bottles.filter { $0.isAvailable == true }.count
     }
@@ -66,7 +88,16 @@ final class BottleVM {
         try files.createDirectory(at: url, withIntermediateDirectories: false)
         let bottle = Bottle(bottleUrl: url, inFlight: true)
         bottle.settings.windowsVersion = version
-        bottle.settings.name = name
+        var label = name
+        if game != nil {
+            var index = 2
+            let names = Set(bottles.map { $0.settings.name })
+            while names.contains(label) {
+                label = "\(name) (\(index))"
+                index += 1
+            }
+        }
+        bottle.settings.name = label
         bottles.append(bottle)
         do {
             try await Wine.withInitialGameEngine(for: game, bottle: bottle, recipe: nil) {

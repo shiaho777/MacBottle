@@ -1,6 +1,21 @@
-# UI audit: light, dark, narrow, wide
+# MacBottle interface and visual checks
 
-This document records the final pass over the task-oriented shell that
+## Current game library
+
+**Discover Games** lists publisher downloads. **My Games** opens a game from its cover and shows details from its title. **Downloads** lists ongoing transfers and history. **Activity** shows processes and logs. Storage and environment management live in Settings. For current controls and troubleshooting, see the [English guide](../README.md#add-a-game) or [中文指南](../.github/docs/README_CN.md#添加游戏).
+
+| Discover Games | Light | Dark |
+| --- | --- | --- |
+| English | [Light preview](images/discover-en-light.jpg) | [Dark preview](images/discover-en-dark.jpg) |
+| 简体中文 | [浅色预览](images/discover-zh-Hans-light.jpg) | [深色预览](images/discover-zh-Hans-dark.jpg) |
+
+These captures use an isolated SwiftUI window with the app’s ContentView, bundled catalog and current application icon. They document the layout only. When replacing them, keep the same language and appearance for each filename and exclude personal library records, paths and account names.
+
+## Earlier interface audits
+
+The notes below record previous UI passes. References to recipe cards, sync controls and older navigation describe those builds. Use the [catalog guide](GAME_CATALOG.md) for the current game list.
+
+The first audit covered the task-oriented shell that
 replaced the old module-oriented navigation. The goal was parity between
 light and dark appearance at both the minimum window size (860 × 560) and
 a comfortable working size (1180 × 720).

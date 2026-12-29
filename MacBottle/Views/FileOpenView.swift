@@ -32,6 +32,9 @@ final class GameOpener {
         let review: Bool
         let installed: InstalledGame?
         let source: CatalogGame?
+        var prepareOnly = false
+        var requiresEngine = false
+        var freshEnvironment = false
 
         var isArchive: Bool {
             source != nil || (!url.hasDirectoryPath && url.pathExtension.lowercased() == "zip")
@@ -45,6 +48,30 @@ final class GameOpener {
     var pending: Request?
     var presented: Request?
     var error: String?
+    private var queued: [Request] = []
+
+    static var needsSetup: Bool {
+        !EngineInstaller.isEngineInstalled() || (WineEngineRegistry.shared.current.requiresRosetta &&
+            (!Rosetta2.isSupported || !Rosetta2.isRosettaInstalled))
+    }
+
+    func playWhenAvailable(_ game: InstalledGame, prepare: Bool = false, fresh: Bool = false) {
+        guard let file = game.executableURL else { return }
+        let request = Request(url: file, bottle: game.needsEnvironment ? nil : game.bottleURL,
+                              review: false, installed: game, source: nil, prepareOnly: prepare,
+                              requiresEngine: true, freshEnvironment: fresh)
+        enqueue(request)
+    }
+
+    func enqueue(_ request: Request) {
+        if !queued.contains(where: { $0.url == request.url }) { queued.append(request) }
+        advance()
+    }
+
+    func advance() {
+        guard presented == nil, pending == nil, !queued.isEmpty else { return }
+        pending = queued.removeFirst()
+    }
 
     func acceptDrop(_ items: [NSItemProvider]) -> Bool {
         guard items.count == 1, let item = items.first,
@@ -68,10 +95,15 @@ final class GameOpener {
             if (presented ?? pending)?.url != url { error = String(localized: "open.busy") }
             return
         }
-        pending = Request(url: url, bottle: bottle, review: review, installed: installed, source: nil)
+        pending = Request(url: url, bottle: bottle, review: review, installed: installed, source: nil,
+                          requiresEngine: installed != nil || bottle != nil)
     }
 
     func download(_ game: CatalogGame) {
+        if DownloadCenter.shared.contains(game) {
+            NotificationCenter.default.post(name: .showDownloads, object: nil)
+            return
+        }
         guard pending == nil, presented == nil else {
             error = String(localized: "open.busy")
             return
@@ -116,8 +148,7 @@ struct FileOpenView: View {
 
     @State private var package: GamePackage?
     @State private var stage: GamePackage.Stage?
-    @State private var attempt = 0
-    @State private var playAfterImport = true
+    @State private var prepared = false
     @State private var gameName = ""
 
     private var showDownload: Bool {
@@ -134,13 +165,14 @@ struct FileOpenView: View {
     }
 
     private var automatic: [Bottle] {
-        guard let selected else { return [] }
+        guard !request.freshEnvironment, let selected else { return [] }
         return selected.matchingBottles(in: bottleVM.bottles, records: records)
     }
 
     private var title: LocalizedStringKey {
         if pendingInstall != nil { return "open.finish" }
         if request.isBatch { return "button.run" }
+        if request.prepareOnly { return "games.prepare" }
         if adding { return "games.addPlay" }
         return installing ? "open.install" : "open.run"
     }
@@ -151,16 +183,20 @@ struct FileOpenView: View {
                 HStack(spacing: 14) {
                     AppIconTile(systemImage: installing ? "shippingbox" : "gamecontroller.fill", size: 52)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: detectedProgram?.name ?? request.source?.title ?? request.url.lastPathComponent)
+                        Text(verbatim: detectedProgram?.name ?? request.installed?.title
+                             ?? request.source?.title ?? request.url.lastPathComponent)
                             .font(.title2.bold()).lineLimit(2).truncationMode(.middle)
-                        if selected != nil || request.isBatch || pendingInstall != nil {
+                        if !prepared && (selected != nil || request.isBatch || pendingInstall != nil) {
                             Text(subtitle).font(.callout).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
             }
-            if let stage {
+            if prepared {
+                Label("env.prepared", systemImage: "checkmark.circle.fill")
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let stage {
                 GameTransferProgress(stage: stage)
             } else if showDownload, let source = request.source {
                 ScrollView {
@@ -190,10 +226,12 @@ struct FileOpenView: View {
             }
             Divider()
             HStack {
-                Button(pendingInstall == nil ? "create.cancel" : "game.detail.close") { dismiss() }
+                Button(pendingInstall == nil && !prepared ? "create.cancel" : "game.detail.close") { dismiss() }
                     .keyboardShortcut(.cancelAction).disabled(working)
                 Spacer()
-                if showDownload {
+                if prepared {
+                    EmptyView()
+                } else if showDownload {
                     Button("games.downloadOnly") { beginDownload(play: false) }
                     Button("games.downloadPlay") { beginDownload(play: true) }
                         .appPrimaryButton().keyboardShortcut(.defaultAction)
@@ -225,19 +263,16 @@ struct FileOpenView: View {
         .frame(width: 520)
         .background(AppBackground())
         .interactiveDismissDisabled(working)
-        .task(id: attempt) {
-            if request.source == nil || attempt > 0 { await inspect() }
-        }
+        .task { if request.source == nil { await inspect() } }
         .onDisappear {
             if !working { discardPackage() }
         }
     }
 
     private func beginDownload(play: Bool) {
-        error = nil
-        playAfterImport = play
-        stage = .downloading(0)
-        attempt += 1
+        guard let source = request.source else { return }
+        DownloadCenter.shared.enqueue(source, play: play)
+        dismiss()
     }
 
     private func discardPackage() {
@@ -248,16 +283,15 @@ struct FileOpenView: View {
 
     private func loadPackage() async throws {
         let url = request.url
-        let source = request.source
         let records = associated
         let task = Task.detached(priority: .userInitiated) {
-            try await GamePackage.prepare(url: url, game: source, records: records) { value in
+            try await GamePackage.prepare(url: url, game: nil, records: records) { value in
                 Task { @MainActor in
                     if stage != nil { stage = value }
                 }
             }
         }
-        stage = source == nil ? .verifying : .downloading(0)
+        stage = .verifying
         defer { stage = nil }
         let result = try await withTaskCancellationHandler {
             try await task.value
@@ -269,7 +303,7 @@ struct FileOpenView: View {
         }
         folder = result.folder
         entries = result.entries
-        if let existing = result.existing { selectedBottle = existing.bottleURL }
+        if let existing = result.existing, !existing.needsEnvironment { selectedBottle = existing.bottleURL }
         if let entry = result.preferred ?? entries.first { choose(entry) }
     }
 
@@ -327,7 +361,11 @@ struct FileOpenView: View {
                         ))
                         .help(Text("compat.autoRepair.help"))
                     }
-                    bottlePicker
+                    if let game = request.installed, !game.needsEnvironment {
+                        LabeledContent("env.title", value: game.environment?.settings.name ?? game.bottleURL.path)
+                    } else {
+                        bottlePicker
+                    }
                 }.padding(.top, 8)
             }
         } else if request.isBatch {
@@ -365,7 +403,7 @@ struct FileOpenView: View {
     private func choose(_ entry: GameEntry) {
         selected = entry
         gameName = defaultTitle(for: entry)
-        autoRepair = nil
+        autoRepair = request.installed?.automaticRepair ?? associated.first { $0.matches(entry.url) }?.automaticRepair
         let previous = associated.first { $0.matches(entry.url) }
         installing = previous.map { $0.installerURL?.path == entry.url.path } ?? (entry.kind == .installer)
         advanced = advanced || request.review || automatic.count > 1 || entry.kind == .utility
@@ -377,7 +415,7 @@ struct FileOpenView: View {
     }
 
     private func inspect() async {
-        selectedBottle = request.bottle
+        selectedBottle = request.installed?.needsEnvironment == true || request.freshEnvironment ? nil : request.bottle
         if request.isBatch {
             selectedBottle = request.bottle ?? bottles.first(where: { $0.url == currentBottle })?.url
                 ?? bottles.first?.url
@@ -392,26 +430,7 @@ struct FileOpenView: View {
         do {
             records = InstalledGameRegistry.shared.all()
             if request.isArchive {
-                if let source = request.source, let saved = records.first(where: {
-                    $0.id == source.libraryID || $0.packageDigest == source.sha256
-                }) {
-                    guard let url = saved.executableURL, let entry = try? GameEntry.discover(url).first else {
-                        stage = nil
-                        pendingInstall = saved
-                        return
-                    }
-                    stage = nil
-                    entries = [entry]
-                    selectedBottle = saved.bottleURL
-                    choose(entry)
-                    if playAfterImport { await launch() } else { dismiss() }
-                    return
-                }
                 try await loadPackage()
-                if request.source != nil {
-                    try Task.checkCancellation()
-                    await launch(playAfter: playAfterImport)
-                }
                 return
             }
             folder = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
@@ -471,37 +490,125 @@ struct FileOpenView: View {
                 advanced = true
                 return
             }
-            let bottle = try await resolveBottle(entry)
             guard FileManager.default.isReadableFile(atPath: entry.url.path) else {
                 error = String(localized: "open.invalid")
                 return
             }
+            if request.prepareOnly && (installing || entry.kind == .utility) {
+                error = String(localized: "games.invalidEntry")
+                return
+            }
+            if !installing && entry.kind != .utility {
+                try await registerOrPlay(entry, play: playAfter)
+                return
+            }
+            if GameOpener.needsSetup {
+                GameOpener.shared.enqueue(.init(url: entry.url, bottle: selectedBottle, review: true,
+                                                installed: nil, source: nil, requiresEngine: true))
+                dismiss()
+                return
+            }
+            let bottle = try await resolveBottle(entry)
             if entry.kind == .utility && !installing {
                 Program(url: entry.url, bottle: bottle).run()
                 dismiss()
                 return
             }
             let existing = records.first {
-                guard $0.bottleURL == bottle.url else { return false }
-                let url = installing ? $0.installerURL : $0.executableURL
-                return url?.resolvingSymlinksInPath().path == entry.url.path
+                $0.bottleURL == bottle.url && $0.installerURL?.resolvingSymlinksInPath().path == entry.url.path
             }
-            let game = existing ?? InstalledGame.local(
-                entry: entry, bottle: bottle.url, folder: folder, installing: installing,
-                title: installing ? nil : title(for: entry), packageDigest: package?.digest, game: request.source
-            )
-            if let existing, let folder, existing.sourceFolder?.path != folder.path {
-                try save(existing.remembering(folder))
-            }
-            if installing {
-                if existing == nil { try save(game) }
-                pendingInstall = game
-                runInstaller(entry.url, in: bottle, game: game)
-            } else {
-                try finish(entry.url, in: bottle, game: game, register: existing == nil, play: playAfter)
-            }
+            let game = existing ?? InstalledGame.local(entry: entry, bottle: bottle.url,
+                                                       folder: folder, installing: true)
+            if existing == nil { try save(game) }
+            pendingInstall = game
+            runInstaller(entry.url, in: bottle, game: game)
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+
+    private func registerOrPlay(_ entry: GameEntry, play: Bool) async throws {
+        let store = InstalledGameRegistry.shared
+        let target = selectedBottle ?? automatic.first?.url
+        let matches = records.filter { $0.matches(entry.url) }
+        let previous = request.installed ?? package?.existing ?? matches.first {
+            $0.bottleURL == target || $0.needsEnvironment
+        }
+        var game: InstalledGame
+        if let previous {
+            guard let current = store.game(id: previous.id), current.matches(entry.url) else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+            game = current
+            if request.prepareOnly && !request.freshEnvironment && game.environmentBusy {
+                error = String(localized: "env.busy")
+                return
+            }
+            if request.freshEnvironment {
+                guard game == previous, game.canSwitchEnvironment, !game.environmentBusy else {
+                    error = String(localized: "env.busy")
+                    return
+                }
+                gameName = game.title ?? title(for: entry)
+                selectedBottle = nil
+                let fresh = try await resolveBottle(entry)
+                let program = try prepareProgram(entry.url, in: fresh, game: game, register: false)
+                preparation = String(localized: "games.prepare")
+                try await program.prepareOffline()
+                guard !game.environmentBusy else { throw CocoaError(.fileWriteNoPermission) }
+                try store.bind(game, to: fresh.url)
+                NotificationCenter.default.post(name: .macbottleInstalledGamesChanged, object: nil)
+                prepared = true
+                return
+            }
+            if let folder, game.sourceFolder != folder { game = game.remembering(folder) }
+            if game.needsEnvironment {
+                game = game.withAutomaticRepair(autoRepair)
+                if let target { game = game.usingEnvironment(target) }
+            }
+            if game != current { try save(game) }
+        } else if let target {
+            game = InstalledGame.local(entry: entry, bottle: target, folder: folder, installing: false,
+                                       title: title(for: entry), packageDigest: package?.digest).owning(package)
+            try save(game)
+        } else {
+            guard matches.isEmpty else { throw CocoaError(.fileNoSuchFile) }
+            game = .deferred(entry: entry, folder: folder, title: title(for: entry), archive: package,
+                             automaticRepair: autoRepair)
+            try save(game)
+        }
+        if !play {
+            if !game.needsEnvironment, let autoRepair, let bottle = bottles.first(where: { $0.url == game.bottleURL }) {
+                let program = try prepareProgram(entry.url, in: bottle, game: game, register: false)
+                program.settings.automaticCompatibility = autoRepair
+            }
+            dismiss()
+            return
+        }
+        if GameOpener.needsSetup {
+            GameOpener.shared.playWhenAvailable(game, prepare: request.prepareOnly)
+            dismiss()
+            return
+        }
+        let bottle: Bottle
+        if game.needsEnvironment {
+            gameName = game.title ?? title(for: entry)
+            bottle = try await resolveBottle(entry)
+            game = try store.bind(game, to: bottle.url)
+            NotificationCenter.default.post(name: .macbottleInstalledGamesChanged, object: nil)
+        } else if let existing = bottles.first(where: { $0.url == game.bottleURL }) {
+            bottle = existing
+        } else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        let program = try prepareProgram(entry.url, in: bottle, game: game, register: false)
+        if request.prepareOnly {
+            preparation = String(localized: "games.prepare")
+            try await program.prepareOffline()
+            prepared = true
+        } else {
+            program.run()
+            dismiss()
         }
     }
 
@@ -539,7 +646,6 @@ struct FileOpenView: View {
         if register { try save(game) }
         if let autoRepair, !installing { program.settings.automaticCompatibility = autoRepair }
         if !bottle.programs.contains(program) { bottle.programs.append(program) }
-        if register && !program.pinned { program.pinned = true }
         return program
     }
 

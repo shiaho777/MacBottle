@@ -1,18 +1,28 @@
-# 游戏封面来源
+# 游戏与封面来源 · Games and cover art
 
-[游戏目录](../MacBottleKit/Sources/MacBottleKit/Games/catalog.json)使用以下游戏宣传图或原版标题画面。下列来源用于核对图片，游戏库显示封面时不访问这些网站。图片、游戏名称和标志归各自权利人所有。仓库中的图片保留原始文件，应用只在显示时调整大小和取景。
+[使用指南](../.github/docs/README_CN.md#添加游戏) · [Player guide](../README.md#add-a-game) · [目录维护 / Catalog guide](GAME_CATALOG.md) · [catalog.json](../MacBottleKit/Sources/MacBottleKit/Games/catalog.json)
 
-| 游戏 | 来源 | 画面 |
-| --- | --- | --- |
-| The Powder Toy | [The Powder Toy](https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1148350/header.jpg) | 商店横幅 |
-| SuperTux | [SuperTux Team](https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1572920/header.jpg) | 商店横幅 |
-| Unciv | [Unciv](https://github.com/yairm210/Unciv/blob/ce7b66c4bc77d532b433e7a969aa590a193bd8c8/android/assets/ExtraImages/banner.png) | 游戏项目横幅 |
-| Endless Sky | [Endless Sky](https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/404410/header.jpg) | 商店横幅 |
-| Enigma | [Enigma Team](https://dashboard.snapcraft.io/site_media/appmedia/2023/04/screen1_QZ9N8ML.png) · [发布页](https://snapcraft.io/enigma-game) | 1.30 主菜单 |
-| SuperTuxKart | [SuperTuxKart Team](https://github.com/supertuxkart/stk-code/blob/edc2278e2a02d5de7706a350239f95182783fce0/android/banner.png) | 游戏项目横幅 |
-| Dungeon Crawl Stone Soup | [Dungeon Crawl Stone Soup](https://github.com/crawl/crawl/blob/b8e94ef832e4cd34004ff88fa3288e8044c53f0f/crawl-ref/source/android-project/app/src/main/res/mipmap-xhdpi/banner.png) | 游戏项目横幅 |
-| OpenHV | [OpenHV developers](https://github.com/OpenHV/openhv.github.io/blob/0ffced3126658655a6ac7473d711cd5f4ed83caf/images/OpenHV.png) | 项目网站宣传图 |
-| AAAAXY | [divVerent / AAAAXY](https://github.com/divVerent/aaaaxy/blob/e097cfd7c57c95b6528ffe57ac192697e9b8e7f8/fastlane/metadata/android/en-US/images/featureGraphic.png) | 项目宣传图 |
-| C-Dogs SDL | [C-Dogs SDL](https://github.com/cxong/cdogs-sdl/blob/3b0d8f52bbd8d5942a8a48d21349c36174399d4b/wiki/images/main_menu.png) | 项目文档中的经典主菜单 |
-| Cataclysm: Dark Days Ahead | [Cataclysm: Dark Days Ahead](https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2330750/header.jpg) | 商店横幅 |
-| Brogue Community Edition | [Brian Walker / Brogue](https://static.wikia.nocookie.net/brogue/images/6/6a/Brogue-menu.png/revision/latest?format=original) · [项目元数据](https://github.com/BrogueCE/BrogueCE/blob/6a28a1e045ffc50e74ed68bbecb75144208bbb42/linux/io.github.tmewett.brogue.metainfo.xml) | Brogue CE 项目指定的原版标题画面 |
+点击游戏名打开原发布页。表格按 Windows ZIP 的下载大小排序，方便挑选第一款游戏。主程序一栏只显示文件名，压缩包内的完整路径见目录中的 `executable`。收录只说明有对应的下载源，具体兼容性取决于游戏、Mac 和 Wine 版本。
+
+Select a title to visit its publisher. The list is sorted by Windows ZIP size. For the full path inside the archive, see `executable` in the catalog. A listing identifies a download source and does not guarantee compatibility.
+
+| 封面 / Cover | 游戏与版本 / Release | ZIP | 主程序 / EXE | 图片来源 / Artwork |
+| --- | --- | ---: | --- | --- |
+| <img src="../MacBottleKit/Sources/MacBottleKit/Games/Covers/brogue-ce.png" width="132" alt=""> | [Brogue Community Edition](https://github.com/BrogueCE/BrogueCE/releases/tag/v1.16)<br>1.16 | 1.8 MB | `brogue.exe` | [Brian Walker / Brogue](https://static.wikia.nocookie.net/brogue/images/6/6a/Brogue-menu.png/revision/latest?format=original) · [项目元数据](https://github.com/BrogueCE/BrogueCE/blob/6a28a1e045ffc50e74ed68bbecb75144208bbb42/linux/io.github.tmewett.brogue.metainfo.xml)<br>Brogue CE 项目指定的原版标题画面 · Original title screen |
+| <img src="../MacBottleKit/Sources/MacBottleKit/Games/Covers/powder-toy.jpg" width="132" alt=""> | [The Powder Toy](https://powdertoy.co.uk/Download/Build.html?ID=400)<br>100.1.400 | 4.1 MB | `Powder.exe` | [The Powder Toy](https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1148350/header.jpg)<br>商店横幅 · Store banner |
+| <img src="../MacBottleKit/Sources/MacBottleKit/Games/Covers/dungeon-crawl-stone-soup.png" width="132" alt=""> | [Dungeon Crawl Stone Soup](https://github.com/crawl/crawl/releases/tag/0.35.0)<br>0.35.0 | 27.4 MB | `crawl.exe` | [Dungeon Crawl Stone Soup](https://github.com/crawl/crawl/blob/b8e94ef832e4cd34004ff88fa3288e8044c53f0f/crawl-ref/source/android-project/app/src/main/res/mipmap-xhdpi/banner.png)<br>游戏项目横幅 · Project banner |
+| <img src="../MacBottleKit/Sources/MacBottleKit/Games/Covers/c-dogs-sdl.png" width="132" alt=""> | [C-Dogs SDL](https://github.com/cxong/cdogs-sdl/releases/tag/2.5.0)<br>2.5.0 | 34.1 MB | `cdogs-sdl.exe` | [C-Dogs SDL](https://github.com/cxong/cdogs-sdl/blob/3b0d8f52bbd8d5942a8a48d21349c36174399d4b/wiki/images/main_menu.png)<br>项目文档中的经典主菜单 · Main menu |
+| <img src="../MacBottleKit/Sources/MacBottleKit/Games/Covers/aaaaxy.png" width="132" alt=""> | [AAAAXY](https://github.com/divVerent/aaaaxy/releases/tag/v1.8.34)<br>1.8.34 | 36.4 MB | `aaaaxy-windows-amd64.exe` | [divVerent / AAAAXY](https://github.com/divVerent/aaaaxy/blob/e097cfd7c57c95b6528ffe57ac192697e9b8e7f8/fastlane/metadata/android/en-US/images/featureGraphic.png)<br>项目宣传图 · Promotional art |
+| <img src="../MacBottleKit/Sources/MacBottleKit/Games/Covers/unciv.png" width="132" alt=""> | [Unciv](https://github.com/yairm210/Unciv/releases/tag/5.0.11)<br>5.0.11 | 105.4 MB | `Unciv.exe` | [Unciv](https://github.com/yairm210/Unciv/blob/ce7b66c4bc77d532b433e7a969aa590a193bd8c8/android/assets/ExtraImages/banner.png)<br>游戏项目横幅 · Project banner |
+| <img src="../MacBottleKit/Sources/MacBottleKit/Games/Covers/enigma.png" width="132" alt=""> | [Enigma](https://github.com/Enigma-Game/Enigma/releases/tag/1.30)<br>1.30 | 108.2 MB | `enigma.exe` | [Enigma Team](https://dashboard.snapcraft.io/site_media/appmedia/2023/04/screen1_QZ9N8ML.png) · [发布页](https://snapcraft.io/enigma-game)<br>1.30 主菜单 · 1.30 main menu |
+| <img src="../MacBottleKit/Sources/MacBottleKit/Games/Covers/openhv.png" width="132" alt=""> | [OpenHV](https://github.com/OpenHV/OpenHV/releases/tag/20250725)<br>20250725 | 151.9 MB | `OpenHV.exe` | [OpenHV developers](https://github.com/OpenHV/openhv.github.io/blob/0ffced3126658655a6ac7473d711cd5f4ed83caf/images/OpenHV.png)<br>项目网站宣传图 · Project site |
+| <img src="../MacBottleKit/Sources/MacBottleKit/Games/Covers/cataclysm-dda.jpg" width="132" alt=""> | [Cataclysm: Dark Days Ahead](https://github.com/CleverRaven/Cataclysm-DDA/releases/tag/0.I-1)<br>0.I-1 | 197.9 MB | `cataclysm-tiles.exe` | [Cataclysm: Dark Days Ahead](https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2330750/header.jpg)<br>商店横幅 · Store banner |
+| <img src="../MacBottleKit/Sources/MacBottleKit/Games/Covers/supertux.jpg" width="132" alt=""> | [SuperTux](https://github.com/SuperTux/supertux/releases/tag/v0.7.0.1)<br>0.7.0.1 | 317.3 MB | `supertux2.exe` | [SuperTux Team](https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1572920/header.jpg)<br>商店横幅 · Store banner |
+| <img src="../MacBottleKit/Sources/MacBottleKit/Games/Covers/endless-sky.jpg" width="132" alt=""> | [Endless Sky](https://github.com/endless-sky/endless-sky/releases/tag/v0.11.4)<br>0.11.4 | 371.0 MB | `Endless Sky.exe` | [Endless Sky](https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/404410/header.jpg)<br>商店横幅 · Store banner |
+| <img src="../MacBottleKit/Sources/MacBottleKit/Games/Covers/supertuxkart.png" width="132" alt=""> | [SuperTuxKart](https://github.com/supertuxkart/stk-code/releases/tag/1.5)<br>1.5 | 922.4 MB | `supertuxkart.exe` | [SuperTuxKart Team](https://github.com/supertuxkart/stk-code/blob/edc2278e2a02d5de7706a350239f95182783fce0/android/banner.png)<br>游戏项目横幅 · Project banner |
+
+## 封面如何显示 · How covers work
+
+应用从安装包或本机缓存读取图片。手动更新目录时，MacBottle 从此仓库获取有变动的封面，并核对摘要。上表的图片来源链接用于署名和核对，浏览游戏无需访问这些网站或登录商店。图片、游戏名称和标志归各自权利人所有。
+
+MacBottle reads covers from the app bundle or local cache. A manual refresh retrieves updated artwork from this repository and checks each digest. The credits link to the original artwork. Browsing the catalog requires no store login or connection to those sites. Images, names and logos belong to their respective owners.

@@ -226,19 +226,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Another Wine version is still using this bottle. Close its applications and try again."
+            "value": "Another Wine version is still using this environment. Close its applications and try again."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "另一版本的 Wine 仍在使用这个容器。请关闭该容器中运行的程序后再试。"
+            "value": "另一版本的 Wine 仍在使用这个运行环境。请关闭该运行环境中运行的程序后再试。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "另一版本的 Wine 仍在使用此容器。請關閉此容器中執行的程式後再試。"
+            "value": "另一版本的 Wine 仍在使用此執行環境。請關閉此執行環境中執行的程式後再試。"
           }
         }
       }
@@ -826,13 +826,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请选择之前使用的容器"
+            "value": "请选择之前使用的运行环境"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請選擇之前使用的容器"
+            "value": "請選擇之前使用的執行環境"
           }
         }
       }
@@ -1266,13 +1266,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当前使用指定引擎。将游戏和容器的引擎设为自动，并开启自动选择后，此偏好才会生效。"
+            "value": "当前使用指定引擎。将游戏和运行环境的引擎设为自动，并开启自动选择后，此偏好才会生效。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "目前使用指定引擎。將遊戲和容器的引擎設為自動，並開啟自動選擇後，此偏好才會生效。"
+            "value": "目前使用指定引擎。將遊戲和執行環境的引擎設為自動，並開啟自動選擇後，此偏好才會生效。"
           }
         }
       }
@@ -1986,19 +1986,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Storage in this bottle"
+            "value": "Storage in this environment"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此容器的缓存占用"
+            "value": "此运行环境的缓存占用"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "此容器的快取用量"
+            "value": "此執行環境的快取用量"
           }
         }
       }
@@ -2476,13 +2476,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "容器恢复点"
+            "value": "运行环境恢复点"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "容器還原點"
+            "value": "執行環境還原點"
           }
         }
       }
@@ -2536,19 +2536,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stop the bottle first. Saves bottle and program settings, Wine registry files and dependency receipts. Game files and files installed by Winetricks are excluded. Keeps the latest six automatic points."
+            "value": "Stop the environment first. Saves environment and program settings, Wine registry files and dependency receipts. Game files and files installed by Winetricks are excluded. Keeps the latest six automatic points."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请先停止容器。保存容器与程序设置、Wine 注册表和依赖安装记录。游戏文件和 Winetricks 安装的文件不在恢复范围内。自动恢复点保留最近 6 份。"
+            "value": "请先停止运行环境。保存运行环境与程序设置、Wine 注册表和依赖安装记录。游戏文件和 Winetricks 安装的文件不在恢复范围内。自动恢复点保留最近 6 份。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請先停止容器。儲存容器與程式設定、Wine 登錄檔和相依套件安裝記錄。遊戲檔案和 Winetricks 安裝的檔案不在還原範圍內。自動還原點保留最近 6 份。"
+            "value": "請先停止執行環境。儲存執行環境與程式設定、Wine 登錄檔和相依套件安裝記錄。遊戲檔案和 Winetricks 安裝的檔案不在還原範圍內。自動還原點保留最近 6 份。"
           }
         }
       }
@@ -2646,19 +2646,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A safety copy will be created first. This replaces the Wine registry, bottle settings, program profiles and dependency receipts. Registry data saved after this point will be lost. Other files stay in place."
+            "value": "A safety copy will be created first. This replaces the Wine registry, environment settings, program profiles and dependency receipts. Registry data saved after this point will be lost. Other files stay in place."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会先保存当前状态，再替换 Wine 注册表、容器设置、程序配置和依赖安装记录。此时间之后写入注册表的数据也会回退。其他文件保持原样。"
+            "value": "会先保存当前状态，再替换 Wine 注册表、运行环境设置、程序配置和依赖安装记录。此时间之后写入注册表的数据也会回退。其他文件保持原样。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "會先儲存目前狀態，再取代 Wine 登錄檔、容器設定、程式設定和相依套件安裝記錄。此時間之後寫入登錄檔的資料也會還原。其他檔案保持原樣。"
+            "value": "會先儲存目前狀態，再取代 Wine 登錄檔、執行環境設定、程式設定和相依套件安裝記錄。此時間之後寫入登錄檔的資料也會還原。其他檔案保持原樣。"
           }
         }
       }
@@ -2756,19 +2756,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stop the bottle and its programs first."
+            "value": "Stop the environment and its programs first."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请先停止容器及其运行中的程序。"
+            "value": "请先停止运行环境及其运行中的程序。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請先停止容器及其執行中的程式。"
+            "value": "請先停止執行環境及其執行中的程式。"
           }
         }
       }
@@ -2778,19 +2778,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The restore point or bottle is invalid."
+            "value": "The restore point or environment is invalid."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "恢复点或容器无效，无法继续。"
+            "value": "恢复点或运行环境无效，无法继续。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "還原點或容器無效，無法繼續。"
+            "value": "還原點或執行環境無效，無法繼續。"
           }
         }
       }
@@ -2844,19 +2844,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Active bottles"
+            "value": "Active environments"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "活跃容器"
+            "value": "活跃运行环境"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "活躍容器"
+            "value": "活躍執行環境"
           }
         }
       }
@@ -3042,19 +3042,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pin it to this bottle's home"
+            "value": "Pin it to this environment's home"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "把它固定到容器首页"
+            "value": "把它固定到运行环境首页"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "把它固定到容器首頁"
+            "value": "把它固定到執行環境首頁"
           }
         }
       }
@@ -3218,19 +3218,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open bottle"
+            "value": "Open environment"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开容器"
+            "value": "打开运行环境"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "開啟容器"
+            "value": "開啟執行環境"
           }
         }
       }
@@ -3680,19 +3680,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No bottles are running"
+            "value": "No environments are running"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当前没有运行中的容器"
+            "value": "当前没有运行中的运行环境"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "目前沒有執行中的容器"
+            "value": "目前沒有執行中的執行環境"
           }
         }
       }
@@ -3724,19 +3724,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Bottle"
+            "value": "Open Environment"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开容器"
+            "value": "打开运行环境"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "打開容器"
+            "value": "打開執行環境"
           }
         }
       }
@@ -3790,19 +3790,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Programs"
+            "value": "Programs & Tools"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "程序"
+            "value": "程序与工具"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "程式"
+            "value": "程式與工具"
           }
         }
       }
@@ -3966,19 +3966,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose a game folder, a ZIP, or a Windows program for this bottle."
+            "value": "Choose a game folder, a ZIP, or a Windows program for this environment."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择游戏文件夹、ZIP 或 Windows 程序，在当前容器中打开。"
+            "value": "选择游戏文件夹、ZIP 或 Windows 程序，在当前运行环境中打开。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "選擇遊戲資料夾、ZIP 或 Windows 程式，在目前容器中開啟。"
+            "value": "選擇遊戲資料夾、ZIP 或 Windows 程式，在目前執行環境中開啟。"
           }
         }
       }
@@ -4032,19 +4032,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Force stop this bottle?"
+            "value": "Force stop this environment?"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "强制停止这个瓶子？"
+            "value": "强制停止这个运行环境？"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "強制停止這個瓶子？"
+            "value": "強制停止這個執行環境？"
           }
         }
       }
@@ -4236,7 +4236,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "macbottle 命令已链接到 %@。如果终端找不到该命令，请把该目录加入 PATH。"
+            "value": "mac运行环境 命令已链接到 %@。如果终端找不到该命令，请把该目录加入 PATH。"
           }
         },
         "zh-Hant": {
@@ -4274,19 +4274,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Failed to create bottle"
+            "value": "Failed to create environment"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "创建容器失败"
+            "value": "创建运行环境失败"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "建立容器失敗"
+            "value": "建立執行環境失敗"
           }
         }
       }
@@ -4616,13 +4616,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Immediately end this bottle's Wine/wineserver (use when frozen)"
+            "value": "Immediately end this environment's Wine/wineserver (use when frozen)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "立即结束本容器的 Wine/wineserver（卡死时使用）"
+            "value": "立即结束本运行环境的 Wine/wineserver（卡死时使用）"
           }
         }
       }
@@ -4696,19 +4696,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Failed to export bottle: %@"
+            "value": "Failed to export environment: %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导出容器失败：%@"
+            "value": "导出运行环境失败：%@"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "匯出容器失敗：%@"
+            "value": "匯出執行環境失敗：%@"
           }
         }
       }
@@ -4718,19 +4718,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Failed to move bottle: %@"
+            "value": "Failed to move environment: %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "移动容器失败：%@"
+            "value": "移动运行环境失败：%@"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "移動容器失敗：%@"
+            "value": "移動執行環境失敗：%@"
           }
         }
       }
@@ -4740,19 +4740,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Failed to remove bottle: %@"
+            "value": "Failed to remove environment: %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删除容器失败：%@"
+            "value": "删除运行环境失败：%@"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "刪除容器失敗：%@"
+            "value": "刪除執行環境失敗：%@"
           }
         }
       }
@@ -4924,13 +4924,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warming up bottle"
+            "value": "Warming up environment"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在预热容器"
+            "value": "正在预热运行环境"
           }
         }
       }
@@ -4972,13 +4972,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bottle Config"
+            "value": "Environment Config"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "容器配置"
+            "value": "运行环境配置"
           }
         }
       }
@@ -5020,13 +5020,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "View and end Windows processes in this bottle"
+            "value": "View and end Windows processes in this environment"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "查看并结束容器内 Windows 进程"
+            "value": "查看并结束运行环境内 Windows 进程"
           }
         }
       }
@@ -5154,13 +5154,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Running: %@\n\nIf no window appears, try a freshly created empty bottle (don't run installers in a bottle that already has DXVK on for a game)."
+            "value": "Running: %@\n\nIf no window appears, try a freshly created empty environment (don't run installers in an environment that already has DXVK on for a game)."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在运行：%@\n\n若没有窗口出现，请换一个新建的空容器再试（不要用已开 DXVK 的游戏容器跑安装包）。"
+            "value": "正在运行：%@\n\n若没有窗口出现，请换一个新建的空运行环境再试（不要用已开 DXVK 的游戏运行环境跑安装包）。"
           }
         }
       }
@@ -5202,13 +5202,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose a Windows program to run in this bottle (.exe / .msi)"
+            "value": "Choose a Windows program to run in this environment (.exe / .msi)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择要在此容器中运行的 Windows 程序（.exe / .msi）"
+            "value": "选择要在此运行环境中运行的 Windows 程序（.exe / .msi）"
           }
         }
       }
@@ -5314,13 +5314,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The selected bottle may have been removed or moved."
+            "value": "The selected environment may have been removed or moved."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "所选容器可能已被移除或移动。"
+            "value": "所选运行环境可能已被移除或移动。"
           }
         }
       }
@@ -5330,13 +5330,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bottle unavailable"
+            "value": "Environment unavailable"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "容器不可用"
+            "value": "运行环境不可用"
           }
         }
       }
@@ -5506,7 +5506,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create Bottle"
+            "value": "Create Environment"
           }
         },
         "es": {
@@ -5602,13 +5602,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "创建容器"
+            "value": "创建运行环境"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "建立容器"
+            "value": "建立執行環境"
           }
         }
       }
@@ -6458,7 +6458,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove..."
+            "value": "Remove…"
           }
         },
         "es": {
@@ -6554,13 +6554,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删除..."
+            "value": "移除…"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "移除⋯"
+            "value": "移除…"
           }
         }
       }
@@ -6730,7 +6730,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete files from disk"
+            "value": "Also move the environment folder to Trash"
           }
         },
         "es": {
@@ -6826,13 +6826,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从磁盘中删除文件"
+            "value": "同时将运行环境目录移到废纸篓"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "從硬碟上刪除檔案"
+            "value": "同時將執行環境目錄移到垃圾桶"
           }
         }
       }
@@ -7002,7 +7002,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Are you sure you want to remove this bottle? This action is permanent."
+            "value": "Removing this environment keeps its files by default. Back up any saves before moving the folder to Trash."
           }
         },
         "es": {
@@ -7098,13 +7098,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你确定要删除这个容器吗？这将是不可逆的。"
+            "value": "默认只移除登记，保留全部文件。若选择移到废纸篓，请先备份存档。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "你確定要移除此容器嗎？此動作將不可還原。"
+            "value": "預設只移除登記，保留全部檔案。若選擇移到垃圾桶，請先備份存檔。"
           }
         }
       }
@@ -7234,7 +7234,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删除 %@？"
+            "value": "移除 %@？"
           }
         },
         "zh-Hant": {
@@ -8621,19 +8621,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "These choices use the original bottle and its saves for one run. The separate ARM64 prefix stays unchanged."
+            "value": "These choices use the original environment and its saves for one run. The separate ARM64 prefix stays unchanged."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "以下方案只运行一次，使用原容器及其存档，保留独立 ARM64 前缀。"
+            "value": "以下方案只运行一次，使用原运行环境及其存档，保留独立 ARM64 前缀。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "以下方案只執行一次，使用原容器及其存檔，保留獨立 ARM64 前綴。"
+            "value": "以下方案只執行一次，使用原執行環境及其存檔，保留獨立 ARM64 前綴。"
           }
         }
       }
@@ -10893,19 +10893,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatic selection checks each game. A fixed engine applies only to this bottle."
+            "value": "Automatic selection checks each game. A fixed engine applies only to this environment."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "自动模式会按游戏选择引擎。手动指定的引擎仅对本容器生效。"
+            "value": "自动模式会按游戏选择引擎。手动指定的引擎仅对本运行环境生效。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "自動模式會依遊戲選擇引擎。手動指定的引擎僅對此容器生效。"
+            "value": "自動模式會依遊戲選擇引擎。手動指定的引擎僅對此執行環境生效。"
           }
         }
       }
@@ -14303,7 +14303,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bottle name:"
+            "value": "Environment name:"
           }
         },
         "es": {
@@ -14399,13 +14399,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "容器名称："
+            "value": "运行环境名称："
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "容器名稱："
+            "value": "執行環境名稱："
           }
         }
       }
@@ -14439,7 +14439,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bottle path:"
+            "value": "Environment path:"
           }
         },
         "es": {
@@ -14535,13 +14535,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "容器路径："
+            "value": "运行环境路径："
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "容器路徑："
+            "value": "執行環境路徑："
           }
         }
       }
@@ -14575,7 +14575,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create a new bottle"
+            "value": "Create a new environment"
           }
         },
         "es": {
@@ -14671,13 +14671,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "创建新的容器"
+            "value": "创建新的运行环境"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "建立一個新的容器"
+            "value": "建立一個新的執行環境"
           }
         }
       }
@@ -15585,7 +15585,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kill All Bottles"
+            "value": "Kill All Environments"
           }
         },
         "es": {
@@ -15681,13 +15681,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "停止所有容器"
+            "value": "停止所有运行环境"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "終止所有容器"
+            "value": "終止所有執行環境"
           }
         }
       }
@@ -16109,19 +16109,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Game files, saves and the bottle will stay on this Mac."
+            "value": "The game files, saves and any existing environment will stay on this Mac."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "游戏文件、存档和容器会保留在本机。"
+            "value": "游戏文件、存档和已有的运行环境都会保留在本机。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "遊戲檔案、存檔與容器會保留在本機。"
+            "value": "遊戲檔案、存檔和已有的執行環境都會保留在此 Mac。"
           }
         }
       }
@@ -16989,19 +16989,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Select the game’s main EXE. Saving keeps the same bottle and does not launch the game."
+            "value": "Select the main EXE. This keeps your current settings and won’t launch the game."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择游戏主程序 EXE。保存后会继续使用原容器，不会立即启动。"
+            "value": "选择游戏主程序 EXE，保存后不会立即启动。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "選擇遊戲主程式 EXE。儲存後會繼續使用原容器，不會立即啟動。"
+            "value": "選擇遊戲主程式 EXE，儲存後不會立即啟動。"
           }
         }
       }
@@ -17011,19 +17011,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose a playable EXE that is not already in use by another game in this bottle."
+            "value": "Choose a playable EXE that is not already in use by another game in this environment."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请选择可运行的游戏主程序，且不能与同一容器中的其他游戏重复。"
+            "value": "请选择可运行的游戏主程序，且不能与同一运行环境中的其他游戏重复。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請選擇可執行的遊戲主程式，且不能與同一容器中的其他遊戲重複。"
+            "value": "請選擇可執行的遊戲主程式，且不能與同一執行環境中的其他遊戲重複。"
           }
         }
       }
@@ -17033,19 +17033,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bottle offline"
+            "value": "Environment offline"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "容器不可用"
+            "value": "运行环境不可用"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "容器無法使用"
+            "value": "執行環境無法使用"
           }
         }
       }
@@ -17055,19 +17055,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reconnect the drive and reopen MacBottle, or import the original bottle. The game is still in your library."
+            "value": "Reconnect the drive or import the original environment in Settings. Your game is still in the library."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请重新连接磁盘并重启 MacBottle，或导入原容器。游戏仍保留在游戏库中。"
+            "value": "请重新连接磁盘，或在「设置 → 运行环境」导入原来的环境。游戏仍保留在库里。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請重新連接磁碟並重新啟動 MacBottle，或匯入原容器。遊戲仍保留在遊戲庫中。"
+            "value": "請重新連接磁碟，或在「設定 → 執行環境」匯入原來的環境。遊戲仍保留在遊戲庫。"
           }
         }
       }
@@ -17410,13 +17410,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear all logs in this bottle"
+            "value": "Clear all logs in this environment"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "清空本容器全部日志"
+            "value": "清空本运行环境全部日志"
           }
         }
       }
@@ -18028,7 +18028,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create your first bottle to get started"
+            "value": "Add Your First Game"
           }
         },
         "es": {
@@ -18124,13 +18124,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从创建第一个容器开始"
+            "value": "添加第一款游戏"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "建立你的第一個容器以開始"
+            "value": "加入第一款遊戲"
           }
         }
       }
@@ -18140,13 +18140,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A bottle is an isolated Windows environment. Create one, then install or import a game."
+            "value": "Choose a local game or explore Discover."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "容器是隔离的 Windows 环境。先建一个，再安装或导入游戏。"
+            "value": "选择本地游戏，或前往「发现游戏」下载游戏。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇本機遊戲，或前往「探索遊戲」下載遊戲。"
           }
         }
       }
@@ -18156,19 +18162,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose Games to import or download a game, or open a bottle to manage its programs."
+            "value": "Select My Games or Discover in the sidebar."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择「游戏」添加或下载游戏，也可以打开容器管理程序。"
+            "value": "在侧边栏选择「我的游戏」或「发现游戏」。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "選擇「遊戲」加入或下載遊戲，也可以開啟容器管理程式。"
+            "value": "在側邊欄選擇「我的遊戲」或「探索遊戲」。"
           }
         }
       }
@@ -18218,7 +18224,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import Bottle"
+            "value": "Import Environment"
           }
         },
         "es": {
@@ -18314,13 +18320,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导入容器"
+            "value": "导入运行环境"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "导入容器"
+            "value": "导入執行環境"
           }
         }
       }
@@ -21345,13 +21351,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pin to Home"
+            "value": "Pin to Environment"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "固定到主页"
+            "value": "固定到运行环境"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "釘選至執行環境"
           }
         }
       }
@@ -22487,13 +22499,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pin to Home"
+            "value": "Pin to Environment"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "固定到主页"
+            "value": "固定到运行环境"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "釘選至執行環境"
           }
         }
       }
@@ -22963,7 +22981,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rename bottle"
+            "value": "Rename environment"
           }
         },
         "es": {
@@ -23059,13 +23077,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新命名容器"
+            "value": "重新命名运行环境"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新命名容器"
+            "value": "重新命名執行環境"
           }
         }
       }
@@ -23507,7 +23525,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bottle:"
+            "value": "Environment:"
           }
         },
         "es": {
@@ -23603,13 +23621,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "容器："
+            "value": "运行环境："
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "容器："
+            "value": "執行環境："
           }
         }
       }
@@ -24051,19 +24069,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Defaults for new bottles, the active Wine engine, and updates."
+            "value": "Defaults for new environments, the active Wine engine, and updates."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "新瓶子的默认值、当前 Wine 引擎与更新设置。"
+            "value": "新运行环境的默认值、当前 Wine 引擎与更新设置。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "新瓶子的預設值、目前 Wine 引擎與更新設定。"
+            "value": "新執行環境的預設值、目前 Wine 引擎與更新設定。"
           }
         }
       }
@@ -24233,7 +24251,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Default bottle path:"
+            "value": "Default environment path:"
           }
         },
         "es": {
@@ -24329,13 +24347,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "默认容器路径："
+            "value": "默认运行环境路径："
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "預設容器路徑："
+            "value": "預設執行環境路徑："
           }
         }
       }
@@ -28547,13 +28565,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bottles"
+            "value": "Environments"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "容器"
+            "value": "运行环境"
           }
         }
       }
@@ -28563,13 +28581,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Search bottles"
+            "value": "Search environments"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "搜索容器"
+            "value": "搜索运行环境"
           }
         }
       }
@@ -28685,7 +28703,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bottle Configuration"
+            "value": "Environment Configuration"
           }
         },
         "es": {
@@ -28781,13 +28799,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "容器配置"
+            "value": "运行环境配置"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "容器設定"
+            "value": "執行環境設定"
           }
         }
       }
@@ -30986,13 +31004,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copy into bottle workspace"
+            "value": "Copy into environment workspace"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "复制进 bottle 工作区"
+            "value": "复制进 运行环境 工作区"
           }
         }
       }
@@ -32326,19 +32344,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The game environment differs. Close Steam in this bottle after saving your games, then retry."
+            "value": "The game environment differs. Close Steam in this environment after saving your games, then retry."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "游戏进程的环境与请求不同。保存游戏后，退出此容器中的 Steam 再试。"
+            "value": "游戏进程的环境与请求不同。保存游戏后，退出此运行环境中的 Steam 再试。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "遊戲程序的環境與要求不同。儲存遊戲後，結束此容器中的 Steam 再試。"
+            "value": "遊戲程序的環境與要求不同。儲存遊戲後，結束此執行環境中的 Steam 再試。"
           }
         }
       }
@@ -32964,19 +32982,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uses a separate Windows environment. Dependencies and saves stay in the original bottle."
+            "value": "Uses a separate Windows environment. Dependencies and saves stay in the original environment."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用独立的 Windows 环境，依赖和存档保留在原容器。"
+            "value": "使用独立的 Windows 环境，依赖和存档保留在原运行环境。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用獨立的 Windows 環境，相依項目與存檔保留在原容器。"
+            "value": "使用獨立的 Windows 環境，相依項目與存檔保留在原執行環境。"
           }
         }
       }
@@ -33250,19 +33268,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Close the running program before switching this bottle’s renderer or engine."
+            "value": "Close the running program before switching this environment’s renderer or engine."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请先关闭容器中正在运行的程序，再切换渲染器或引擎。"
+            "value": "请先关闭运行环境中正在运行的程序，再切换渲染器或引擎。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請先關閉容器中正在執行的程式，再切換算繪器或引擎。"
+            "value": "請先關閉執行環境中正在執行的程式，再切換算繪器或引擎。"
           }
         }
       }
@@ -33294,19 +33312,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use bottle launch policy"
+            "value": "Use environment launch policy"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "跟随容器的启动设置"
+            "value": "跟随运行环境的启动设置"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用容器的啟動設定"
+            "value": "使用執行環境的啟動設定"
           }
         }
       }
@@ -35516,19 +35534,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete all logs in this bottle?"
+            "value": "Delete all logs in this environment?"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删除此容器内的所有运行日志？"
+            "value": "删除此运行环境内的所有运行日志？"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "刪除此容器內的所有執行記錄？"
+            "value": "刪除此執行環境內的所有執行記錄？"
           }
         }
       }
@@ -35538,19 +35556,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create or reconnect a bottle to open this file."
+            "value": "Create or reconnect an environment to open this file."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请创建容器或重新连接已有容器，再打开此文件。"
+            "value": "请创建运行环境或重新连接已有运行环境，再打开此文件。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請建立容器或重新連接現有容器，再開啟此檔案。"
+            "value": "請建立執行環境或重新連接現有執行環境，再開啟此檔案。"
           }
         }
       }
@@ -35582,19 +35600,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No matching bottles"
+            "value": "No matching environments"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有匹配的容器"
+            "value": "没有匹配的运行环境"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "沒有符合的容器"
+            "value": "沒有符合的執行環境"
           }
         }
       }
@@ -35925,6 +35943,930 @@
           "stringUnit": {
             "state": "translated",
             "value": "執行狀態"
+          }
+        }
+      }
+    },
+    "games.details": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Game Details"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏详情"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遊戲詳情"
+          }
+        }
+      }
+    },
+    "games.preferences": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Game Settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遊戲設定"
+          }
+        }
+      }
+    },
+    "games.prepare": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prepare for Offline Play"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "准备离线游玩"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "準備離線遊玩"
+          }
+        }
+      }
+    },
+    "env.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Environments"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行环境"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行環境"
+          }
+        }
+      }
+    },
+    "env.onFirstPlay": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An environment will be created on first play."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "首次启动时自动创建运行环境"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "首次啟動時自動建立執行環境"
+          }
+        }
+      }
+    },
+    "env.prepared": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Environment ready. Start the game once before going offline to check for any extra requirements."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行环境已准备好。建议断网前先启动一次，确认游戏本身不需要额外下载。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行環境已就緒。建議離線前先啟動一次，確認遊戲本身不需要額外下載。"
+          }
+        }
+      }
+    },
+    "env.reset": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a Fresh Environment"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重建运行环境"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重建執行環境"
+          }
+        }
+      }
+    },
+    "env.resetHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only this game will switch. Your previous environment and saves will stay in place. Switch back to access them."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只为这款游戏创建新环境。原环境和里面的存档都会保留，切回原环境即可继续使用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只為這款遊戲建立新環境。原環境和其中的存檔都會保留，切回原環境即可繼續使用。"
+          }
+        }
+      }
+    },
+    "env.switch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch Environment"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换环境"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切換環境"
+          }
+        }
+      }
+    },
+    "env.switchHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Games in this environment share Windows settings and dependencies. Saves in your previous environment will stay there."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共用此环境的游戏会共享 Windows 设置和依赖。原环境里的存档会留在原处。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共用此環境的遊戲會共享 Windows 設定和相依項目。原環境中的存檔會留在原處。"
+          }
+        }
+      }
+    },
+    "env.restore": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch Back to Previous Environment"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切回上一个环境"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切回上一個環境"
+          }
+        }
+      }
+    },
+    "env.reuse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use an Existing Environment"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用已有环境"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用已有環境"
+          }
+        }
+      }
+    },
+    "env.shared": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other games also use this environment. Changes to Windows settings affect all of them."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多款游戏共用此环境。修改 Windows 设置会影响这些游戏。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多款遊戲共用此環境。修改 Windows 設定會影響這些遊戲。"
+          }
+        }
+      }
+    },
+    "env.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No environments yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有运行环境"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有執行環境"
+          }
+        }
+      }
+    },
+    "env.advanced": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage Environments"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理运行环境"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理執行環境"
+          }
+        }
+      }
+    },
+    "env.advancedHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Games create their own environments automatically. Use the context menu to rename or export one. Linked environments are protected from removal and moves."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏默认自动创建独立环境。右键可重命名或导出。仍有关联游戏的环境无法移除或移动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遊戲預設自動建立獨立環境。按右鍵可重新命名或匯出。仍有關聯遊戲的環境無法移除或移動。"
+          }
+        }
+      }
+    },
+    "env.importHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose an existing MacBottle folder containing Metadata.plist and drive_c."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择含有 Metadata.plist 和 drive_c 的 MacBottle 运行环境目录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇包含 Metadata.plist 和 drive_c 的 MacBottle 執行環境目錄。"
+          }
+        }
+      }
+    },
+    "env.busy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close games and wait for preparation to finish before trying again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先退出正在运行的游戏，等待准备工作完成后再试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先結束執行中的遊戲，等待準備工作完成後再試。"
+          }
+        }
+      }
+    },
+    "env.protected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This environment is in use, linked to a game or unavailable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个环境仍在使用、有关联游戏或当前不可用，无法移动或移除。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此環境仍在使用、有關聯遊戲或目前無法使用，無法移動或移除。"
+          }
+        }
+      }
+    },
+    "activity.logs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run Logs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行記錄"
+          }
+        }
+      }
+    },
+    "activity.processes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Processes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进程"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "程序"
+          }
+        }
+      }
+    },
+    "downloads.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载管理"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下載管理"
+          }
+        }
+      }
+    },
+    "downloads.active": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Progress"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下載"
+          }
+        }
+      }
+    },
+    "downloads.history": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载记录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下載記錄"
+          }
+        }
+      }
+    },
+    "downloads.clear": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear History"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空记录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除記錄"
+          }
+        }
+      }
+    },
+    "downloads.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No downloads yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有下载任务"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有下載項目"
+          }
+        }
+      }
+    },
+    "downloads.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a game in Discover. You can keep browsing during the download."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在「发现游戏」里选择游戏，下载时可以继续浏览。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在「探索遊戲」裡選擇遊戲，下載時可以繼續瀏覽。"
+          }
+        }
+      }
+    },
+    "downloads.waiting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待下载"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待下載"
+          }
+        }
+      }
+    },
+    "downloads.completed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloaded"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已下载"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已下載"
+          }
+        }
+      }
+    },
+    "downloads.cancelled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelled"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消"
+          }
+        }
+      }
+    },
+    "downloads.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download failed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载失败"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下載失敗"
+          }
+        }
+      }
+    },
+    "downloads.interrupted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interrupted when the app closed. Retry to start over."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次退出时下载中断。重试会重新下载。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次結束時下載中斷。重試會重新下載。"
+          }
+        }
+      }
+    },
+    "storage.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存储"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存空間"
+          }
+        }
+      }
+    },
+    "storage.packages": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removable game files"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可卸载的游戏文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可解除安裝的遊戲檔案"
+          }
+        }
+      }
+    },
+    "storage.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sizes include extracted game files only. Original folders, shared files and environments are kept separately."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅统计可独立卸载的解压文件大小。原始目录、共享文件和运行环境不计入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅計算可獨立解除安裝的解壓縮檔案大小。原始目錄、共用檔案和執行環境不計入。"
+          }
+        }
+      }
+    },
+    "storage.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add or download a game to see its files here."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加或下载游戏后，可在这里管理文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入或下載遊戲後，可在此管理檔案。"
+          }
+        }
+      }
+    },
+    "storage.external": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original files"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原始文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原始檔案"
+          }
+        }
+      }
+    },
+    "storage.protected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受保护"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受保護"
+          }
+        }
+      }
+    },
+    "storage.uninstall": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstall"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "卸载游戏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解除安裝"
+          }
+        }
+      }
+    },
+    "storage.confirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The extracted game folder will move to Trash, including any saves inside it. Back up those saves first. Your environment, original ZIP and saves elsewhere will stay in place."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解压目录将移到废纸篓，里面的存档也会一起移动，请先备份。原始 ZIP、运行环境和其他位置的存档会保留。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解壓縮目錄將移到垃圾桶，其中的存檔也會一起移動，請先備份。原始 ZIP、執行環境和其他位置的存檔會保留。"
+          }
+        }
+      }
+    },
+    "storage.inUse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another environment or pinned program uses this folder."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他运行环境或固定程序仍在使用此目录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他執行環境或釘選程式仍在使用此目錄。"
+          }
+        }
+      }
+    },
+    "env.previous": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous environment"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一个环境"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一個環境"
           }
         }
       }

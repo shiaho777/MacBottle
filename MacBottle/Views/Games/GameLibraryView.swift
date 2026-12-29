@@ -70,6 +70,7 @@ struct GameLibraryView: View {
     @AppStorage("gameLibrary.catalogSort") private var catalogOrder = CatalogOrder.featured
     @State private var catalog: GameCatalog?
     @State private var installed: [LibraryGame] = []
+    @State private var detailID: String?
     @State private var query = ""
     @State private var genre: GameGenre?
     @State private var favoritesOnly = false
@@ -153,6 +154,15 @@ struct GameLibraryView: View {
         }
         .background(AppBackground())
         .navigationTitle("library.title")
+        .navigationDestination(item: $detailID) { id in
+            if let item = installed.first(where: { $0.id == id }) {
+                GameInfoView(item: item, source: catalog?.games.first { $0.represents(item.game) },
+                             play: { play(item, available: item.game.environmentAvailable) },
+                             choose: { chooseFile(item) },
+                             favorite: { edit(item, favorite: !item.game.isFavorite) },
+                             openEnvironment: { openBottle(item.game.bottleURL) })
+            }
+        }
         .searchable(text: $query, placement: .toolbar, prompt: "library.search")
         .task {
             do {
@@ -305,11 +315,14 @@ struct GameLibraryView: View {
         }
     }
 
+}
+
+extension GameLibraryView {
     private func installedCard(_ item: LibraryGame) -> some View {
         let game = item.game
         let ready = item.playableFile != nil
         let source = catalog?.games.first { $0.represents(game) }
-        let available = BottleVM.shared.bottles.contains { $0.url == game.bottleURL && $0.isAvailable }
+        let available = game.environmentAvailable
         let cover = source.flatMap { GameCoverImage(game: $0) }
         let hint: LocalizedStringKey = available ? (ready ? "open.run" : "open.locate") : "games.bottleHint"
         return VStack(spacing: 10) {
@@ -340,7 +353,7 @@ struct GameLibraryView: View {
                 .accessibilityHidden(true)
             }
             HStack(spacing: 8) {
-                Button { play(item, available: available) } label: {
+                Button { detailID = item.id } label: {
                     HStack(spacing: 12) {
                         if listView {
                             if let cover {
@@ -355,8 +368,12 @@ struct GameLibraryView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(BounceButtonStyle(.card))
-                .help(hint)
-                .accessibilityHint(hint)
+                .help("games.details")
+                .accessibilityHint("games.details")
+                if listView {
+                    Button { play(item, available: available) } label: { Image(systemName: "play.fill") }
+                        .buttonStyle(BounceButtonStyle(.icon)).help(hint)
+                }
                 gameControls(item)
             }
             .padding(.horizontal, listView ? 4 : 7)
@@ -371,8 +388,8 @@ struct GameLibraryView: View {
         let game = item.game
         if !available {
             opener.error = String(localized: "games.bottleHint")
-        } else if let file = item.playableFile {
-            opener.open(file, in: game.bottleURL, installed: game)
+        } else if item.playableFile != nil {
+            opener.playWhenAvailable(game)
         } else if game.mainExe == nil {
             opener.open(game.bottleURL, in: game.bottleURL, installed: game)
         } else {
@@ -389,6 +406,8 @@ struct GameLibraryView: View {
                     Text("games.bottleUnavailable").foregroundStyle(.orange)
                 } else if item.playableFile == nil {
                     Text("open.locate").foregroundStyle(.orange)
+                } else if item.game.needsEnvironment {
+                    Text("env.onFirstPlay")
                 } else if let date = item.lastLaunch {
                     Text(verbatim: date.formatted(.relative(presentation: .named)))
                 } else {
@@ -428,7 +447,12 @@ struct GameLibraryView: View {
 
     @ViewBuilder private func actions(_ item: LibraryGame) -> some View {
         let game = item.game
+        Button("games.details", systemImage: "info.circle") { detailID = item.id }
         if let file = item.playableFile {
+            Button("games.prepare", systemImage: "checkmark.icloud") {
+                opener.playWhenAvailable(game, prepare: true)
+            }
+            .disabled(!game.environmentAvailable)
             Button("open.advanced", systemImage: "slider.horizontal.3") {
                 opener.open(file, in: game.bottleURL, review: true, installed: game)
             }
@@ -441,7 +465,9 @@ struct GameLibraryView: View {
             renaming = item
         }
         Button("games.changeEntry", systemImage: "doc.badge.gearshape") { chooseFile(item) }
-        Button("library.openBottle", systemImage: "shippingbox") { openBottle(game.bottleURL) }
+        if !game.needsEnvironment {
+            Button("library.openBottle", systemImage: "gearshape") { openBottle(game.bottleURL) }
+        }
         if let url = game.installerURL {
             Button("open.reinstall") { opener.open(url, in: game.bottleURL, review: true) }
         }
@@ -576,16 +602,15 @@ struct GameLibraryView: View {
     }
 
     private func reload() async {
-        let registered = Set(BottleVM.shared.bottlesList.paths)
         let names = Dictionary(BottleVM.shared.bottles.map { ($0.url, $0.settings.name) },
                                uniquingKeysWith: { first, _ in first })
         let items = await Task.detached(priority: .userInitiated) {
             let store = InstalledGameRegistry.shared
-            store.reconcileExistingBottles(keeping: registered)
             return store.all().map { LibraryGame($0, bottleName: names[$0.bottleURL]) }
         }.value
         guard !Task.isCancelled else { return }
         installed = items
+        if let detailID, !items.contains(where: { $0.id == detailID }) { self.detailID = nil }
         if items.isEmpty { favoritesOnly = false }
     }
 

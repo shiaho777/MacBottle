@@ -2,8 +2,6 @@ import hashlib
 import json
 from pathlib import Path
 import runpy
-import subprocess
-import sys
 import tempfile
 import unittest
 
@@ -103,25 +101,6 @@ class RuntimeTests(unittest.TestCase):
             for bad in [dict(pressure=2), dict(estimatedAvailableMiB=256), dict(swapouts=1)]:
                 with self.assertRaises(RuntimeError):
                     check(dict(sample, **bad), sample)
-
-    def test_import_umu_preserves_ambiguity_and_never_overwrites(self):
-        source = self.root / "input.csv"
-        source.write_text("STORE,CODENAME,UMU_ID,TITLE\n"
-                          "egs,ginger,umu-1091500,Game\n"
-                          "gog,123,umu-1091500,Conflict A\n"
-                          "gog,123,umu-292030,Conflict B\n"
-                          "gog,../file,umu-1091500,Invalid\n")
-        script = ROOT.parent / "import-umu.py"
-        output = self.root / "output.json"
-        args = [sys.executable, script, source, output]
-        subprocess.run(args, check=True)
-        rows = json.loads(output.read_text())["candidates"]
-        self.assertEqual([r["ambiguous"] for r in rows], [False, True, True])
-        self.assertNotEqual(subprocess.run(args, stderr=subprocess.PIPE).returncode, 0)
-        linked = self.root / "linked.json"
-        subprocess.run([sys.executable, script, source, linked, "--linked"], check=True)
-        products = json.loads(linked.read_text())["products"]
-        self.assertEqual(products, {"egs.ginger": "umu-1091500", "steam.1091500": "umu-1091500"})
 
 
 if __name__ == "__main__":

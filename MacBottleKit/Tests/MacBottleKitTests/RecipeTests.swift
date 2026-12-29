@@ -322,28 +322,24 @@ extension RecipeTests {
         XCTAssertFalse(RecipeValidator.errors(for: invalid).isEmpty)
     }
 
-    func testOfflineIdentitySeparatesRelatedAmbiguousAndBenchmark() throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let recipes = Array(RecipeStore.shared.loadAll().values)
-        let game = root.appending(path: "Cyberpunk2077.exe")
-        try Data([1]).write(to: game)
-        XCTAssertEqual(GameIdentity.identify(game, recipes: recipes).first?.evidence, .executable)
-        let benchmark = root.appending(path: "b1_benchmark.exe")
-        try Data([2]).write(to: benchmark)
-        XCTAssertEqual(GameIdentity.identify(benchmark, recipes: recipes).map(\.recipe.id), ["steam.3132990"])
-        for identifier in ["1423049311", "1207658930"] {
-            let path = root.appending(path: "goggame-\(identifier).info")
-            try JSONEncoder().encode(["gameId": identifier]).write(to: path)
-            let matches = GameIdentity.identify(game, recipes: recipes)
-            if identifier == "1423049311" {
-                XCTAssertEqual(matches.first?.evidence, .related)
-                XCTAssertEqual(matches.first?.umuID, "umu-1091500")
-                XCTAssertEqual(matches.first?.recipe.id, "steam.1091500")
-            } else {
-                XCTAssertTrue(matches.isEmpty)
-            }
-        }
+    func testCacheRoundTripsRecipes() throws {
+        let temp = FileManager.default.temporaryDirectory
+            .appending(path: "macbottle-cache-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: temp) }
+
+        let cache = RecipeCache(root: temp)
+        let recipe = Recipe(
+            id: "steam.9999", title: "TestGame",
+            dxVersion: .d3d11, minMacOS: "14.0",
+            renderer: .d3dmetal, compatibility: .gold
+        )
+        try cache.storeRecipe(recipe)
+
+        XCTAssertEqual(cache.loadRecipe(id: "steam.9999")?.title, "TestGame")
+        XCTAssertEqual(cache.loadAll().count, 1)
+
+        try cache.removeRecipe(id: "steam.9999")
+        XCTAssertNil(cache.loadRecipe(id: "steam.9999"))
+        XCTAssertTrue(cache.loadAll().isEmpty)
     }
 }

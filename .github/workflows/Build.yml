@@ -16,7 +16,6 @@ on:
       - '**/*.md'
       - 'docs/**'
       - '.github/ISSUE_TEMPLATE/**'
-      - 'MacBottleKit/Sources/MacBottleKit/Recipes/_index.json'
       - 'engine-manifest.json'
   push:
     branches: [main]
@@ -24,7 +23,6 @@ on:
       - '**/*.md'
       - 'docs/**'
       - '.github/ISSUE_TEMPLATE/**'
-      - 'MacBottleKit/Sources/MacBottleKit/Recipes/_index.json'
       - 'engine-manifest.json'
   workflow_dispatch:
 

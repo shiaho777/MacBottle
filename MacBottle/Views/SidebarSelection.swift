@@ -21,6 +21,7 @@ import SwiftUI
 enum SidebarSelection: Hashable {
     case discover
     case library
+    case downloads
     case activity
     case bottle(URL)
 }

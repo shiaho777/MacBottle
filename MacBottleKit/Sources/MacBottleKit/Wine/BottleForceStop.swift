@@ -163,7 +163,7 @@ public enum BottleForceStop {
         }
     }
 
-    static func inUse(_ bottle: Bottle) -> Bool {
+    public static func inUse(_ bottle: Bottle) -> Bool {
         BottleProcessRegistry.shared.registeredProcesses(for: bottle).contains(where: { $0.isRunning })
             || !hostPIDs(matchingPrefix: bottle.url.standardizedFileURL.path).isEmpty
     }

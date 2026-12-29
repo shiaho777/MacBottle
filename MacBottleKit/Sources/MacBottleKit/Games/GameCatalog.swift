@@ -132,7 +132,7 @@ public struct GameCatalog: Codable, Equatable, Sendable {
     static let source = "https://raw.githubusercontent.com/shiaho777/MacBottle/main/" +
         "MacBottleKit/Sources/MacBottleKit/Games/catalog.json"
 
-    static var root: URL {
+    public static var root: URL {
         URL.applicationSupportDirectory.appending(path: Bundle.macBottleBundleIdentifier)
             .appending(path: "Games", directoryHint: .isDirectory)
     }

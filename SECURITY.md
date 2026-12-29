@@ -7,51 +7,35 @@ on this repository. Do not open a public issue for a vulnerability that
 could be exploited before a fix ships.
 
 Please include the affected version, macOS version, steps to reproduce,
-and whether the issue is in the app, MacBottleKit, a recipe, or the engine
-download path.
+and whether the issue is in the app, MacBottleKit, a game import, the catalog,
+legacy settings or an engine download. Remove personal paths and credentials
+from logs before sharing them.
 
-## Trust model (current)
+## Running games
 
-MacBottle runs untrusted Windows binaries inside a Wine prefix. That is
-the product; a compromised game or installer is outside the app's
-sandbox and can read anything the user can read. There is no VM boundary.
+A Wine bottle separates Windows settings and installed components. It provides no virtual machine or sandbox boundary. A Windows program can access files available to the user running MacBottle. Choose game and engine sources you trust.
 
-The app itself is **not sandboxed**. The hardened runtime is enabled and
-the `allow-unsigned-executable-memory` entitlement is required for Wine's
-JIT; camera and microphone entitlements are not requested.
+The app target runs outside the App Sandbox. The distribution configuration uses the hardened runtime with `allow-unsigned-executable-memory` for Wine. The [app entitlements](MacBottle/MacBottle.entitlements) also declare Apple Events automation, camera and audio input. The [Xcode project](MacBottle.xcodeproj/project.pbxproj) supplies usage descriptions for these requests. Declaring a capability does not indicate that a particular program has used it. Local Debug builds can have different signing and runtime settings.
 
-### Recipes
+### Game catalog and local imports
 
-Remote recipes are fetched from the repository's raw CDN, and each
-manifest entry carries a SHA-256 digest that is verified before decoding.
-The manifest is served from the same origin as the files it describes, so
-this detects corruption and cache poisoning but **not** a full repository
-compromise. A signed manifest is not implemented yet.
+The bundled [catalog](MacBottleKit/Sources/MacBottleKit/Games/catalog.json) describes public Windows ZIPs. A manual refresh retrieves metadata and covers from GitHub. The [catalog loader](MacBottleKit/Sources/MacBottleKit/Games/GameCatalog.swift) checks the schema and revision. The catalog has no independent signature. Anyone who can replace the catalog could also change its download URLs and digests.
 
-Recipes are data, not code. They can set environment variables, run
-winetricks verbs, and write registry values, so a malicious recipe still
-has meaningful influence over a bottle. Review recipe changes in the diff
-sheet before accepting them.
+For a catalog download, [GamePackage](MacBottleKit/Sources/MacBottleKit/Games/GamePackage.swift) compares the ZIP size and SHA-256 with the catalog, then checks the declared executable. Local ZIP imports use the digest to recognize repeat imports. They have no publisher digest supplied by the catalog. Both paths apply archive limits and reject symlinks, unsafe paths and duplicate names. These checks do not establish whether an executable is safe to run.
+
+### Legacy settings
+
+[Saved profiles](docs/RECIPE_AUTHORING.md) can influence Wine settings, registry entries and Winetricks components. They are separate from the download catalog. Existing associations appear under **Saved game settings** in the program view.
 
 ### Engine archives
 
-`EngineDownloadService` verifies the archive is a readable tar.gz and
-records its SHA-256 on first use. Later downloads must match that digest
-or the user is asked to accept the change explicitly. This is
-trust-on-first-use, not cryptographic provenance: the first download
-relies on HTTPS and the upstream host. A signed release manifest with a
-project-held key is the next step and is tracked on the engine track.
+The [engine manifest](docs/ENGINE_DISTRIBUTION.md) has a separate signing and verification process. The app verifies the manifest with its embedded public key. The setup assistant can also use a fallback digest compiled into the app. [EngineDownloadService](MacBottleKit/Sources/MacBottleKit/WineEngine/EngineDownloadService.swift) checks a supplied digest before accepting an archive.
 
-`Tar.untar` rejects absolute paths and `..` entries, extracts into
-staging, resolves every entry with `realpath(3)` to reject symlink
-escapes, and swaps top-level items into place with rollback.
+Older download paths without a supplied digest record the first observed digest and require explicit acceptance of a changed archive. That first-use record cannot authenticate a publisher. A locally imported engine also requires a trusted source.
 
-### Credentials
+### Local game data
 
-Steam credentials are written to a `0600` script file in the temporary
-directory for the duration of a `steamcmd` run and removed afterwards.
-They are not stored in the app's preferences. A crash can leave the
-script behind; the file is not encrypted at rest.
+MacBottle has no store login or store client installer. Download history stays on the Mac. Removing a library entry keeps the files. Uninstalling an eligible extracted package moves its directory to Trash, including any saves inside. Back up those saves first. Games that share a Wine environment also share registry and runtime changes.
 
 ## Supported versions
 

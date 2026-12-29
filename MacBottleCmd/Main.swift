@@ -149,7 +149,7 @@ extension MacBottle {
     }
 
     struct Delete: AsyncParsableCommand {
-        static let configuration = CommandConfiguration(abstract: "Delete an existing bottle from disk.")
+        static let configuration = CommandConfiguration(abstract: "Move an unused environment to Trash.")
 
         @Argument var name: String
 
@@ -157,16 +157,15 @@ extension MacBottle {
             var bottlesList = BottleData()
             let bottles = bottlesList.loadBottles()
 
-            // Should ask for confirmation
             let bottleToRemove = bottles.first(where: { $0.settings.name == name })
             if let bottleToRemove = bottleToRemove {
-                bottlesList.paths.removeAll(where: { $0 == bottleToRemove.url })
-                do {
-                    try FileManager.default.removeItem(at: bottleToRemove.url)
-                    print("Deleted \"\(name)\".")
-                } catch {
-                    print(error)
+                guard GameStorage.canDetach(bottleToRemove, registered: bottlesList.paths),
+                      GameStorage.isEnvironment(bottleToRemove.url) else {
+                    throw ValidationError("This environment is in use, linked to a game or unavailable.")
                 }
+                try FileManager.default.trashItem(at: bottleToRemove.url, resultingItemURL: nil)
+                bottlesList.paths.removeAll(where: { $0 == bottleToRemove.url })
+                print("Moved \"\(name)\" to Trash.")
             } else {
                 throw ValidationError("No bottle called \"\(name)\" found.")
             }
@@ -185,6 +184,9 @@ extension MacBottle {
 
             let bottleToRemove = bottles.first(where: { $0.settings.name == name })
             if let bottleToRemove = bottleToRemove {
+                guard GameStorage.canDetach(bottleToRemove, registered: bottlesList.paths) else {
+                    throw ValidationError("This environment is in use or linked to a game.")
+                }
                 bottlesList.paths.removeAll(where: { $0 == bottleToRemove.url })
                 print("Removed \"\(name)\".")
             } else {

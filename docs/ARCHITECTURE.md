@@ -1,47 +1,67 @@
 # MacBottle Architecture
 
-This document describes how MacBottle is organized, what each module owns,
-and where a contributor should start reading.
+[Game library](#game-library) · [Launch sequence](#from-selection-to-launch) · [Engines](#wine-engine-abstraction) · [Renderers](#renderer-routing) · [Runtime measurements](#frame-measurements) · [Tests](#testing)
+
+| When working on… | Start in… |
+| --- | --- |
+| List, search, favorites, game details | [MacBottle/Views/Games](../MacBottle/Views/Games) |
+| Opening files, ZIPs and installers | [FileOpenView](../MacBottle/Views/FileOpenView.swift) and [GameEntry](../MacBottleKit/Sources/MacBottleKit/NativeBridge/InstallerStaging.swift) |
+| Catalog, covers, download validation, saved games | [MacBottleKit/Sources/MacBottleKit/Games](../MacBottleKit/Sources/MacBottleKit/Games) |
+| Bottle selection and creation | [BottleVM](../MacBottle/View%20Models/BottleVM.swift) |
+| Program execution and results | [Program](../MacBottleKit/Sources/MacBottleKit/Extensions/Program+Extensions.swift), [LaunchEnginePolicy](../MacBottleKit/Sources/MacBottleKit/WineEngine/LaunchEnginePolicy.swift) and [ProgramRunFinalizer](../MacBottleKit/Sources/MacBottleKit/Wine/ProgramRunFinalizer.swift) |
+| Terminal launches and Finder thumbnails | [MacBottleCmd](../MacBottleCmd) and [MacBottleThumbnail](../MacBottleThumbnail) |
 
 ## Game library
 
-MacBottle builds on Whisky. The SwiftUI app lives in `MacBottle/` and shares the SwiftPM library `MacBottleKit/` with `MacBottleCmd/`. `MacBottleThumbnail/` handles Finder previews.
+**Discover Games** reads a bundled catalog and uses a newer valid cached revision when one exists. **My Games** reads the local registry. The list of available downloads excludes matching library IDs and ZIP digests. A title can therefore disappear from Discover as soon as the user imports a matching local archive.
 
-The game library has two independent data sources.
+```mermaid
+flowchart TD
+    A["Local folder or EXE"] --> B["Find the launch file"]
+    C["Local ZIP"] --> D["Validate and extract ZIP"]
+    E["Discover Games"] --> F["Fetch publisher ZIP and check size and SHA-256"]
+    F --> D
+    D --> B
+    B --> J["My Games"]
+    H["EXE or MSI installer"] --> I["Run installer in a bottle and locate the installed EXE"]
+    I --> J
+    J --> G["First play or Prepare for Offline Play"]
+    G --> K["Reuse a linked environment or create a private one"]
+    K --> L["Check runtime dependencies"]
+    L --> M["Play the EXE or finish offline preparation"]
+```
 
-- **My Games** reads local records through `Games/InstalledGameRegistry.swift` in MacBottleKit. Each record identifies the game, its bottle and its executable. ZIP imports also save an archive digest. The persisted ID retains the old JSON key so existing collections remain readable.
-- **Discover Games** reads `Games/catalog.json` from the SwiftPM bundle and checks for a newer cached revision. Cover images ship in `Games/Covers/`. A manual refresh fetches the catalog from the same path on GitHub and checks missing or updated covers against their SHA-256 values. The app keeps verified replacements in Application Support. No catalog lookup is required to start an installed game. The [catalog guide](GAME_CATALOG.md) describes how to maintain the sources.
+### Files on disk
+
+The app uses `~/Library/Application Support/app.macbottle.MacBottle/` for the following data. The CLI and other targets may have different bundle identifiers.
+
+| Path relative to the app directory | Owner and lifecycle |
+| --- | --- |
+| `installed-games.json` | [InstalledGameRegistry](../MacBottleKit/Sources/MacBottleKit/Games/InstalledGameRegistry.swift) stores a stable game ID, the selected EXE, favorites, package metadata and environment links. A pending record reserves a URL without creating a Wine prefix. Older records retain their original paths. |
+| `Games/downloads.json` | [DownloadCenter](../MacBottle/Views/Games/GameInstaller.swift) stores queue history. On restart unfinished jobs become interrupted. A retry uses the current catalog. |
+| `Games/<UUID>/` | [GamePackage](../MacBottleKit/Sources/MacBottleKit/Games/GamePackage.swift) extracts local and downloaded ZIPs here. The app keeps the folder after registration. Local folders and EXEs stay at their original paths. |
+| `Games/catalog.json` | [GameCatalog](../MacBottleKit/Sources/MacBottleKit/Games/GameCatalog.swift) writes a validated, newer revision after a manual refresh. The bundled catalog remains available. |
+| `Games/Covers/` | Verified cover updates are cached by digest and filename. The app can fall back to a bundled image. |
+
+The [catalog](GAME_CATALOG.md#maintaining-the-game-catalog) describes downloads. It cannot supply shell commands, registry edits or environment variables. Launching a saved game requires its files, bottle and runtime. It does not require a catalog refresh.
 
 ## From selection to launch
 
-1. `Views/Games/GameLibraryView.swift` lists local games and available downloads. The library keeps aliases and favorites in the local registry, reads the last launch date from each program’s saved settings and filters catalog metadata offline. `GameOpener` routes the file picker, Finder, drag and drop, or a selected catalog item to `FileOpenView`.
-2. `GameEntry.discover` examines local files in place. For a ZIP, `GamePackage` extracts into a private directory, checks the archive and scans for Windows executables. Catalog downloads also require the declared byte count, SHA-256 and exact game EXE. A user can select an entry for a local archive.
-3. `BottleVM` finds or creates the Wine prefix. The app registers the chosen program and retains extracted files when registration succeeds. Cancelling before registration discards the temporary import.
-4. The program runs through `Program.launchWithProgress`, `LaunchEnginePolicy` and `Wine.runProgram`. The catalog cannot provide shell commands, environment variables or registry edits. Existing installations can continue using saved runtime settings.
-5. `ProgramRunFinalizer` stores runtime observations and results. Eligible, matching runs inform the next automatic selection.
+1. `GameOpener` handles Finder, drag and drop, the file picker and the download confirmation sheet. `DownloadCenter` accepts up to two concurrent downloads and deduplicates by catalog ID and ZIP digest. A completed download enters My Games before any setup prompt.
+2. `GameEntry.discover` finds candidates. Local archives let users select the entry. Publisher downloads must contain the declared EXE at the exact relative path. Cancelling an unregistered extraction discards the temporary files.
+3. `BottleVM` prepares the Wine prefix at first play, offline preparation or installation. A pending installer can be saved before the installed executable is known. On completion the app looks for the installed game, with a manual EXE picker as a fallback.
+4. `Program.launchWithProgress`, `LaunchEnginePolicy` and `Wine.runProgram` use the selected executable and bottle. Offline preparation shares the Wine boot and dependency checks and leaves the game closed.
+5. Switching a portable game to a fresh environment keeps its original prefix. The registry changes the binding after successful preparation and retains the previous URL for switching back. Shared settings and saves remain in the original prefix.
+6. Removing a listing leaves files on disk. Storage offers a separate uninstall action for app-managed ZIP extractions. It checks directory ownership and references, moves the folder to Trash and rolls the move back if the registry write fails.
+5. `ProgramRunFinalizer` records the result. Eligible matching runs inform future automatic selection. The library reads the last launch date from program settings.
 
 ## Earlier installations
 
-The original `Recipe/`, `Recipes/` and platform support code remain for compatibility with saved programs and launch records. The Games screen does not present those settings as downloads. New imports do not search for a store ID or provision a store client. See the [legacy file reference](RECIPE_AUTHORING.md) when maintaining old records.
+The original `Recipe/` and `Recipes/` directories remain for saved programs and launch records. Old profile IDs resolve locally. The only catalog update is the user-initiated game list refresh. The Games screen does not present those settings as downloads. New imports do not search for a store ID or provision a store client. See the [legacy file reference](RECIPE_AUTHORING.md) when maintaining old records.
 
 ## Wine engine abstraction
 
-The `WineEngine` protocol under `MacBottleKit/Sources/MacBottleKit/WineEngine/`
-isolates everything about "which Wine build this install uses" into a single
-type. Today two concrete implementations ship — `CrossOverEngine` (the
-Whisky/CrossOver-derived packaging) and `LocalPathEngine` (a locally
-installed engine root, used for the D3DMetal path) — and the reason to keep
-the abstraction is that:
-
-- It turns a future engine swap into a one-line change
-  (`WineEngineRegistry.shared.setCurrent(...)`) rather than a repo-wide
-  find-and-replace.
-- Tests substitute a `FakeEngine` pointing at the system temp directory,
-  which makes it safe to exercise the engine-dependent paths without
-  touching the user's real install.
-- It separates the GPL-clean, MacBottle-authored interface from the
-  CrossOver-derived binary distribution, which is useful if the project ever
-  ships a pure upstream Wine variant with different licensing.
+The [WineEngine protocol](../MacBottleKit/Sources/MacBottleKit/WineEngine/WineEngine.swift) isolates engine selection and installation details. `CrossOverEngine` handles the inherited Whisky/CrossOver layout. `LocalPathEngine` points to a local engine root, including packages installed from the signed manifest. Tests can substitute a temporary engine without touching the user's install.
 
 A program's explicit engine selection takes precedence over the bottle policy.
 For automatic launches, `LaunchEnginePolicy` uses the bottle pin, recipe,
@@ -94,32 +114,13 @@ loader. `DXVKGameConf` writes its per-game config under Application
 Support and passes it via `DXVK_CONFIG_FILE`; the game directory is never
 modified, and a user-authored `<exe>.conf` still wins on DXVK's
 documented precedence. `RecipeValidator` rejects contradictory
-`dx_version`/`renderer` pairs at load and sync time.
+`dx_version`/`renderer` pairs when loading profiles.
 
 ### Engine distribution integrity
 
-`EngineDownloadService` downloads through `ChunkedDownloader` (resumable,
-bounded parts, streaming SHA-256), verifies the archive is a readable
-tar.gz, and consults `EngineArchiveTrustStore` before replacing a
-known-good archive. The trust store is trust-on-first-use: it cannot
-authenticate the first download, but it turns every later silent
-replacement into an explicit user decision. `Tar.untar` extracts into
-staging, rejects `..`/absolute entries, resolves every path with
-`realpath(3)` to catch symlink escapes, and swaps top-level items into
-place with rollback. Download URLs and digests come from
-`engine-manifest.json`, which is Ed25519-signed and verified against
-`MBEngineManifestPublicKey` before use; an unsigned or tampered manifest
-falls back to the digest compiled into the binary (see
-`docs/ENGINE_DISTRIBUTION.md`).
+The [signed engine catalog](ENGINE_DISTRIBUTION.md) supplies archive URLs and expected digests. `EngineDownloadService` compares a pinned digest with the downloaded file before installation. For legacy downloads without an expected digest, `EngineArchiveTrustStore` records the first digest and flags later changes. These paths have different trust guarantees.
 
-The archived upstream feed (`https://data.getwhisky.app/Wine/Libraries.tar.gz`)
-returned 404 as of 2026-11. The setup flow therefore treats the network
-as optional: it can import a local Wine build, reuse an existing
-Whisky/CrossOver `Libraries` folder, download a pinned open-source Wine
-11.21 build from `Gcenx/macOS_Wine_builds` (SHA-256 verified, x86_64,
-no D3DMetal/DXVK), or build a native ARM64 engine with
-`scripts/build-wine-arm64.sh`. Self-owned distribution is a release
-blocker, not a nice-to-have.
+The assistant can download the open-source Gcenx build, import a compatible local build or reuse an existing Whisky engine when detected. `EngineFallbackCatalog` provides a pinned Gcenx release when a matching signed package is unavailable. For native experiments, see [building ARM64 Wine](../scripts/build-wine-arm64.sh) and [the validation notes](RUNTIME_VALIDATION.md#arm64-wine).
 
 ### Architecture generalization and the ARM64 engine slot
 
@@ -205,7 +206,7 @@ For DXVK builds that use state caches, a writable directory inside the bottle is
 
 ## Launch experience layer
 
-The `MacBottleKit/Wine/` folder hosts the pieces that make launches reliable
+The [Wine directory](../MacBottleKit/Sources/MacBottleKit/Wine) hosts the pieces that make launches reliable
 on real hardware, each independently testable:
 
 - `ProgramLaunchCoordinator` — owns the launch lifecycle and status flow.

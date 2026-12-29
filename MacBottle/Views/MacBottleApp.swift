@@ -71,26 +71,14 @@ struct MacBottleApp: App {
             CommandGroup(after: .newItem) {
                 Button("open.add") { GameOpener.shared.pick(review: true) }
                     .keyboardShortcut("o", modifiers: .command)
-                Button("button.createBottle") {
-                    NotificationCenter.default.post(name: .macbottleNewBottle, object: nil)
-                }
-                .keyboardShortcut("n", modifiers: .command)
-                Button("open.bottle") {
-                    let panel = NSOpenPanel()
-                    panel.canChooseFiles = false
-                    panel.canChooseDirectories = true
-                    panel.allowsMultipleSelection = false
-                    panel.canCreateDirectories = false
-                    panel.begin { result in
-                        if result == .OK {
-                            if let url = panel.urls.first {
-                                BottleVM.shared.bottlesList.paths.append(url)
-                                BottleVM.shared.loadBottles()
-                            }
-                        }
+                Menu("env.advanced") {
+                    Button("button.createBottle") {
+                        NotificationCenter.default.post(name: .macbottleNewBottle, object: nil)
                     }
+                    .keyboardShortcut("n", modifiers: .command)
+                    Button("open.bottle") { BottleVM.shared.importEnvironment() }
+                        .keyboardShortcut("I", modifiers: [.command])
                 }
-                .keyboardShortcut("I", modifiers: [.command])
             }
             CommandGroup(after: .importExport) {
                 Button("open.logs") {

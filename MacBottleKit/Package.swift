@@ -41,7 +41,7 @@ let package = Package(
             resources: [
                 // MacBottle: ship recipes as bundled resources.
                 // Each file under Recipes/ is a JSON recipe loaded by RecipeStore.
-                .copy("Recipes"), .copy("Identities"), .copy("Games/catalog.json"), .copy("Games/Covers")
+                .copy("Recipes"), .copy("Games/catalog.json"), .copy("Games/Covers")
             ]
         ),
         .testTarget(

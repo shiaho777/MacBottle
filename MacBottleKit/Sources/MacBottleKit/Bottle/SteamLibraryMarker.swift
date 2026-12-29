@@ -275,3 +275,11 @@ private extension SteamLaunch {
         return evidence
     }
 }
+
+public enum SteamAppID {
+    public static func parse(fromRecipeID recipeID: String) -> Int? {
+        guard recipeID.hasPrefix("steam."), let id = UInt32(recipeID.dropFirst(6)),
+              id > 0, recipeID == "steam.\(id)" else { return nil }
+        return Int(id)
+    }
+}

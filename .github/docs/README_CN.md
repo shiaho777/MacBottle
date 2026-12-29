@@ -1,255 +1,114 @@
 <div align="center">
 
-<img src="../../MacBottle/Assets.xcassets/AppIcon.appiconset/512@2x.png" width="96" alt="MacBottle 图标" />
+<img src="../../MacBottle/Assets.xcassets/AppIcon.appiconset/512@2x.png" width="96" alt="MacBottle" />
 
-# MacBottle 🍾
+# MacBottle
 
-### 在 Mac 上畅玩 Windows 游戏。就这么简单。
+**用 Wine 在 Apple 芯片 Mac 上运行 Windows 游戏。**
 
-**MacBottle 用 Wine 在 Apple Silicon Mac 上运行 Windows 游戏。选择已有的游戏文件夹、ZIP 或 EXE，或者从内置目录下载公开发布的游戏。游戏库保存在本机，无需注册账号或关联游戏平台。**
+选一个游戏文件夹、ZIP 或 EXE，也可以从游戏发布方直接下载。游戏库保存在本机，无需注册 MacBottle 账号或绑定游戏平台。
 
-[English](https://github.com/shiaho777/MacBottle/blob/main/README.md) · **简体中文**
+[English](../../README.md) · **简体中文**
 
-[![Release](https://img.shields.io/github/v/release/shiaho777/MacBottle?style=for-the-badge&color=brightgreen)](https://github.com/shiaho777/MacBottle/releases/latest)
-[![Build](https://img.shields.io/github/actions/workflow/status/shiaho777/MacBottle/Build.yml?style=for-the-badge&label=CI)](https://github.com/shiaho777/MacBottle/actions/workflows/Build.yml)
-[![License](https://img.shields.io/badge/License-GPL--3.0-blue?style=for-the-badge)](../../LICENSE)
-[![Platform](https://img.shields.io/badge/macOS-14%2B-black?style=for-the-badge&logo=apple&logoColor=white)](#系统要求)
-[![Chip](https://img.shields.io/badge/Apple%20Silicon-Only-red?style=for-the-badge)](#系统要求)
-[![Swift](https://img.shields.io/badge/Swift-6-orange?style=for-the-badge&logo=swift&logoColor=white)](#)
+[首次使用](#首次使用) · [添加游戏](#添加游戏) · [离线游玩](#离线游玩) · [常见问题](#常见问题) · [参与贡献](../../CONTRIBUTING.md#中文贡献指南)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../docs/images/discover-zh-Hans-dark.jpg">
+  <img src="../../docs/images/discover-zh-Hans-light.jpg" width="100%" alt="MacBottle 的发现游戏页面，上方是精选游戏 SuperTuxKart 和添加游戏按钮，下方可以按类型筛选游戏">
+</picture>
 
 </div>
 
-<p align="center">
-  <a href="#快速上手">快速上手</a> ·
-  <a href="#为什么选择-macbottle">为什么是 MacBottle</a> ·
-  <a href="#能力概览">能力概览</a> ·
-  <a href="#你能用它做什么">你能用它做什么</a> ·
-  <a href="#完整功能地图">功能地图</a> ·
-  <a href="#游戏目录">游戏目录</a> ·
-  <a href="#架构">架构</a> ·
-  <a href="#路线图">路线图</a> ·
-  <a href="#如何参与">如何参与</a>
-</p>
+## 首次使用
 
----
+需要一台搭载 **Apple 芯片** 的 Mac，系统为 **macOS 14 或更高版本**。MacBottle 通过 Wine 运行 Windows 程序，无需安装 Windows。
 
-<!-- Hero 截图占位：截好 docs/assets/hero.png 后在此嵌入。 -->
+1. **获取应用。** 想使用截图中的新版游戏库，可以[从源码构建](#从源码构建)。如果 [Releases](https://github.com/shiaho777/MacBottle/releases) 页面提供了 `MacBottle.zip`，也可以下载解压，把 `MacBottle.app` 拖进「应用程序」。
+2. **添加游戏。** 按 **⌘O** 选择本地游戏，或打开「发现游戏」选一款下载。「只添加」和「仅下载」都可以在安装 Wine 前完成。
+3. **第一次玩。** 点「我的游戏」里的封面。按提示安装 Rosetta（如需），再下载 Wine 或选择「导入 Wine 引擎…」。MacBottle 默认会为新游戏创建独立的运行环境。也可以提前打开「MacBottle → 安装…」完成准备。
 
-## 快速上手
+## 添加游戏
 
-1. 首次打开 MacBottle，按向导安装或导入 Wine 引擎。需要 Rosetta 的引擎会提示你安装。
-2. 在「发现游戏」或「我的游戏」点「添加游戏」，也可以按 ⌘O。选择含有 Windows 游戏主程序的文件夹、ZIP 或 EXE。也可以直接拖进主窗口。
-3. 如果有多个 EXE，选中真正的游戏主程序，确认名称，点击「只添加」或「添加并启动」。以后从「我的游戏」直接打开。
+只打开来自可信来源的程序。运行环境可以分开管理 Windows 设置，运行的程序仍有可能访问你的文件。详见[游戏下载与本地导入说明](../../SECURITY.md#game-catalog-and-local-imports)。
 
-想试试内置目录里的游戏，可以在「发现游戏」选择一款，核对项目主页和下载来源，点击「仅下载」或「下载并启动」。
-
-以上步骤适用于当前源码。[已发布的版本](https://github.com/shiaho777/MacBottle/releases/latest)可能仍使用旧界面。
-
-系统要求：Apple Silicon、macOS 14+（[详情](#系统要求)）。
-
----
-
-## 为什么选择 MacBottle
-
-- **本地游戏由你管理。** 添加自己的游戏不需要公开上传。MacBottle 会记住启动程序和容器。
-- **可以离线玩。** 先准备好 Wine、游戏文件和所需运行库。支持离线的游戏以后可直接从本机启动，游戏自身的联网要求仍然有效。
-- **自动准备运行环境。** 根据程序、已安装的引擎和本机运行记录选择配置，优先采用手动设置。
-- **免费开源。** 项目采用 GPL-3.0 许可。
-
----
-
-## 能力概览
-
-盒子里有什么,快速扫一眼。
-
-| 领域 | 亮点 |
-| --- | --- |
-| **瓶子管理** | 创建、配置、重命名、删除;Pin 快捷方式;每个瓶子独立绑定引擎 |
-| **游戏库** | 添加本地文件夹、EXE 或 ZIP，从发布方下载游戏，手动更新 GitHub 目录 |
-| **渲染方案** | 自动选择 **D3DMetal**(Apple GPTK)、**DXVK**(异步 + HUD)、**DXMT**(D3D11 → Metal)、**vkd3d-proton**(D3D12 → Vulkan)、**MoltenVK** 或 **WineD3D**;Metal HUD/Trace;DXR 开关 |
-| **Wine 引擎层** | 签名引擎目录(MetalSharp Wine 11.17 clean + Wine 11.21 后备),支持导入 CrossOver;可插拔的 `WineEngine` 协议 |
-| **启动体验** | wineserver 预热、启动状态反馈、每个程序的运行日志、冻结运行时强制停止、陈旧状态对账 |
-| **瓶子内部** | Winetricks 分类动词表、环境变量、Windows 版本与增强同步(msync/esync)、AVX 开关 |
-| **集成与工具** | CLI 伴生工具(`MacBottleCmd`)、Finder 中 `.exe` 文件的缩略图预览、着色器缓存清理 |
-
----
-
-## 你能用它做什么
-
-| 来源 | MacBottle 做什么 | 适合 |
+| 手头有什么 | 怎么添加 | 哪些文件要保留 |
 | --- | --- | --- |
-| 文件夹或 EXE | 在原目录运行，请保留整个目录 | 免安装游戏 |
-| 本地 ZIP | 解压到本机，成功添加后可删除原 ZIP | 打包好的游戏 |
-| 发现游戏 | 从发布方下载，校验文件大小、SHA-256 和启动程序 | 无需平台账号的公开游戏 |
-| 安装包 | 运行安装向导，必要时手动选择主程序 | 其他 Windows 软件 |
-| 经典 32 位老游戏 | `classic32` 运行时画像强制走 WineD3D 路径 | 从未出过 64 位移植的老作品 |
-| 非游戏 Windows 应用 | 与游戏完全一样——瓶子不挑食 | 办公工具、实用软件、老共享软件 |
+| 游戏文件夹或免安装 EXE | 点「添加游戏…」，选文件夹或 EXE，再点「添加并启动」。 | 游戏从原位置运行，请保留整个文件夹，包括数据文件和 DLL。 |
+| 解压后就能玩的 ZIP | 直接选 ZIP，确认启动程序，再点「只添加」或「添加并启动」。 | MacBottle 会保留解压后的文件。添加成功后可以删除原 ZIP。 |
+| EXE 或 MSI 安装包 | 选安装包，点「开始安装」，在 Windows 安装窗口中完成操作。如果没有自动找到游戏，点「选择游戏主程序…」。 | 安装完成前，把安装包和分卷文件放在一起。以后从「我的游戏」启动已安装的程序。 |
+| 还没有游戏文件 | 打开「发现游戏」，点游戏卡片，核对「项目主页」和「下载来源」，选择「仅下载」或「下载并启动」。 | MacBottle 会校验 ZIP 大小、SHA-256 和主程序路径，成功后把游戏加入「我的游戏」。 |
 
----
+**文件夹里有好几个 EXE？** 在「启动程序」里选真正打开游戏的文件，例如 `bin/Game.exe`。跳过卸载器和配置工具。按住 **Option** 把文件拖到主窗口，可以先检查「启动选项」。如果安装包被当成了普通 EXE，勾选「作为安装程序运行」。
 
-## 完整功能地图
+### 先试试小体积游戏
 
-MacBottle 的开关比表面看起来多得多。下面按使用场景分组,全部可折叠,保证页面顶部保持清爽可扫读。
+在「发现游戏」里把「推荐顺序」切换到「小包优先」。可以试试 *Brogue Community Edition*（约 1.8 MB）或 *The Powder Toy*（约 4.1 MB）。搜索框支持别名和关键词，输入 `DCSS` 就能找到 *Dungeon Crawl Stone Soup*。
 
-<details>
-<summary><b>🍾 瓶子管理</b></summary>
+[查看全部游戏、下载大小与封面来源](../../docs/GAME_COVERS.md)。应用自带目录和封面，断网也能浏览。点「更新游戏目录」会从 GitHub 获取新版目录和封面。游戏压缩包由原发布方提供，更新目录不会覆盖本机游戏。
 
-- **一键创建** —— 起个名字、选个 Windows 版本,完成。不用输入 prefix 路径,不用编辑配置文件。
-- **每个瓶子的独立设置** —— 环境变量、Windows 版本(win10/…)、增强同步(**msync** 默认,或 esync)、AVX 开关、Retina 模式、DXR。
-- **引擎绑定** —— 把瓶子固定到某个 Wine 引擎,或交给自动选择(`LaunchEnginePolicy` 每次启动决定)。
-- **Pin 快捷方式** —— 把已安装的程序钉到瓶子首页,附带独立的启动环境参数。
-- **Winetricks 目录** —— 分类动词表,一键安装(vcrun、dotnet 等)。
-- **日常维护** —— 从菜单栏重命名、删除、强制停止瓶子内所有进程。
+### 整理自己的游戏库
 
-</details>
+点封面直接启动，点游戏名进入「游戏详情」。在这里可以更换 EXE、查看「游戏设置」和「运行日志」。点星标再打开「只看收藏」，或按最近启动、最近添加和名称排序。
 
-<details>
-<summary><b>🎮 游戏</b></summary>
+「下载管理」同时处理最多两个任务。下载时可以继续浏览，排队或下载中的任务可以取消。退出应用时未完成的任务会标为中断，点「重试」会从头下载。清空记录会保留游戏文件。
 
-- 可以从访达选择用 MacBottle 打开游戏 ZIP。
-- 「我的游戏」可以切换封面和列表，下次打开时会保留你的选择。默认按最近启动排序，也可以按最近添加或名称排序。点游戏旁的星标，再点「只看收藏」就能快速找到它。
-- 右键点游戏可以改名、更换启动程序或在访达中显示文件。移动游戏文件夹后，点「选择游戏主程序」重新指定 EXE，保存后再点游戏启动。
-- 改名只改变游戏库里的显示名称。移除条目会保留游戏文件、存档和容器。
-- 更新目录只会更新可供下载的游戏信息和封面。已经安装的游戏不会被覆盖。
+## 离线游玩
 
-</details>
+在「我的游戏」里右键点游戏，选择「准备离线游玩」。MacBottle 会准备 Wine 环境，按当前自动修复设置检查和安装可识别的运行库。准备过程不会启动游戏。建议联网时先玩一次，再断网从「我的游戏」重新启动，确认游戏本身没有额外下载或登录要求。
 
-<details>
-<summary><b>⚙️ Wine 引擎层</b></summary>
+MacBottle 会直接打开本机记录的 EXE，启动时无需访问游戏目录。部分游戏本身要求登录、联网或下载额外数据。能否正常运行取决于游戏版本、Wine 引擎和 Mac 的配置。
 
-- **`WineEngine` 协议** —— 「这个安装用哪个 Wine」的全部逻辑收敛到一个接口后面;将来换引擎是一行注册表改动,而不是全仓库查找替换。
-- **`CrossOverEngine`** —— 第一个具体实现,承接 Whisky/CrossOver 系的打包方式。
-- **签名清单目录** —— `engine-manifest.json` 由 Ed25519 签名,现在描述引擎包的展示名、能力、归档格式与安装布局。目录为每个引擎选择最新兼容版本,同版本优先原生 arm64,x86_64 经 Rosetta 保留。新增引擎只需一条签名清单条目。
-- **清单驱动安装器** —— 校验摘要后按清单的 `install_layout`(`wine-root` 或 `gcenx-app-bundle`)安装;设置页会列出所有尚未安装的签名引擎包。
-- **`LaunchEnginePolicy`** —— 每次启动的决策引擎:扫描 PE 导入 + 运行时画像,优先采用手动指定的引擎,D3DMetal 未安装时优雅降级。
-- **临时切换引擎** —— 自动选择只对本次启动生效,你保存的选择事后会恢复。
+应用版本检查与游戏目录更新相互独立。如需关闭启动时的版本检查，前往「设置 → 通用 → 更新」，关闭「自动检查MacBottle更新」。
 
-</details>
+## 常见问题
 
-<details>
-<summary><b>🚀 启动体验</b></summary>
-
-- **Wineserver 预热** —— 游戏启动前先暖引擎,第一次点击不再是干等。
-- **启动状态反馈** —— UI 反映真实状态,而不是沉默地转圈。
-- **运行日志** —— 每次运行都会写日志,可从界面直接打开(`⌘L` 打开日志文件夹);超过 7 天的旧日志自动清理。
-- **强制停止** —— 冻结的 Wine 运行时由宿主侧强制停止,`⌘⇧K` 一键杀掉所有瓶子;游戏进程真正死亡后,过期的「运行中」状态会被自动对账清除。
-
-</details>
-
-<details>
-<summary><b>🔌 集成与工具</b></summary>
-
-- **CLI 伴生工具** —— `MacBottleCmd` 把瓶子与启动工作流带进终端,从 App 菜单一键安装。
-- **Finder 缩略图** —— 扩展为 Windows 可执行文件在 Finder 中渲染预览。
-- **着色器缓存管理** —— 图形异常时,一个菜单项即可杀瓶子并清掉 D3DMetal 着色器缓存。
-- **首次启动向导** —— 引导安装 Rosetta 2 与 Wine 引擎下载/安装,全新 Mac 一次坐定,从零到能玩。
-
-</details>
-
----
-
-## 游戏目录
-
-[游戏目录](../../MacBottleKit/Sources/MacBottleKit/Games/catalog.json)和[封面](../../docs/GAME_COVERS.md)随应用一起发布，离线也能浏览。点击「更新游戏目录」才会从 GitHub 检查新版。游戏 ZIP 直接从发布方下载，无需自建服务器、账号服务或游戏文件托管。
-
-在「发现游戏」中按类型筛选，或选「小包优先」先试试体积小的游戏。搜索框支持中文别名、英文名和玩法关键词，例如「太空 贸易」或「DCSS」。
-
-| 类型 | 游戏与原发布页 |
+| 遇到的情况 | 可以这样处理 |
 | --- | --- |
-| 动作 | [SuperTux](https://github.com/SuperTux/supertux/releases/tag/v0.7.0.1)、[C-Dogs SDL](https://github.com/cxong/cdogs-sdl/releases/tag/2.5.0) |
-| 冒险 | [Dungeon Crawl Stone Soup](https://github.com/crawl/crawl/releases/tag/0.35.0)、[Cataclysm: Dark Days Ahead](https://github.com/CleverRaven/Cataclysm-DDA/releases/tag/0.I-1)、[Brogue Community Edition](https://github.com/BrogueCE/BrogueCE/releases/tag/v1.16) |
-| 解谜 | [Enigma](https://github.com/Enigma-Game/Enigma/releases/tag/1.30)、[AAAAXY](https://github.com/divVerent/aaaaxy/releases/tag/v1.8.34) |
-| 策略 | [Unciv](https://github.com/yairm210/Unciv/releases/tag/5.0.11)、[OpenHV](https://github.com/OpenHV/OpenHV/releases/tag/20250725) |
-| 模拟 | [The Powder Toy](https://powdertoy.co.uk/Download/Build.html?ID=400)、[Endless Sky](https://github.com/endless-sky/endless-sky/releases/tag/v0.11.4) |
-| 竞速 | [SuperTuxKart](https://github.com/supertuxkart/stk-code/releases/tag/1.5) |
+| 下载后在「发现游戏」里找不到了 | 去「我的游戏」查看。已添加的游戏会从「发现游戏」中隐藏。若仍找不到，清空搜索框并关闭「只看收藏」。 |
+| 移动了游戏目录，或者启动了错误的程序 | 在「我的游戏」中右键点游戏 →「更换启动程序…」→ 选新的 EXE →「保存」。原运行环境会保留，再点游戏即可启动。 |
+| 提示「运行环境不可用」 | 重新连接磁盘后重启应用，或到「设置 → 运行环境 → 导入运行环境」选择原来含有 `Metadata.plist` 和 `drive_c` 的目录。 |
+| 下载的文件与目录记录不符 | 点「更新游戏目录」后重试。若仍然不符，请[反馈游戏名称和版本](https://github.com/shiaho777/MacBottle/issues/new?template=game-request.yml)。 |
+| ZIP 里只有安装程序 | 先用访达解压，再单独打开安装程序。安装所需的其他文件要放在原目录里。 |
+| 游戏启动后没有出现窗口 | 点游戏名查看「运行日志」，也可以在「活动」中按运行环境查看日志和进程。按 **⌘L** 打开日志文件夹。反馈时请隐去个人路径。 |
 
-链接指向游戏原发布页。收录时已核对 Windows ZIP、校验值及启动文件。游戏能否正常运行和离线游玩，还取决于具体的 Mac、引擎与游戏版本。
+**想释放磁盘空间？** 在「设置 → 存储」里查看占用。选择「卸载游戏」会把独立的游戏解压目录移到废纸篓，请先备份该目录里的存档。原始 ZIP、运行环境和其他位置的存档会保留。只想隐藏条目时，用「从游戏库移除」。这会保留全部文件，移除后存储页也不会再列出该游戏。
 
-想增加游戏，请看[游戏目录维护指南](../../docs/GAME_CATALOG.md)。
+<details>
+<summary><strong>启动选项、图形设置与快捷键</strong></summary>
 
----
+- **调整兼容性。** 点游戏名，再选「游戏设置」，可以设置游戏引擎、图形选项和自动修复。若还没有运行环境，先点「准备离线游玩」。在「设置 → Wine 引擎」中管理可用引擎。
+- **切换或重建运行环境。** 免安装游戏可在详情里选择已有环境。共用环境会共享 Windows 设置和运行库。「重建运行环境」只切换当前游戏，原存档仍在旧环境里，可用「切回上一个环境」找回。安装在虚拟 C 盘里的程序需继续使用原环境。
+- **管理运行环境。** 旧版的「容器」在「设置 → 运行环境」中，可以打开、重命名、导出或导入。仍有游戏关联的环境会受到保护。
+- **对比图形方案。** 可用方案取决于游戏和已安装的组件。[图形后端说明](../../docs/ARCHITECTURE.md#renderer-routing)列出了 D3DMetal、DXVK、DXMT、vkd3d-proton、MoltenVK 和 WineD3D。[本机性能优选](../../docs/RUNTIME_VALIDATION.md#本机性能优选)解释了启动记录和帧时间如何影响选择。
+- **试用实验引擎。** 先阅读 [ARM64 Wine 说明](../../docs/RUNTIME_VALIDATION.md#arm64-wine)和 [Mullion v8 安装步骤](../../scripts/benchmarks/README.md#optional-mullion-v8-engine)。实验性的 MetalSharp 方案会使用独立的 Windows 环境，原运行环境中的存档仍留在原处。
+- **使用快捷键。** 按 **⌘N** 新建运行环境，按 **⌘O** 添加游戏。**⇧⌘K** 会停止所有运行环境，包括正在运行的其他游戏，使用前请先存档。
+- **从终端运行。** 选择菜单栏「MacBottle → 安装 MacBottle CLI…」安装命令行工具。
 
-## 架构
+</details>
 
-```
-MacBottle/                  macOS App 目标 —— SwiftUI 视图、瓶子/程序交互
-MacBottleKit/               核心库(SwiftPM)—— 模型、Wine 调用、游戏库
-  ├─ Games/              游戏目录、下载、ZIP 解压和本地记录
-  ├─ Recipe/             兼容之前保存的游戏设置
-  ├─ WineEngine/         引擎协议、签名包目录、安装器、启动策略
-  ├─ Bottle/             Bottle / Program / 设置模型
-  ├─ Wine/               启动协调器、运行日志、强制停止、渲染器环境、优化器
-  ├─ NativeBridge/       识别 Windows 程序和准备安装包
-  ├─ NativeJava/         launch4j JAR 的 macOS JDK 启动器
-  └─ PE/                 Windows PE 解析器(导入、架构、图形 API)
-MacBottleCmd/               CLI 伴生工具
-MacBottleThumbnail/         Finder 缩略图扩展(PE 文件)
+## 从源码构建
+
+请使用 **Xcode 16 或更高版本**（含 Swift 6）。打开一次 Xcode，按提示安装所需组件。第一次构建需要联网下载 Swift 依赖。
+
+```sh
+git clone --depth 1 https://github.com/shiaho777/MacBottle.git
+cd MacBottle
+xcodebuild -project MacBottle.xcodeproj -scheme MacBottle -configuration Debug \
+  -derivedDataPath .build/xcode CODE_SIGN_IDENTITY="-" build
+open .build/xcode/Build/Products/Debug/MacBottle.app
 ```
 
-本地导入和目录下载共用一套启动流程。MacBottle 通过 Wine 打开选中的 EXE，启动设置保存在对应的容器中。已有游戏可以继续使用原有设置。
+这些命令会在本机签名并打开 Debug 版应用。如果已有源码，在仓库根目录执行最后两条命令即可。
 
-完整设计思路见 [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md)。
+## 更多资料
 
----
+| 我想做什么 | 从这里开始 |
+| --- | --- |
+| 推荐游戏、反馈失效链接 | [填写游戏反馈](https://github.com/shiaho777/MacBottle/issues/new?template=game-request.yml) · [维护游戏目录](../../docs/GAME_CATALOG.md) |
+| 了解游戏启动过程 | [项目架构](../../docs/ARCHITECTURE.md) · [Wine 引擎分发](../../docs/ENGINE_DISTRIBUTION.md) · [运行验证记录](../../docs/RUNTIME_VALIDATION.md) |
+| 对比图形后端或测试 ARM64 Wine | [基准测试指南](../../scripts/benchmarks/README.md) · [ARM64 Wine](../../docs/RUNTIME_VALIDATION.md#arm64-wine) |
+| 报告应用故障、参与开发 | [提交故障报告](https://github.com/shiaho777/MacBottle/issues/new?template=bug.yml) · [贡献指南](../../CONTRIBUTING.md#中文贡献指南) · [路线图](../../PROJECT_PLAN.md) · [构建状态](https://github.com/shiaho777/MacBottle/actions/workflows/Build.yml) |
 
-## 路线图
+## 许可与致谢
 
-规划按四条并行 Track 推进——**引擎与分发**、**游戏目录**、**发布工程**、**平台与品牌**——版本号只是检查点:
-
-| 版本 | 状态 | 核心交付 |
-| -- | -- | -- |
-| v0.1 – v0.5 | ✅ 已完成 | 品牌切换、可运行 `.app`、游戏设置、CI、文档和引擎抽象层 |
-| v0.6 | ✅ 已完成 | 用户可切换引擎;第二引擎实现移入引擎 Track 单独评估 |
-| v0.7 | ✅ 已发布 | 签名清单驱动的引擎分发;打包/签名工具链;源码更名完成并加守护;首个 GitHub Release |
-| v1.0 | 目标 | 正式发布,以明确的完成定义为验收标准 |
-
-完整规划——包括四条 Track 的拆解与明确的不做清单(不做虚拟机、不碰 DRM/反作弊、不分发游戏本体)——见 [`PROJECT_PLAN.md`](../../PROJECT_PLAN.md)。
-
----
-
-## 系统要求
-
-- **CPU:** Apple Silicon(M1 / M2 / M3 / M4 系列)
-- **OS:** macOS Sonoma 14.0 或更高版本
-- **推荐:** 16 GB 以上内存,macOS 15 Sequoia 或更高版本
-
-项目仓库维护下载信息和封面，游戏文件由原发布方提供或由用户保存在本机。
-
-> **引擎可用性(2026-11):** 已归档上游的下载地址(`data.getwhisky.app`)现已返回 404,
-> MacBottle 因此提供自有签名引擎目录:**MetalSharp Wine 11.17(clean,x86_64/Rosetta)**
-> ——内置 DXVK、vkd3d-proton 与 MoltenVK——外加 **Wine 11.21(Gcenx)** 后备引擎,
-> 均可从安装向导或设置页直接安装。D3DMetal 永不再分发,仅在本机装有
-> Game Porting Toolkit 时检测使用。也可以在 **安装向导 → 导入 Wine 引擎** 复用已有的
-> Whisky/CrossOver 安装,或用 [`scripts/build-wine-arm64.sh`](../../scripts/build-wine-arm64.sh)
-> 构建原生 ARM64 引擎。
-
----
-
-## 如何参与
-
-| 通道 | 你做什么 | 工作量 |
-| --- | --- | --- |
-| **游戏目录** | 收录公开发布的 Windows 游戏 ZIP，提供离线验证结果 | 数小时 |
-| **Issue** | 报告故障、失效链接或推荐新游戏 | 几分钟 |
-| **代码** | 在 Swift App / MacBottleKit 里修 bug 或做功能 | 数天 |
-| **翻译** | 帮助界面文案与文档保持双语(中文 / English) | 视情况 |
-
-所有工作遵循同一条交付闭环——**Issue → PR → main → CI → merge**(Issue 仅在合并时通过 `Fixes #N` 关闭)。完整指南,包括必检 CI 与代码风格,见 [`CONTRIBUTING.md`](../../CONTRIBUTING.md)。
-
----
-
-## Whisky 传承与致谢
-
-MacBottle 衍生自 [Whisky](https://github.com/Whisky-App/Whisky)(Isaac Marovitz 创建,GPL-3.0,2025-05-11 归档),并站在让「Mac 上的 Wine」成为可能的所有项目肩上:CrossOver/WineHQ、Apple 的 D3DMetal(Game Porting Toolkit)、DXVK-macOS、MoltenVK、wine-msync、Sparkle 等。所有原作者的署名与致谢,完整保留在每一个继承的文件与 [`NOTICE`](../../NOTICE) 中。
-
-## 许可证
-
-[GPL-3.0](../../LICENSE),与上游 Whisky 保持一致。
-
-请注意:Apple 的 D3DMetal 为闭源组件,有其独立的许可条款。MacBottle 不分发 D3DMetal 本身。
-
-<div align="center">
-
-**开源 · 为 Apple Silicon 而生 · 少配置,多游玩**
-
-</div>
+MacBottle 衍生自 Isaac Marovitz 创建的 [Whisky](https://github.com/Whisky-App/Whisky)，采用 [GPL-3.0](../../LICENSE) 许可。上游项目与作者信息见 [NOTICE](../../NOTICE)。应用可检测本机已有的 D3DMetal，安装包不包含该组件。游戏与封面版权归各自权利人所有。

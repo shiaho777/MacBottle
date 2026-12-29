@@ -1,24 +1,12 @@
 # Legacy launch settings
 
-This document describes the historical format used by saved programs. To add a downloadable game, follow [the game catalog guide](GAME_CATALOG.md). Existing launch profiles remain separate from the public game catalog.
+This is a compatibility reference for programs with a saved `recipeID`. For new games, use [Add Game](../README.md#add-a-game) or [maintain the public catalog](GAME_CATALOG.md#maintaining-the-game-catalog).
 
-## Why recipes exist
+## When this format applies
 
-Default Wine settings are a compromise that runs *most* games acceptably.
-Individual games are not most games — they need a specific renderer, a
-winetricks verb, an environment variable, or a registry tweak before they
-behave. A recipe captures exactly that delta, in a format any player can
-read and any developer can review. Attach a recipe to a bottle, and the
-launch pipeline (program defaults → bottle settings → **recipe overrides**)
-applies it automatically.
+Earlier versions could attach a renderer, environment variables, Winetricks components and registry settings to a program. The [saved settings view](../MacBottle/Views/Programs/SavedGameSettings.swift) shows that association only when an ID is already present. **Stop using saved settings** clears the association. It does not remove the game.
 
-## Quick start
-
-1. Install the game and get it running in MacBottle on your Apple Silicon Mac.
-2. Note every setting you changed from the defaults: environment variables,
-   winetricks verbs, registry tweaks, renderer choice.
-3. Copy the closest existing recipe in the same platform folder and edit it.
-4. Open a PR. CI will validate your file against the schema below.
+New downloads use the Windows ZIP and launch path in [catalog.json](../MacBottleKit/Sources/MacBottleKit/Games/catalog.json). Adding a file to `Recipes/` does not add a game to **Discover Games**.
 
 ## File location
 
@@ -29,8 +17,7 @@ MacBottleKit/Sources/MacBottleKit/Recipes/
   generic/<slug>.json        # out-of-platform titles or retail installers
 ```
 
-The filename stem should match the numeric id of the recipe's `id` field, so
-reviewers can find a file by platform id without grep.
+Keep the file stem consistent with the portion of the saved ID after the platform prefix. A generic entry may use a slug.
 
 ## Recipe schema
 
@@ -43,8 +30,8 @@ reviewers can find a file by platform id without grep.
 | `dx_version` | enum | yes | `d3d9` \| `d3d10` \| `d3d11` \| `d3d12` \| `vulkan` \| `opengl`. |
 | `min_macos` | string | yes | Semantic version, e.g. `14.0`. |
 | `renderer` | enum | yes | `d3dmetal` (D3D11/12 on Apple Silicon) \| `dxvk` (D3D9/10/11 → Vulkan → MoltenVK) \| `wined3d` \| `moltenvk` (the game's own Vulkan renderer → MoltenVK; DXVK is not in the path) \| `dxmt` (D3D11 → Metal directly, optional DXMT payload) \| `vkd3d` (D3D12 → Vulkan via vkd3d-proton, optional VKD3D payload). |
-| `installer` | enum | no | How the game's content is obtained, driving the install UI: `steam` \| `gog` \| `custom`. Omit for configuration-only recipes. The Steam installer requires a canonical positive decimal AppID such as `steam.220`, without leading zeros or suffixes. |
-| `main_exe` | string | no | Relative path inside `drive_c` to the main executable after install, e.g. `Program Files/Game/game.exe`. The picker prefers the installation directory in the Steam manifest when available. For Steam, select the game executable. Absolute paths, parent traversal and the Steam client itself are invalid. |
+| `installer` | enum | no | Legacy installation method, one of `steam` \| `gog` \| `custom`. Omit for configuration-only recipes. The Steam installer requires a canonical positive decimal AppID such as `steam.220`, without leading zeros or suffixes. |
+| `main_exe` | string | no | Relative path inside `drive_c` to the main executable after install, e.g. `Program Files/Game/game.exe`. For Steam, select the game executable. Absolute paths, parent traversal and the Steam client itself are invalid. |
 | `winetricks` | string[] | no | Verbs to install, lowercase. Example: `["vcrun2022", "dotnet48"]`. |
 | `env` | object | no | String-to-string map. Keys are env vars. Example: `{"WINEESYNC": "1"}`. |
 | `registry` | object[] | no | See below. |
@@ -86,27 +73,9 @@ For schema 2, each `measurements` record also needs `executable`, `translator`,
 `averageFPS` and `p99Milliseconds` only when measured. Benchmark executables
 belong to their own recipe. Profile IDs appear in the run details.
 
-### Cross-store identities
+### Existing associations
 
-The library accepts a dropped EXE or a file selected with Identify game.
-The local resolver reads Steam manifests, GOG metadata and Epic installation
-metadata. A store match can suggest a direct attachment in program settings.
-A filename match requires confirmation. Another store edition is displayed
-for reference and retains its own installation plan and performance history.
-
-The bundled product links are derived from the
-[UMU catalog](https://github.com/Open-Wine-Components/umu-database/blob/9f810cae33135004aca597e87e0a91415feaef5e/umu-database.csv).
-To prepare a refresh, use a local CSV and new output files.
-
-```sh
-python3 scripts/import-umu.py "$csv" candidates.json
-python3 scripts/import-umu.py "$csv" links.json --linked
-```
-
-Review the proposed records separately. Drafts deliberately leave macOS
-compatibility fields empty. Only reviewed product links belong in
-`MacBottleKit/Sources/MacBottleKit/Identities/umu.json`. Keep executable
-hints in `executables.json`. Neither file can run installation commands.
+Previously saved IDs still resolve against bundled profiles and the user's local cache. New imports use the selected game files. Store metadata cannot pick an executable or attach a profile. Manual catalog refresh updates download metadata and covers only.
 
 ### Recovery before installation
 
@@ -178,7 +147,11 @@ The optional `measurements` array describes tested combinations for this recipe.
 
 The planner requires an exact match and an installed, compatible engine. A recipe's compatibility tier alone does not count as a measurement. Matching local runs take priority. A separate MetalSharp prefix is opt-in and cannot be selected through a recipe measurement.
 
-## Minimum viable recipe
+## Legacy examples
+
+These examples illustrate the file format. The compatibility values are illustrative. Use the [validation records](RUNTIME_VALIDATION.md) for measured results.
+
+### Minimal record
 
 ```json
 {
@@ -192,7 +165,7 @@ The planner requires an exact match and an installed, compatible engine. A recip
 }
 ```
 
-## Recommended shape (Steam title)
+### Record with a historical Steam ID
 
 ```json
 {
@@ -211,7 +184,7 @@ The planner requires an exact match and an installed, compatible engine. A recip
 
 ## Review criteria
 
-PRs are reviewed against these rules; violations block merge.
+When maintaining an existing record, check these constraints.
 
 1. The recipe must decode and pass `RecipeValidator` (id shape, semantic
    version, installer/platform agreement, winetricks token shape, registry
@@ -229,10 +202,12 @@ PRs are reviewed against these rules; violations block merge.
 6. `notes` must be written in neutral, factual English. UI-facing Chinese
    translation is handled by the app's localization layer, not per-recipe.
 
-## Testing your recipe locally
+## Verify compatibility
 
-1. Build MacBottleKit: `cd MacBottleKit && swift build`.
-2. Run the unit tests: `swift test` (see `docs/ARCHITECTURE.md` for test
-   structure).
-3. Run the app from Xcode and confirm your recipe appears in the bottle's
-   recipe picker.
+From the repository root, run the legacy format and migration tests.
+
+```sh
+swift test --package-path MacBottleKit --filter 'RecipeTests|InstalledGameRegistryTests'
+```
+
+Open a program that already has a saved association. Check that the original settings appear and that the program can still launch with its existing bottle. For new game downloads, use the [catalog and archive checks](GAME_CATALOG.md#校验目录).

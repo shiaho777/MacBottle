@@ -30,6 +30,34 @@ extension Program {
         }
     }
 
+    public func prepareOffline() async throws {
+        let url = url
+        let bottle = bottle
+        let options = settings
+        let recipe = options.recipeID.flatMap { RecipeStore.shared.recipe(id: $0) }
+        guard options.launchMode == .file, !options.useNativeJava, options.metalSharp == nil else {
+            throw CocoaError(.featureUnsupported)
+        }
+        try await Task.detached(priority: .userInitiated) {
+            let args = ShellArgumentParser.parse(options.arguments)
+            let engine = try LaunchEnginePolicy.resolve(program: url, bottle: bottle, recipe: recipe,
+                                                        engineID: options.engineID, replay: nil, arguments: args)
+            try await Wine.$selection.withValue(engine) {
+                if let recipe, !RecipeProvisioningPlan(recipe: recipe).isEmpty {
+                    try await RecipeProvisioner.shared.provisionIfNeeded(recipe: recipe, bottle: bottle) { _ in }
+                }
+                if let launch = AutomaticGameLaunch.make(url: url, bottle: bottle, settings: options,
+                                                         recipe: recipe, engine: engine, arguments: args,
+                                                         preparing: true) {
+                    _ = try await launch.prepareDependencies(engine, progress: false)
+                } else if !Wine.prefixBootComplete(bottle: bottle) {
+                    try await Wine.bootGamePrefix(bottle, engine: engine.engine,
+                                                  version: bottle.settingsSnapshot.windowsVersion)
+                }
+            }
+        }.value
+    }
+
     public func run(using runtime: LaunchRuntime) {
         markLaunched()
         runInWine(replay: runtime)
@@ -268,7 +296,8 @@ struct AutomaticGameLaunch: Sendable {
     var url: URL { requirements.executable }
 
     static func make(url: URL, bottle: Bottle, settings: ProgramSettings, recipe: Recipe?,
-                     engine: LaunchEnginePolicy.AppliedLaunch, arguments: [String] = []) -> Self? {
+                     engine: LaunchEnginePolicy.AppliedLaunch, arguments: [String] = [],
+                     preparing: Bool = false) -> Self? {
         guard settings.automaticCompatibility, settings.launchMode == .file, !settings.useNativeJava,
               settings.metalSharp == nil, !settings.captureWindowsOutput,
               recipe?.installer != .steam, !SteamLibraryMarker.isMarked(bottle),
@@ -280,12 +309,22 @@ struct AutomaticGameLaunch: Sendable {
         let records = InstalledGameRegistry.shared.all().filter { $0.bottleURL == bottle.url && $0.matches(url) }
         let path = url.resolvingSymlinksInPath().path
         guard !records.contains(where: { $0.installerURL?.resolvingSymlinksInPath().path == path }),
-              recipe != nil || !records.isEmpty || !profile.graphicsAPIs.isEmpty,
+              preparing || recipe != nil || !records.isEmpty || !profile.graphicsAPIs.isEmpty,
               let entry = try? GameEntry.discover(url).first, entry.kind == .game || entry.kind == .launcher else {
             return nil
         }
         return Self(requirements: GameRequirements(executable: url, profile: profile), bottle: bottle,
                     settings: settings, recipe: recipe, arguments: arguments)
+    }
+
+    func prepareDependencies(_ selected: LaunchEnginePolicy.AppliedLaunch, progress: Bool) async throws -> [String] {
+        if !Wine.prefixBootComplete(bottle: bottle) {
+            if progress { await showProgress(String(localized: "open.prefix.initialize")) }
+            try await Wine.bootGamePrefix(bottle, engine: selected.engine,
+                                          version: bottle.settingsSnapshot.windowsVersion)
+        }
+        let missing = requirements.missing(in: bottle.url, excluding: recipe?.winetricks ?? [])
+        return try await install(missing, using: selected, progress: progress)
     }
 
     func run(engine: LaunchEnginePolicy.AppliedLaunch, environment: [String: String], progress: Bool,
@@ -294,13 +333,7 @@ struct AutomaticGameLaunch: Sendable {
         let restored = dx11.flatMap { previousDX11Launch(argument: $0) }
         var selected = restored ?? engine
         var launchArgs = restored == nil ? arguments : [dx11].compactMap { $0 }
-        if !Wine.prefixBootComplete(bottle: bottle) {
-            if progress { await showProgress(String(localized: "open.prefix.initialize")) }
-            try await Wine.bootGamePrefix(bottle, engine: selected.engine,
-                                          version: bottle.settingsSnapshot.windowsVersion)
-        }
-        let missing = requirements.missing(in: bottle.url, excluding: recipe?.winetricks ?? [])
-        var actions = try await install(missing, using: selected, progress: progress)
+        var actions = try await prepareDependencies(selected, progress: progress)
         if restored != nil { actions.append("DirectX 11") }
         var waitedForServer = false
         var repairedLibraries = false

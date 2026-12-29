@@ -17,6 +17,7 @@
 //
 
 import Foundation
+import Observation
 import MacBottleKit
 import os.log
 
@@ -84,4 +85,128 @@ enum GameInstaller {
 
 extension Notification.Name {
     static let macbottleInstalledGamesChanged = Notification.Name("app.macbottle.installedGamesChanged")
+}
+
+@MainActor
+@Observable
+final class DownloadCenter {
+    static let shared = DownloadCenter()
+    private(set) var jobs = GameTransfer.load()
+    private(set) var stages: [UUID: GamePackage.Stage] = [:]
+    private(set) var historyError: String?
+    @ObservationIgnored private var tasks: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var playWhenDone = Set<UUID>()
+
+    var count: Int { jobs.filter { $0.status.unfinished }.count }
+
+    func contains(_ game: CatalogGame) -> Bool {
+        jobs.contains { $0.status.unfinished && ($0.game.id == game.id || $0.game.sha256 == game.sha256) }
+    }
+
+    func enqueue(_ source: CatalogGame, play: Bool) {
+        if !contains(source) {
+            let job = GameTransfer(game: source)
+            if play { playWhenDone.insert(job.id) }
+            jobs.insert(job, at: 0)
+            schedule()
+        }
+        NotificationCenter.default.post(name: .showDownloads, object: nil)
+    }
+
+    func cancel(_ id: UUID) {
+        guard let index = jobs.firstIndex(where: { $0.id == id && $0.status.unfinished }) else { return }
+        if let task = tasks[id] {
+            task.cancel()
+        } else {
+            jobs[index].status = .cancelled
+            playWhenDone.remove(id)
+            schedule()
+        }
+    }
+
+    func clearHistory() {
+        jobs.removeAll { !$0.status.unfinished }
+        save()
+    }
+
+    private func save() {
+        do {
+            try GameTransfer.save(jobs)
+            historyError = nil
+        } catch {
+            historyError = error.localizedDescription
+        }
+    }
+
+    private func schedule() {
+        while tasks.count < 2, let index = jobs.lastIndex(where: { $0.status == .waiting }) {
+            jobs[index].status = .active
+            let job = jobs[index]
+            stages[job.id] = .downloading(0)
+            tasks[job.id] = Task { await run(job) }
+        }
+        save()
+    }
+
+    private func run(_ job: GameTransfer) async {
+        let id = job.id
+        defer {
+            stages[id] = nil
+            tasks[id] = nil
+            playWhenDone.remove(id)
+            schedule()
+        }
+        do {
+            try Task.checkCancellation()
+            let result = try await install(job)
+            if let index = jobs.firstIndex(where: { $0.id == id }) { jobs[index].status = .completed }
+            NotificationCenter.default.post(name: .macbottleInstalledGamesChanged, object: nil)
+            if playWhenDone.contains(id), !Task.isCancelled {
+                GameOpener.shared.playWhenAvailable(result)
+            }
+        } catch {
+            guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+            jobs[index].status = Task.isCancelled ? .cancelled : .failed
+            jobs[index].message = Task.isCancelled ? nil : GameInstaller.message(for: error)
+        }
+    }
+
+    private func install(_ job: GameTransfer) async throws -> InstalledGame {
+        let source = job.game
+        let store = InstalledGameRegistry.shared
+        let center = self
+        let task = Task.detached(priority: .utility) {
+            let records = store.all()
+            if let existing = records.first(where: { $0.id == source.libraryID || $0.packageDigest == source.sha256 }) {
+                guard let file = existing.executableURL, FileManager.default.isReadableFile(atPath: file.path) else {
+                    throw GamePackageError.missingEntry
+                }
+                return existing
+            }
+            let result = try await GamePackage.prepare(url: source.download, game: source, records: records) { stage in
+                Task { @MainActor in
+                    guard center.stages[job.id] != nil else { return }
+                    center.stages[job.id] = stage
+                }
+            }
+            var kept = false
+            defer { if !kept { try? FileManager.default.removeItem(at: result.folder) } }
+            try Task.checkCancellation()
+            guard let entry = result.preferred else { throw GamePackageError.missingEntry }
+            let game = InstalledGame.deferred(entry: entry, folder: result.folder, title: source.title,
+                                              archive: result, source: source)
+            let saved = try store.registerDownload(game)
+            kept = saved.managedFolder == result.folder
+            return saved
+        }
+        return try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: { task.cancel() }
+    }
+}
+
+extension Notification.Name {
+    static let showDownloads = Notification.Name("app.macbottle.showDownloads")
+    static let showEnvironment = Notification.Name("app.macbottle.showEnvironment")
+    static let showGameLibrary = Notification.Name("app.macbottle.showGameLibrary")
 }

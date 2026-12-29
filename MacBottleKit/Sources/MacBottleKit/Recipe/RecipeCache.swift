@@ -19,40 +19,7 @@
 import Foundation
 import os.log
 
-/// On-disk store for remotely-fetched recipes plus the small amount of
-/// bookkeeping the sync engine needs across app launches.
-///
-/// Layout under the cache root (by default
-/// `~/Library/Application Support/<bundleID>/RemoteRecipes/`):
-///
-///     RemoteRecipes/
-///       meta.json                 ← ETag, last-known index, last sync time
-///       recipes/
-///         <id>.json               ← one file per cached recipe
-///
-/// `meta.json` intentionally lives alongside `recipes/` so a blunt "delete
-/// RemoteRecipes folder" reset from support tickets clears every piece of
-/// state in one step.
-///
-/// Concurrency model: every public method takes the store's lock; callers
-/// do not need to serialise access themselves. The store is hot-paths
-/// rare (sync is opt-in at app start and on user gesture) so a coarse
-/// lock is fine.
 public final class RecipeCache: @unchecked Sendable {
-    public struct Meta: Codable, Sendable, Equatable {
-        public var etag: String?
-        public var index: RecipeIndex?
-        public var lastSyncAt: Date?
-
-        public init(etag: String? = nil, index: RecipeIndex? = nil, lastSyncAt: Date? = nil) {
-            self.etag = etag
-            self.index = index
-            self.lastSyncAt = lastSyncAt
-        }
-
-        static let empty = Meta()
-    }
-
     public let root: URL
     private let lock = NSLock()
 
@@ -71,10 +38,6 @@ public final class RecipeCache: @unchecked Sendable {
 
     public static let `default` = RecipeCache(root: defaultLocation())
 
-    private var metaURL: URL {
-        root.appending(path: "meta.json")
-    }
-
     private var recipesRoot: URL {
         root.appending(path: "recipes")
     }
@@ -84,27 +47,6 @@ public final class RecipeCache: @unchecked Sendable {
         // filesystem-safe on APFS but we still URL-escape to be defensive.
         let safe = id.replacingOccurrences(of: "/", with: "_")
         return recipesRoot.appending(path: "\(safe).json")
-    }
-
-    // MARK: - Meta
-
-    public func loadMeta() -> Meta {
-        lock.lock(); defer { lock.unlock() }
-        do {
-            let data = try Data(contentsOf: metaURL)
-            return try JSONDecoder().decode(Meta.self, from: data)
-        } catch {
-            return .empty
-        }
-    }
-
-    public func saveMeta(_ meta: Meta) throws {
-        lock.lock(); defer { lock.unlock() }
-        try ensureDirectories()
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(meta)
-        try data.write(to: metaURL, options: .atomic)
     }
 
     // MARK: - Recipes

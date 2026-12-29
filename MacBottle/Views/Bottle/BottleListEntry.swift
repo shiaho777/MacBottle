@@ -25,6 +25,7 @@ struct BottleListEntry: View {
     @Binding var selection: SidebarSelection?
     @Binding var refresh: Bool
 
+    var protected = false
     @State private var showBottleRename: Bool = false
     @State private var name: String = ""
     @State private var runningCount = 0
@@ -80,6 +81,7 @@ struct BottleListEntry: View {
             Button("button.removeAlert", systemImage: "trash") {
                 showRemoveAlert(bottle: bottle)
             }
+            .disabled(protected || runningCount > 0 || bottle.inFlight)
             .labelStyle(.titleAndIcon)
             Divider()
             Button("button.moveBottle", systemImage: "shippingbox.and.arrow.backward") {
@@ -100,7 +102,7 @@ struct BottleListEntry: View {
                     }
                 }
             }
-            .disabled(!bottle.isAvailable)
+            .disabled(!bottle.isAvailable || protected || runningCount > 0 || bottle.inFlight)
             .labelStyle(.titleAndIcon)
             Button("button.exportBottle", systemImage: "arrowshape.turn.up.right") {
                 let panel = NSSavePanel()
@@ -141,7 +143,7 @@ struct BottleListEntry: View {
         let delete = alert.addButton(withTitle: String(localized: "button.removeAlert.delete"))
         delete.hasDestructiveAction = true
         alert.addButton(withTitle: String(localized: "button.removeAlert.cancel"))
-        if bottle.isAvailable {
+        if bottle.isAvailable, GameStorage.isEnvironment(bottle.url) {
             alert.accessoryView = checkbox
         }
 

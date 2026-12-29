@@ -1,63 +1,56 @@
-# Release engineering
+# Releasing MacBottle
 
-## Current pipeline
+[Release workflow](../.github/workflows/Release.yml) · [Published builds](https://github.com/shiaho777/MacBottle/releases) · [Local builds](../README.md#build-from-source) · [Engine distribution](ENGINE_DISTRIBUTION.md)
 
-`.github/workflows/Release.yml` runs on a `v*` tag (or manually). It:
+A version in the Xcode project, a Git tag and a downloadable app are separate milestones. Point users to a release only after verifying that it contains **MacBottle.zip**. GitHub's automatic source archives contain the project sources.
 
-1. Builds `Release` for macOS.
-2. If `DEVELOPER_ID_CERTIFICATE` is present, signs with the Developer ID
-   Application identity and a secure timestamp.
-3. If `APPLE_ID` + `APPLE_APP_PASSWORD` are present, submits the zip to
-   `notarytool`, staples the app, and repackages it.
-4. Publishes `MacBottle.zip` and its SHA-256 to a GitHub Release.
+## Before tagging
 
-Without the signing secrets the job still produces an unsigned zip, and
-the step summary says so. It never labels an unsigned build notarized.
+1. Check the intended commit on `main` and its required CI results. Match `MARKETING_VERSION` in the [Xcode project](../MacBottle.xcodeproj/project.pbxproj) to the planned version.
+2. Review changes since the previous public app release. Describe user-visible changes, migration steps, known issues and the actual signing and notarization status.
+3. Check the signing configuration below. Publishing a source tag alone does not confirm the build or the availability of an engine archive.
 
-## Required secrets
+## Build and publish
+
+A `v*` tag triggers the Release workflow. Use `v<semver>` for releases and keep published tags immutable. For a manual publish run, select the intended tag as the workflow ref.
+
+| Configuration | Result |
+| --- | --- |
+| No Developer ID certificate | An unsigned build for testing. Label it accordingly. |
+| Developer ID certificate, password and team ID | A Developer ID–signed app with a secure timestamp. |
+| Signing plus notarization credentials | The workflow submits the ZIP, staples the app, repackages it and recalculates the checksum. |
+
+The workflow uploads `MacBottle.zip` and `MacBottle.zip.sha256`. If a job fails, inspect the failed step and the release attachments before announcing the release.
+
+### Repository secrets
 
 | Secret | Purpose |
 | --- | --- |
-| `DEVELOPER_ID_CERTIFICATE` | base64 `.p12` Developer ID Application certificate |
-| `DEVELOPER_ID_PASSWORD` | `.p12` password |
-| `APPLE_TEAM_ID` | Developer Team ID |
-| `APPLE_ID` | Apple ID for notarytool |
-| `APPLE_APP_PASSWORD` | app-specific password for notarytool |
-| `ENGINE_SIGNING_KEY` | Ed25519 key for `engine-manifest.json` |
+| `DEVELOPER_ID_CERTIFICATE` | Base64-encoded Developer ID Application certificate and private key in a P12 file |
+| `DEVELOPER_ID_PASSWORD` | P12 password |
+| `APPLE_TEAM_ID` | Developer team ID for signing and notarization |
+| `APPLE_ID` | Account for notarization |
+| `APPLE_APP_PASSWORD` | App-specific password for notarization |
 
-## App updates
+The [engine manifest workflow](../.github/workflows/EngineManifest.yml) uses a separate `ENGINE_SIGNING_KEY`. Updating [game listings](GAME_CATALOG.md#maintaining-the-game-catalog) uses the catalog revision and does not require a new application release.
 
-MacBottle does not use Sparkle. `AppUpdateChecker` (MacBottleKit) reads
-`https://api.github.com/repos/shiaho777/MacBottle/releases/latest`,
-skips drafts and prereleases, and compares the release tag with
-`CFBundleShortVersionString`. When a newer release exists the app offers
-to open the GitHub Release page; the user downloads and replaces the app
-themselves. No update keys or appcast are required.
+## Verify the published package
 
-- **App menu → Check for Updates…** runs a manual check and always
-  reports the result.
-- The automatic-update toggle under **Settings → Updates**
-  (`checkAppUpdates`, on by default) runs a silent check at launch that
-  only speaks up when a newer release exists.
+Use GitHub CLI from the checkout. The commands below check the latest published app release. To verify a specific release, set `tag` to its published tag instead. A fresh directory keeps older files out of the comparison.
 
-The tag must parse as a version: an optional `v`, then one to three
-numeric parts (`v1.2.3`, `1.2`). Anything after `-` or `+` is ignored
-for comparison; only GitHub's prerelease flag excludes a release. Keep
-`MARKETING_VERSION` in the Xcode project in step with the tag, otherwise
-the comparison is meaningless. An update is reported only when the
-release is strictly newer. `MARKETING_VERSION` was lowered from the
-inherited Whisky `2.3.5` to `0.7.0` before the first public release, so
-`v0.7.0` is both the project version and the first tag; no earlier
-release exists that could compare against the old number.
+```sh
+tag="$(gh release view --json tagName --jq .tagName)"
+gh release view "$tag" --json tagName,isDraft,isPrerelease,assets,url
+release_dir="$(mktemp -d)"
+gh release download "$tag" --dir "$release_dir" \
+  --pattern MacBottle.zip --pattern MacBottle.zip.sha256
+(cd "$release_dir" && shasum -a 256 -c MacBottle.zip.sha256)
+```
 
-## Versioning
+For a public build, check that the release is visible, the attachments match and the checksum succeeds. For a notarized build, also test the published download on a clean Mac with Gatekeeper enabled. Open the app, complete Wine setup, add a game and relaunch it offline. Record which steps were tested.
 
-- Tag `v<semver>` on `main` after CI is green.
-- The tag is the release identity; do not move tags.
-- `MacBottle.zip.sha256` is the integrity check for the downloaded zip.
+## Check the update path
 
-## Remaining manual step
+`AppUpdateChecker` reads the [latest GitHub release](https://api.github.com/repos/shiaho777/MacBottle/releases/latest) and compares its tag with `CFBundleShortVersionString`. It accepts an optional `v` followed by one to three numeric parts. It ignores suffixes after `-` or `+`, so mark preview builds as prereleases on GitHub.
 
-Notarization requires a real Apple Developer account. The workflow is
-ready; the first notarized release must be validated on a clean Mac with
-Gatekeeper enabled.
+From an older build, use **MacBottle → Check for Updates...**. A newer stable release should open the correct release page when the user accepts. The user downloads and replaces the app. With automatic checks enabled, MacBottle also checks quietly at launch. Verify that the current build does not offer itself as an update.
