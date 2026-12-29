@@ -688,19 +688,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose a game folder, EXE or MSI. Games run from their original folder."
+            "value": "Choose a game folder, ZIP, Windows EXE or MSI installer."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择游戏文件夹、EXE 或 MSI。游戏会从原目录运行。"
+            "value": "选择游戏文件夹、ZIP、Windows EXE 或 MSI 安装包。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "選擇遊戲資料夾、EXE 或 MSI。遊戲會從原始資料夾執行。"
+            "value": "選擇遊戲資料夾、ZIP、Windows EXE 或 MSI 安裝檔。"
           }
         }
       }
@@ -864,19 +864,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your game stays in its original folder. MacBottle prepares the environment for you."
+            "value": "MacBottle will prepare the Windows environment for this game."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "游戏保留在原目录，MacBottle 会自动准备运行环境。"
+            "value": "MacBottle 会为这款游戏准备运行环境。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "遊戲保留在原始資料夾，MacBottle 會自動準備執行環境。"
+            "value": "MacBottle 會為這款遊戲準備執行環境。"
           }
         }
       }
@@ -1106,19 +1106,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No game found. Choose the folder containing the game or select its EXE directly."
+            "value": "No game found. Select a folder or ZIP containing a game EXE."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有找到游戏。请选择包含游戏的文件夹，或直接选择游戏 EXE。"
+            "value": "没有找到游戏，请选择包含游戏 EXE 的文件夹或 ZIP。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "找不到遊戲。請選擇包含遊戲的資料夾，或直接選擇遊戲 EXE。"
+            "value": "找不到遊戲，請選擇包含遊戲 EXE 的資料夾或 ZIP。"
           }
         }
       }
@@ -1128,19 +1128,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The file is missing, unreadable or not a Windows program. Choose a valid EXE or MSI."
+            "value": "Choose a readable Windows EXE, MSI, ZIP or game folder."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "文件不存在、无法读取或不是 Windows 程序。请选择有效的 EXE 或 MSI。"
+            "value": "请选择可读取的 EXE、MSI、ZIP 或游戏文件夹。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "檔案不存在、無法讀取或不是 Windows 程式。請選擇有效的 EXE 或 MSI。"
+            "value": "請選擇可讀取的 EXE、MSI、ZIP 或遊戲資料夾。"
           }
         }
       }
@@ -2448,195 +2448,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Try a recipe profile"
+            "value": "Try game settings"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "试用配方方案"
+            "value": "试用游戏设置"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "試用配方方案"
-          }
-        }
-      }
-    },
-    "identity.attach": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Attach recipe"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "关联配方"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "連結配方"
-          }
-        }
-      }
-    },
-    "identity.product": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Store product ID matched"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "商店产品编号匹配"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "商店產品編號相符"
-          }
-        }
-      }
-    },
-    "identity.filename": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Filename match only. Confirm the game and store first."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仅文件名匹配，请先核对游戏和商店。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "僅檔名相符，請先確認遊戲和商店。"
-          }
-        }
-      }
-    },
-    "identity.related": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Another store edition. Its launch settings and results are separate."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "关联到其他商店版本，启动设置与运行成绩独立。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "關聯到其他商店版本，啟動設定與執行成績獨立。"
-          }
-        }
-      }
-    },
-    "identity.identify": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Identify game"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "识别游戏"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "辨識遊戲"
-          }
-        }
-      }
-    },
-    "identity.drop": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Look up a game without running it."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仅识别游戏，不运行程序。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "僅辨識遊戲，不執行程式。"
-          }
-        }
-      }
-    },
-    "identity.none": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No unique store identity or known executable found."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有找到可确定的商店身份或已知游戏入口。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "找不到可確定的商店身分或已知遊戲入口。"
-          }
-        }
-      }
-    },
-    "identity.details": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "View recipe"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "查看配方"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "檢視配方"
+            "value": "試用遊戲設定"
           }
         }
       }
@@ -3240,19 +3064,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hit play — the recipe handles the rest"
+            "value": "Press Play to prepare the game and start it."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "点击开始，配方自动处理其余设置"
+            "value": "点击启动，自动准备运行环境。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "點擊開始，配方自動處理其餘設定"
+            "value": "按下啟動，自動準備執行環境。"
           }
         }
       }
@@ -3411,28 +3235,6 @@
         }
       }
     },
-    "library.copyID": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copy recipe ID"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "复制配方 ID"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "複製配方 ID"
-          }
-        }
-      }
-    },
     "library.empty.filtered.title": {
       "localizations": {
         "en": {
@@ -3451,28 +3253,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "沒有符合篩選的遊戲"
-          }
-        }
-      }
-    },
-    "library.empty.filtered.message": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Try another compatibility tier or clear the search."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "试试其他兼容性等级，或清除搜索。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "試試其他相容性等級，或清除搜尋。"
           }
         }
       }
@@ -3834,19 +3614,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Launch a game or install one from the Library."
+            "value": "Start a game to see its processes here."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从游戏库启动或安装游戏。"
+            "value": "启动游戏后，你可以在这里查看运行的进程。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "從遊戲庫啟動或安裝遊戲。"
+            "value": "啟動遊戲後，你可以在這裡查看執行中的程序。"
           }
         }
       }
@@ -3900,19 +3680,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No bottles have running processes."
+            "value": "No bottles are running"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有正在运行的瓶子。"
+            "value": "当前没有运行中的容器"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "沒有正在執行的瓶子。"
+            "value": "目前沒有執行中的容器"
           }
         }
       }
@@ -3944,19 +3724,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open bottle"
+            "value": "Open Bottle"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开瓶子"
+            "value": "打开容器"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "開啟瓶子"
+            "value": "打開容器"
           }
         }
       }
@@ -4010,19 +3790,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Games"
+            "value": "Programs"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "游戏"
+            "value": "程序"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "遊戲"
+            "value": "程式"
           }
         }
       }
@@ -4164,19 +3944,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No games yet"
+            "value": "Choose a program to run"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "还没有游戏"
+            "value": "选择要运行的程序"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "還沒有遊戲"
+            "value": "選擇要執行的程式"
           }
         }
       }
@@ -4186,19 +3966,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Install a .exe or add a game from the Library."
+            "value": "Choose a game folder, a ZIP, or a Windows program for this bottle."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "安装 .exe，或从游戏库添加游戏。"
+            "value": "选择游戏文件夹、ZIP 或 Windows 程序，在当前容器中打开。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "安裝 .exe，或從遊戲庫新增遊戲。"
+            "value": "選擇遊戲資料夾、ZIP 或 Windows 程式，在目前容器中開啟。"
           }
         }
       }
@@ -4208,19 +3988,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Install a game"
+            "value": "Choose Files…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "安装游戏"
+            "value": "选择文件…"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "安裝遊戲"
+            "value": "選擇檔案⋯"
           }
         }
       }
@@ -5042,19 +4822,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Preparing recipe"
+            "value": "Preparing game"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在准备配方"
+            "value": "正在准备游戏"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在準備配方"
+            "value": "正在準備遊戲"
           }
         }
       }
@@ -8753,19 +8533,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recipe tested with this game version, chip, system and engine build"
+            "value": "Measured with the same game, chip, system and engine versions"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "配方实测，游戏版本、芯片、系统和引擎版本一致"
+            "value": "游戏版本、芯片、系统和引擎均与实测记录匹配"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "配方實測，遊戲版本、晶片、系統和引擎版本一致"
+            "value": "遊戲版本、晶片、系統與引擎均與實測記錄相符"
           }
         }
       }
@@ -8775,19 +8555,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipe requires macOS %@ or later."
+            "value": "This game requires macOS %@ or later."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此配方需要 macOS %@ 或更高版本。"
+            "value": "此游戏需要 macOS %@ 或更高版本。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "此配方需要 macOS %@ 或更新版本。"
+            "value": "此遊戲需要 macOS %@ 或更新版本。"
           }
         }
       }
@@ -8885,19 +8665,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recommended by the game recipe"
+            "value": "Game recommendation"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "游戏配方推荐"
+            "value": "游戏推荐设置"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "遊戲配方推薦"
+            "value": "遊戲建議設定"
           }
         }
       }
@@ -11091,13 +10871,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auto (recipe / PE)"
+            "value": "Automatic"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "自动（配方 / PE）"
+            "value": "自动选择"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動選擇"
           }
         }
       }
@@ -11107,13 +10893,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Applies to this bottle only. With “Auto”, the global auto policy is used; pinning an engine overrides recipe/PE suggestions."
+            "value": "Automatic selection checks each game. A fixed engine applies only to this bottle."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "仅对本容器生效。选「自动」时遵循全局自动策略；固定引擎会覆盖配方/PE 建议。"
+            "value": "自动模式会按游戏选择引擎。手动指定的引擎仅对本容器生效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動模式會依遊戲選擇引擎。手動指定的引擎僅對此容器生效。"
           }
         }
       }
@@ -15426,160 +15218,6 @@
         }
       }
     },
-    "game.detail.button.cloningDepot": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cloning depot…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在克隆仓库…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在克隆倉庫…"
-          }
-        }
-      }
-    },
-    "game.detail.button.configuring": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configuring…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在配置…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在設定…"
-          }
-        }
-      }
-    },
-    "game.detail.button.creatingBottle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Creating bottle…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在创建容器…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在建立容器…"
-          }
-        }
-      }
-    },
-    "game.detail.button.depotDownload": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Depot download…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仓库下载…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "倉庫下載…"
-          }
-        }
-      }
-    },
-    "game.detail.button.downloading": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Downloading…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在下载…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在下載…"
-          }
-        }
-      }
-    },
-    "game.detail.button.seedingSteam": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Seeding Steam…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在播种 Steam…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在播種 Steam…"
-          }
-        }
-      }
-    },
-    "game.detail.button.startingSteam": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Starting Steam…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在启动 Steam…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在啟動 Steam…"
-          }
-        }
-      }
-    },
     "game.detail.cancel": {
       "localizations": {
         "en": {
@@ -15624,1784 +15262,24 @@
         }
       }
     },
-    "game.detail.error.backingBottleMissing": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Backing bottle no longer exists."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "所在容器已不存在。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "所在容器已不存在。"
-          }
-        }
-      }
-    },
-    "game.detail.error.bottleUnavailable": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bottle is no longer available."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "容器已不可用。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "容器已不可用。"
-          }
-        }
-      }
-    },
-    "game.detail.error.launch %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Launch failed: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "启动失败：%@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "啟動失敗：%@"
-          }
-        }
-      }
-    },
-    "game.detail.error.mainExeInvalid": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Main executable path is invalid."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "主程序路径无效。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "主程式路徑無效。"
-          }
-        }
-      }
-    },
-    "game.detail.error.uninstall %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could not remove the install record: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法移除安装记录：%@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "無法移除安裝記錄：%@"
-          }
-        }
-      }
-    },
-    "game.detail.install.default": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Install"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安装"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安裝"
-          }
-        }
-      }
-    },
-    "game.detail.install.exe": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Install from .exe"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "从 .exe 安装"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "從 .exe 安裝"
-          }
-        }
-      }
-    },
-    "game.detail.install.gog": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Install from GOG installer"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "从 GOG 安装程序安装"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "從 GOG 安裝程式安裝"
-          }
-        }
-      }
-    },
-    "game.detail.install.nativeDepot": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Install (native depot)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安装（原生仓库）"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安裝（原生倉庫）"
-          }
-        }
-      }
-    },
-    "game.detail.metadata.compatibility": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compatibility"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "兼容性"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "相容性"
-          }
-        }
-      }
-    },
-    "game.detail.metadata.directx": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DirectX"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DirectX"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DirectX"
-          }
-        }
-      }
-    },
-    "game.detail.metadata.environment": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Environment"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "环境变量"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "環境變數"
-          }
-        }
-      }
-    },
-    "game.detail.metadata.installer": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Installer"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安装方式"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安裝方式"
-          }
-        }
-      }
-    },
-    "game.detail.metadata.minMacOS": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Minimum macOS"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最低 macOS"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最低 macOS"
-          }
-        }
-      }
-    },
-    "game.detail.metadata.renderer": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Renderer"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "渲染器"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "轉譯器"
-          }
-        }
-      }
-    },
-    "game.detail.metadata.winetricks": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Winetricks"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Winetricks"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Winetricks"
-          }
-        }
-      }
-    },
-    "game.detail.notes": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notes"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "备注"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "備註"
-          }
-        }
-      }
-    },
-    "game.detail.phase.configuringBottle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configuring bottle"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在配置容器"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在設定容器"
-          }
-        }
-      }
-    },
-    "game.detail.phase.creatingBottle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Creating bottle"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在创建容器"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在建立容器"
-          }
-        }
-      }
-    },
-    "game.detail.phase.done": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Installed. You can launch it anytime."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已安装。随时可以启动。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已安裝。隨時可以啟動。"
-          }
-        }
-      }
-    },
-    "game.detail.phase.downloadingDepot": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Native steamcmd · game depot"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原生 steamcmd · 游戏仓库"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原生 steamcmd · 遊戲倉庫"
-          }
-        }
-      }
-    },
-    "game.detail.phase.downloadingSteamSetup": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Downloading SteamSetup.exe"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在下载 SteamSetup.exe"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在下載 SteamSetup.exe"
-          }
-        }
-      }
-    },
-    "game.detail.phase.installerContinue": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I finished installing — continue"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "我已完成安装——继续"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "我已完成安裝——繼續"
-          }
-        }
-      }
-    },
-    "game.detail.phase.locateMainExe": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Locate main .exe"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "定位主程序 .exe"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "定位主程式 .exe"
-          }
-        }
-      }
-    },
-    "game.detail.phase.materializingDepot": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cloning depot into bottle"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在克隆仓库到容器"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在克隆倉庫到容器"
-          }
-        }
-      }
-    },
-    "game.detail.phase.nativeSeedingSteam": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Native Download Bridge · Steam client"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原生下载桥 · Steam 客户端"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原生下載橋 · Steam 用戶端"
-          }
-        }
-      }
-    },
-    "game.detail.phase.pickMainExePrompt": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Installer finished. Pick the main game executable."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安装完成。请选择游戏主程序。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安裝完成。請選擇遊戲主程式。"
-          }
-        }
-      }
-    },
-    "game.detail.phase.runningInstaller": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Installer running"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安装程序运行中"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安裝程式執行中"
-          }
-        }
-      }
-    },
-    "game.detail.phase.runningInstallerSteam": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Steam is updating (slow under Wine)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Steam 正在更新（Wine 下较慢）"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Steam 正在更新（Wine 下較慢）"
-          }
-        }
-      }
-    },
-    "game.detail.phase.steamHint": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Client files were seeded via Native Download Bridge (macOS network stack). Wine only runs Steam UI. Close steam service.exe crash dialogs if they appear — usually harmless."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "客户端文件已通过原生下载桥（macOS 网络栈）播种，Wine 只运行 Steam 界面。如出现 steam service.exe 崩溃对话框请直接关闭——通常无害。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用戶端檔案已透過原生下載橋（macOS 網路堆疊）播種，Wine 只執行 Steam 介面。如出現 steam service.exe 當機對話框請直接關閉——通常無害。"
-          }
-        }
-      }
-    },
-    "game.detail.pickMainExe.panelMessage %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose the game's main .exe for %@."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "为 %@ 选择游戏主 .exe。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "為 %@ 選擇遊戲主 .exe。"
-          }
-        }
-      }
-    },
-    "game.detail.pickMainExe.panelPrompt": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Select main executable"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选择主程序"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "選擇主程式"
-          }
-        }
-      }
-    },
-    "game.detail.play": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Play"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开始游戏"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "開始遊戲"
-          }
-        }
-      }
-    },
-    "game.detail.steam.anonymous": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anonymous (free / tools only)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "匿名（仅限免费/工具类）"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "匿名（僅限免費/工具類）"
-          }
-        }
-      }
-    },
-    "game.detail.steam.appid %lld": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AppID %lld"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AppID %lld"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AppID %lld"
-          }
-        }
-      }
-    },
-    "game.detail.steam.explanation": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Game files download through steamcmd on macOS (windows platform), then clone into the bottle. Wine only launches Steam/game."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "游戏文件通过 macOS 上的 steamcmd（Windows 平台模式）下载，再克隆进容器。Wine 只负责启动 Steam/游戏。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "遊戲檔案透過 macOS 上的 steamcmd（Windows 平台模式）下載，再克隆進容器。Wine 只負責啟動 Steam/遊戲。"
-          }
-        }
-      }
-    },
-    "game.detail.steam.guardCode": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Steam Guard code (if asked)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Steam Guard 验证码（如需要）"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Steam Guard 驗證碼（如需要）"
-          }
-        }
-      }
-    },
-    "game.detail.steam.header": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Native Depot Plane"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原生仓库通道"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原生倉庫通道"
-          }
-        }
-      }
-    },
-    "game.detail.steam.password": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Steam password"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Steam 密码"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Steam 密碼"
-          }
-        }
-      }
-    },
-    "game.detail.steam.username": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Steam username"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Steam 用户名"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Steam 使用者名稱"
-          }
-        }
-      }
-    },
-    "game.detail.uninstall": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uninstall"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "卸载"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "解除安裝"
-          }
-        }
-      }
-    },
-    "game.detail.uninstall.confirm": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除"
-          }
-        }
-      }
-    },
-    "game.detail.uninstall.message": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The bottle and its files are kept on disk. Only the MacBottle record is removed."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "容器及其文件仍保留在磁盘上，仅移除 MacBottle 的记录。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "容器與其檔案仍保留在磁碟上，僅移除 MacBottle 的記錄。"
-          }
-        }
-      }
-    },
-    "game.detail.uninstall.prompt %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove %@ from your library?"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "从资料库中移除 %@？"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "從資料庫中移除 %@？"
-          }
-        }
-      }
-    },
     "game.install.applyingRecipe": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Applying recipe settings…"
+            "value": "Applying game settings…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在应用配方设置…"
+            "value": "正在应用游戏设置…"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在套用配方設定…"
-          }
-        }
-      }
-    },
-    "game.install.cancelled": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cancelled."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已取消。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已取消。"
-          }
-        }
-      }
-    },
-    "game.install.connectingCDN": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connecting to Steam CDN…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在连接 Steam CDN…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在連接 Steam CDN…"
-          }
-        }
-      }
-    },
-    "game.install.reusingSteam": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reusing the shared Steam library…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在复用共享 Steam 库…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在重複使用共用 Steam 庫…"
-          }
-        }
-      }
-    },
-    "game.install.creatingBottle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Creating a new bottle…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在创建新容器…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在建立新容器…"
-          }
-        }
-      }
-    },
-    "game.install.depotReady": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Depot ready — launching Steam control plane…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仓库就绪——正在启动 Steam 控制端…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "倉庫就緒——正在啟動 Steam 控制端…"
-          }
-        }
-      }
-    },
-    "game.install.depotUpdate %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Native steamcmd: app_update %@ (windows platform)…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原生 steamcmd：app_update %@（Windows 平台）…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原生 steamcmd：app_update %@（Windows 平台）…"
-          }
-        }
-      }
-    },
-    "game.install.done": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Installed."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已安装。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已安裝。"
-          }
-        }
-      }
-    },
-    "game.install.downloadComplete": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Download complete."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下载完成。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下載完成。"
-          }
-        }
-      }
-    },
-    "game.install.downloadingSetup %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Downloading SteamSetup.exe… %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在下载 SteamSetup.exe… %@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在下載 SteamSetup.exe… %@"
-          }
-        }
-      }
-    },
-    "game.install.downloadingSetupBytes %@ %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Downloading SteamSetup.exe… %@ / %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在下载 SteamSetup.exe… %@ / %@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在下載 SteamSetup.exe… %@ / %@"
-          }
-        }
-      }
-    },
-    "game.install.error.bottleTimeout": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bottle creation failed or timed out. Check that Wine is installed and try again."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "容器创建失败或超时。请检查 Wine 是否已安装后重试。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "容器建立失敗或逾時。請檢查 Wine 是否已安裝後重試。"
-          }
-        }
-      }
-    },
-    "game.install.error.depotFailed %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Native depot download failed (%@). You can still install via Steam UI."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原生仓库下载失败（%@）。你仍可通过 Steam 界面安装。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原生倉庫下載失敗（%@）。你仍可透過 Steam 介面安裝。"
-          }
-        }
-      }
-    },
-    "game.install.error.needsGuard": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Steam Guard code required. Enter the code and install again."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "需要 Steam Guard 验证码。请输入验证码后重新安装。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "需要 Steam Guard 驗證碼。請輸入驗證碼後重新安裝。"
-          }
-        }
-      }
-    },
-    "game.install.error.noInstaller": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recipe has no installer configured."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "配方未配置安装方式。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "配方未設定安裝方式。"
-          }
-        }
-      }
-    },
-    "game.install.error.saveRecord %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could not save install record: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法保存安装记录：%@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "無法儲存安裝記錄：%@"
-          }
-        }
-      }
-    },
-    "game.install.error.selectionCancelled": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Installer selection cancelled."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已取消选择安装程序。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已取消選擇安裝程式。"
-          }
-        }
-      }
-    },
-    "game.install.error.setupDownloadFailed %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could not download SteamSetup.exe: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法下载 SteamSetup.exe：%@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "無法下載 SteamSetup.exe：%@"
-          }
-        }
-      }
-    },
-    "game.install.initializingPrefix %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Initializing Wine prefix… (%@s)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在初始化 Wine 前缀…（%@ 秒）"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在初始化 Wine 前置環境…（%@ 秒）"
-          }
-        }
-      }
-    },
-    "game.install.installerLaunched": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Installer launched. Complete installation in the window that opened, then continue."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安装程序已启动。请在打开的窗口中完成安装，然后继续。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安裝程式已啟動。請在開啟的視窗中完成安裝，然後繼續。"
-          }
-        }
-      }
-    },
-    "game.install.installingCJKFonts": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Installing CJK fonts…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在安装中日韩字体…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在安裝中日韓字型…"
-          }
-        }
-      }
-    },
-    "game.install.launchingInstaller": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Launching installer…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在启动安装程序…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在啟動安裝程式…"
-          }
-        }
-      }
-    },
-    "game.install.launchingSetupFallback": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Launching Steam installer (fallback)…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在启动 Steam 安装程序（回退）…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在啟動 Steam 安裝程式（改用）…"
-          }
-        }
-      }
-    },
-    "game.install.launchingSteamControlPlane": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Launching Steam (control plane only)…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在启动 Steam（仅控制端）…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在啟動 Steam（僅控制端）…"
-          }
-        }
-      }
-    },
-    "game.install.panel.message %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose the Windows installer for %@."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "为 %@ 选择 Windows 安装程序。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "為 %@ 選擇 Windows 安裝程式。"
-          }
-        }
-      }
-    },
-    "game.install.panel.prompt": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Select installer"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选择安装程序"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "選擇安裝程式"
-          }
-        }
-      }
-    },
-    "game.install.pickMainExe": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pick the main game executable to finish."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选择游戏主程序以完成安装。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "選擇遊戲主程式以完成安裝。"
-          }
-        }
-      }
-    },
-    "game.install.preparingWine": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preparing Wine for Steam…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在为 Steam 准备 Wine…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在為 Steam 準備 Wine…"
-          }
-        }
-      }
-    },
-    "game.install.registeringFonts": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Registering font substitutions…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在注册字体替换…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在註冊字型替換…"
-          }
-        }
-      }
-    },
-    "game.install.seedFailed %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Native seed failed (%@). Falling back to SteamSetup…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原生播种失败（%@）。回退到 SteamSetup…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原生播種失敗（%@）。改用 SteamSetup…"
-          }
-        }
-      }
-    },
-    "game.install.seeded %@ %@ %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Seeded Steam %@ · %@ packages · %@ via native CDN"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已通过原生 CDN 播种 Steam %@ · %@ 个包 · %@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已透過原生 CDN 播種 Steam %@ · %@ 個套件 · %@"
-          }
-        }
-      }
-    },
-    "game.install.seedingSteam": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Native Download Bridge: seeding Windows Steam client at macOS speed…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原生下载桥：正在以 macOS 速度播种 Windows Steam 客户端…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原生下載橋：正在以 macOS 速度播種 Windows Steam 用戶端…"
-          }
-        }
-      }
-    },
-    "game.install.selectInstallerPrompt": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Select the Windows installer…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请选择 Windows 安装程序…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "請選擇 Windows 安裝程式…"
-          }
-        }
-      }
-    },
-    "game.install.setupFallbackLaunched": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SteamSetup fallback launched. Finish setup in the Steam window, then continue."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SteamSetup 回退已启动。请在 Steam 窗口中完成安装，然后继续。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SteamSetup 改用已啟動。請在 Steam 視窗中完成安裝，然後繼續。"
-          }
-        }
-      }
-    },
-    "game.install.steamControlPlaneNote": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finish installing in Steam, then select the game EXE. Play launches it through Steam."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请在 Steam 中完成安装，然后选择游戏主程序。点击游玩时将通过 Steam 启动。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "請在 Steam 中完成安裝，然後選擇遊戲主程式。遊玩時會透過 Steam 啟動。"
-          }
-        }
-      }
-    },
-    "game.install.steamSeededNote": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Steam client was seeded natively. Log in, install the game, then continue."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Steam 客户端已原生播种。请登录、安装游戏，然后继续。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Steam 用戶端已原生播種。請登入、安裝遊戲，然後繼續。"
-          }
-        }
-      }
-    },
-    "game.install.waitingPrefix": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Waiting for Wine prefix…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等待 Wine 前缀…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等待 Wine 前置環境…"
+            "value": "正在套用遊戲設定…"
           }
         }
       }
@@ -17852,82 +15730,6 @@
         }
       }
     },
-    "library.welcome.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Play Windows games on your Mac"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 Mac 上运行 Windows 游戏"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 Mac 上執行 Windows 遊戲"
-          }
-        }
-      }
-    },
-    "library.welcome.message": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Drop an EXE or a game folder here to play. MacBottle prepares the environment automatically."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拖入 EXE 或游戏文件夹即可运行，MacBottle 会自动准备运行环境。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拖入 EXE 或遊戲資料夾即可執行，MacBottle 會自動準備執行環境。"
-          }
-        }
-      }
-    },
-    "library.empty.message": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Click the sync button in the toolbar to fetch the latest recipes from the community."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "点击工具栏同步按钮，从社区获取最新配方。"
-          }
-        }
-      }
-    },
-    "library.empty.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No recipes yet"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还没有游戏配方"
-          }
-        }
-      }
-    },
     "library.installed": {
       "localizations": {
         "en": {
@@ -17955,13 +15757,1339 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Search games / recipes"
+            "value": "Search games"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "搜索游戏 / 配方"
+            "value": "搜索游戏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜尋遊戲"
+          }
+        }
+      }
+    },
+    "games.mine": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Games"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的游戏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的遊戲"
+          }
+        }
+      }
+    },
+    "games.discover": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discover Games"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发现游戏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "探索遊戲"
+          }
+        }
+      }
+    },
+    "games.dropTitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drop a game folder or ZIP here"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把游戏文件夹或 ZIP 拖到这里"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將遊戲資料夾或 ZIP 拖到這裡"
+          }
+        }
+      }
+    },
+    "games.dropHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a folder or ZIP containing a Windows game, or select its EXE directly."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择包含 Windows 游戏主程序的文件夹或 ZIP，也可以直接选择 EXE。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇包含 Windows 遊戲主程式的資料夾或 ZIP，也可以直接選擇 EXE。"
+          }
+        }
+      }
+    },
+    "games.local": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On this Mac"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机游戏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機遊戲"
+          }
+        }
+      }
+    },
+    "games.addPlay": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add & Play"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加并启动"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入並啟動"
+          }
+        }
+      }
+    },
+    "games.addOnly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to Library"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只添加"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅加入遊戲庫"
+          }
+        }
+      }
+    },
+    "games.download": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下載"
+          }
+        }
+      }
+    },
+    "games.downloadOnly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download Only"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅下载"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅下載"
+          }
+        }
+      }
+    },
+    "games.downloadPlay": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download & Play"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载并启动"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下載並啟動"
+          }
+        }
+      }
+    },
+    "games.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Game name"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏名称"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遊戲名稱"
+          }
+        }
+      }
+    },
+    "games.archiveHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MacBottle keeps the extracted files. You can delete the original ZIP after adding the game."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解压后的文件会保存在本机，添加成功后可以删除原 ZIP。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解壓縮後的檔案會保存在本機，加入遊戲後可刪除原 ZIP。"
+          }
+        }
+      }
+    },
+    "games.folderHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The game runs from its original folder. Keep the folder and its contents together."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏从原文件夹运行，请保留整个文件夹。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遊戲會從原資料夾執行，請保留整個資料夾。"
+          }
+        }
+      }
+    },
+    "games.showFiles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in Finder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在访达中显示"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Finder 中顯示"
+          }
+        }
+      }
+    },
+    "games.removeTitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this game from your library?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从游戏库移除这款游戏？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從遊戲庫移除此遊戲？"
+          }
+        }
+      }
+    },
+    "games.removeHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Game files, saves and the bottle will stay on this Mac."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏文件、存档和容器会保留在本机。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遊戲檔案、存檔與容器會保留在本機。"
+          }
+        }
+      }
+    },
+    "games.refresh": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh Catalog"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新游戏目录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新遊戲目錄"
+          }
+        }
+      }
+    },
+    "games.current": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The catalog is up to date."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏目录已是最新。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遊戲目錄已是最新版本。"
+          }
+        }
+      }
+    },
+    "games.updated": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catalog updated. Your installed games are unchanged."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已更新游戏目录，本机游戏保持不变。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已更新遊戲目錄，本機遊戲維持不變。"
+          }
+        }
+      }
+    },
+    "games.refreshFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t update the catalog from GitHub. You can still use your local library."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时无法从 GitHub 更新目录。仍可添加和运行本机游戏。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫時無法從 GitHub 更新目錄。仍可加入與執行本機遊戲。"
+          }
+        }
+      }
+    },
+    "games.allAdded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All available games are in your library."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目录里的游戏都已添加到游戏库。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目錄裡的遊戲都已加入遊戲庫。"
+          }
+        }
+      }
+    },
+    "games.release": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遊戲版本"
+          }
+        }
+      }
+    },
+    "games.entry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Launch file"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动程序"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟動程式"
+          }
+        }
+      }
+    },
+    "games.publisher": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project page"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目主页"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專案首頁"
+          }
+        }
+      }
+    },
+    "games.sourceDetails": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download link and checksum"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载地址与校验值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下載位址與校驗值"
+          }
+        }
+      }
+    },
+    "games.trust": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the source before downloading. MacBottle verifies the ZIP and extracts it locally. Prepare the game and its runtime before playing offline."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请确认你信任下载来源。MacBottle 会校验 ZIP 并解压到本机。离线游玩前，请先准备好游戏和所需运行库。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請確認你信任下載來源。MacBottle 會驗證 ZIP 並解壓縮到本機。離線遊玩前，請先備妥遊戲和所需執行環境。"
+          }
+        }
+      }
+    },
+    "games.downloading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading game…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载游戏…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下載遊戲…"
+          }
+        }
+      }
+    },
+    "games.verifying": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking ZIP…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在校验 ZIP…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在驗證 ZIP…"
+          }
+        }
+      }
+    },
+    "games.extracting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extracting game files…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在解压游戏文件…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在解壓縮遊戲檔案…"
+          }
+        }
+      }
+    },
+    "games.error.catalog": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t read the game catalog. Try refreshing it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取游戏目录，请尝试更新目录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取遊戲目錄，請嘗試更新目錄。"
+          }
+        }
+      }
+    },
+    "games.error.download": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download failed. Check your connection or try the project page."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载失败，请检查网络或访问项目主页。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下載失敗，請檢查網路或前往專案首頁。"
+          }
+        }
+      }
+    },
+    "games.error.checksum": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The download does not match the catalog. Nothing was installed. Refresh the catalog and retry."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载的文件与目录记录不符，已停止安装。请更新目录后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下載的檔案與目錄記錄不符，已停止安裝。請更新目錄後再試。"
+          }
+        }
+      }
+    },
+    "games.error.archive": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot open this ZIP. Use an intact, unencrypted archive without links or unsafe paths."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开 ZIP。请使用完整、未加密且不含链接或异常路径的压缩包。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法開啟 ZIP。請使用完整、未加密且不含連結或異常路徑的壓縮檔。"
+          }
+        }
+      }
+    },
+    "games.error.size": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check free disk space or choose a smaller game ZIP."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请检查磁盘可用空间，或选择更小的游戏 ZIP。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請檢查磁碟可用空間，或選擇較小的遊戲 ZIP。"
+          }
+        }
+      }
+    },
+    "games.error.entry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t find the game EXE in this ZIP. Check the package contents."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩包里找不到游戏主程序，请检查是否包含正确的 EXE。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壓縮檔中找不到遊戲主程式，請確認是否包含正確的 EXE。"
+          }
+        }
+      }
+    },
+    "games.detach": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop using saved settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消关联旧版设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消關聯舊版設定"
+          }
+        }
+      }
+    },
+    "games.host": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download host"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载来源"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下載來源"
+          }
+        }
+      }
+    },
+    "games.genre.action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Action"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動作"
+          }
+        }
+      }
+    },
+    "games.genre.adventure": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adventure"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "冒险"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "冒險"
+          }
+        }
+      }
+    },
+    "games.genre.puzzle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puzzle"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解谜"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解謎"
+          }
+        }
+      }
+    },
+    "games.genre.strategy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strategy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "策略"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "策略"
+          }
+        }
+      }
+    },
+    "games.genre.simulation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模擬"
+          }
+        }
+      }
+    },
+    "games.genre.racing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Racing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "竞速"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "競速"
+          }
+        }
+      }
+    },
+    "games.genre.other": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他"
+          }
+        }
+      }
+    },
+    "games.rename": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename Game"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改游戏名称"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改遊戲名稱"
+          }
+        }
+      }
+    },
+    "games.save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存"
+          }
+        }
+      }
+    },
+    "games.favorites": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorites"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只看收藏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只看收藏"
+          }
+        }
+      }
+    },
+    "games.favorite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to Favorites"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收藏游戏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收藏遊戲"
+          }
+        }
+      }
+    },
+    "games.unfavorite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from Favorites"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消收藏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消收藏"
+          }
+        }
+      }
+    },
+    "games.recent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recently Launched"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近启动"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近啟動"
+          }
+        }
+      }
+    },
+    "games.added": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recently Added"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近添加"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近加入"
+          }
+        }
+      }
+    },
+    "games.byName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按名称"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依名稱"
+          }
+        }
+      }
+    },
+    "games.featured": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catalog Order"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推荐顺序"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推薦順序"
+          }
+        }
+      }
+    },
+    "games.bySize": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smallest First"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小包优先"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檔案由小到大"
+          }
+        }
+      }
+    },
+    "games.changeEntry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change Launch File…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更换启动程序…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更換啟動程式⋯"
+          }
+        }
+      }
+    },
+    "games.changeHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select the game’s main EXE. Saving keeps the same bottle and does not launch the game."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择游戏主程序 EXE。保存后会继续使用原容器，不会立即启动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇遊戲主程式 EXE。儲存後會繼續使用原容器，不會立即啟動。"
+          }
+        }
+      }
+    },
+    "games.invalidEntry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a playable EXE that is not already in use by another game in this bottle."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择可运行的游戏主程序，且不能与同一容器中的其他游戏重复。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請選擇可執行的遊戲主程式，且不能與同一容器中的其他遊戲重複。"
+          }
+        }
+      }
+    },
+    "games.bottleUnavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bottle offline"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "容器不可用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "容器無法使用"
+          }
+        }
+      }
+    },
+    "games.bottleHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect the drive and reopen MacBottle, or import the original bottle. The game is still in your library."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请重新连接磁盘并重启 MacBottle，或导入原容器。游戏仍保留在游戏库中。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請重新連接磁碟並重新啟動 MacBottle，或匯入原容器。遊戲仍保留在遊戲庫中。"
+          }
+        }
+      }
+    },
+    "games.noFavorites": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No favorites here yet. Click the star on a game to add it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里还没有收藏的游戏。点击游戏旁的星标即可收藏。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這裡還沒有收藏的遊戲。點選遊戲旁的星號即可收藏。"
           }
         }
       }
@@ -17971,13 +17099,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Game Library"
+            "value": "Games"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "游戏库"
+            "value": "游戏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遊戲"
           }
         }
       }
@@ -19022,13 +18156,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Browse playable recipes from the library, or open a bottle to manage installed programs."
+            "value": "Choose Games to import or download a game, or open a bottle to manage its programs."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从游戏库浏览可玩配方，或打开一个容器管理已安装程序。"
+            "value": "选择「游戏」添加或下载游戏，也可以打开容器管理程序。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇「遊戲」加入或下載遊戲，也可以開啟容器管理程式。"
           }
         }
       }
@@ -22183,19 +21323,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recipe"
+            "value": "Game settings"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "配方"
+            "value": "游戏设置"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "配方"
+            "value": "遊戲設定"
           }
         }
       }
@@ -23662,28 +22802,6 @@
         }
       }
     },
-    "recipe.section.attach": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Attach a recipe"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "挂载配方"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "掛載配方"
-          }
-        }
-      }
-    },
     "recipe.section.compatibility": {
       "localizations": {
         "en": {
@@ -23755,63 +22873,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recipe"
+            "value": "Saved game settings"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "配方"
+            "value": "旧版游戏设置"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "配方"
-          }
-        }
-      }
-    },
-    "recipe.section.help": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A recipe tells MacBottle how to run a specific game. Pick one from the list to apply its env vars, renderer, and notes."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "配方告诉 MacBottle 如何运行特定游戏。从列表选择一个即可应用其环境变量、渲染器和备注。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "配方告訴 MacBottle 如何執行特定遊戲。從列表選擇一個即可套用其環境變數、轉譯器和備註。"
-          }
-        }
-      }
-    },
-    "recipe.section.none": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "None"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "無"
+            "value": "舊版遊戲設定"
           }
         }
       }
@@ -24697,13 +23771,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recipe renderer / PE imports temporarily switch the engine at launch without overriding your manual choice."
+            "value": "Choose an engine based on the game and its graphics requirements. Manual choices take priority."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "配方 renderer / PE 导入表会在启动瞬间临时切换引擎，不覆盖你的手动选择。"
+            "value": "根据游戏和图形需求自动选择引擎，优先使用手动设置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依遊戲與圖形需求自動選擇引擎，優先採用手動設定。"
           }
         }
       }
@@ -27451,7 +26531,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Manage MacBottle's required dependencies."
+            "value": "Set up MacBottle to run Windows games on your Mac."
           }
         },
         "es": {
@@ -27547,13 +26627,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "管理 MacBottle 所需依赖"
+            "value": "在 Mac 上运行 Windows 游戏前，先准备好运行环境。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "管理MacBottle需要的相依性套件"
+            "value": "在 Mac 上執行 Windows 遊戲前，先準備好執行環境。"
           }
         }
       }
@@ -29515,13 +28595,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Game Library"
+            "value": "Games"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "游戏库"
+            "value": "游戏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遊戲"
           }
         }
       }
@@ -29566,270 +28652,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "關閉"
-          }
-        }
-      }
-    },
-    "sync.action.deselectAll": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deselect all"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "取消全选"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "取消全選"
-          }
-        }
-      }
-    },
-    "sync.action.selectAll": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Select all"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全选"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全選"
-          }
-        }
-      }
-    },
-    "sync.action.syncAll": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sync all"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同步全部"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同步全部"
-          }
-        }
-      }
-    },
-    "sync.action.syncSelected": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sync selected (%lld)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同步所选(%lld)"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同步所選(%lld)"
-          }
-        }
-      }
-    },
-    "sync.apply.partialResult": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Applied %lld of %lld; %lld failed."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已应用 %lld / %lld,%lld 项失败。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已套用 %lld / %lld,%lld 項失敗。"
-          }
-        }
-      }
-    },
-    "sync.kind.added": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Added"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新增"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新增"
-          }
-        }
-      }
-    },
-    "sync.kind.removed": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Removed"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除"
-          }
-        }
-      }
-    },
-    "sync.kind.updated": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Updated"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更新"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更新"
-          }
-        }
-      }
-    },
-    "sync.progress.allApplied": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All changes applied."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "所有更改已应用。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "所有變更已套用。"
-          }
-        }
-      }
-    },
-    "sync.progress.downloading": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Downloading %lld of %lld…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在下载 %lld / %lld…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在下載 %lld / %lld…"
-          }
-        }
-      }
-    },
-    "sync.summary.line": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld added · %lld updated · %lld removed"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新增 %lld · 更新 %lld · 移除 %lld"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新增 %lld · 更新 %lld · 移除 %lld"
-          }
-        }
-      }
-    },
-    "sync.title.updatesAvailable": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recipe updates available"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "配方更新可用"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "配方更新可用"
           }
         }
       }
@@ -32690,19 +31512,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "System follows the macOS appearance. Light and Dark only affect MacBottle."
+            "value": "Use the system appearance or choose a look for MacBottle."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "跟随系统会随 macOS 外观自动切换；浅色和深色只影响 MacBottle。"
+            "value": "跟随系统外观，也可以为 MacBottle 单独选择浅色或深色。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "跟隨系統會隨 macOS 外觀自動切換；淺色和深色只影響 MacBottle。"
+            "value": "跟隨系統外觀，也可以為 MacBottle 單獨選擇淺色或深色。"
           }
         }
       }
@@ -33196,19 +32018,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No code needed to contribute — recipes, translations, docs, and bug reports all count."
+            "value": "Suggest public game downloads, translate the app or report a bug."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "不会代码也能贡献——配方、翻译、文档、报 bug 都算。"
+            "value": "欢迎推荐公开游戏下载源、参与翻译或反馈问题。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "不會代碼也能貢獻——配方、翻譯、文檔、報 bug 都算。"
+            "value": "歡迎推薦公開遊戲下載來源、參與翻譯或回報問題。"
           }
         }
       }
@@ -33614,19 +32436,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose Mullion v8 under Wine engine for an x64 Windows program outside Steam. It uses FEX and a separate Windows prefix. Dependencies and saves stay in the original prefix. Performance and memory use are unverified."
+            "value": "Choose Mullion v8 under Wine engine for an x64 Windows program from a local folder. It uses FEX and a separate Windows prefix. Dependencies and saves stay in the original prefix. Performance and memory use are unverified."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可在非 Steam 的 x64 程序配置中选择此 Wine 引擎。v8 使用 FEX 和独立的 Windows 前缀，不复制原有依赖和存档。性能和内存占用尚未验证。"
+            "value": "可在独立的 x64 程序配置中选择此 Wine 引擎。v8 使用 FEX 和独立的 Windows 前缀，不复制原有依赖和存档。性能和内存占用尚未验证。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "可在非 Steam 的 x64 程式設定中選擇此 Wine 引擎。v8 使用 FEX 和獨立的 Windows 前綴，不複製原有相依項目和存檔。效能和記憶體用量尚未驗證。"
+            "value": "可在独立的 x64 程式設定中選擇此 Wine 引擎。v8 使用 FEX 和獨立的 Windows 前綴，不複製原有相依項目和存檔。效能和記憶體用量尚未驗證。"
           }
         }
       }
@@ -34142,19 +32964,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uses a separate Windows prefix. Installed dependencies, Steam and saves are not copied."
+            "value": "Uses a separate Windows environment. Dependencies and saves stay in the original bottle."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用独立的 Windows 环境，不复制原容器中的依赖、Steam 和存档。"
+            "value": "使用独立的 Windows 环境，依赖和存档保留在原容器。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用獨立的 Windows 環境，不複製原容器中的相依項目、Steam 與存檔。"
+            "value": "使用獨立的 Windows 環境，相依項目與存檔保留在原容器。"
           }
         }
       }
@@ -34500,13 +33322,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "上次成功运行的引擎与配方"
+            "value": "上次成功运行的配置"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "上次成功執行的引擎與配方"
+            "value": "上次成功執行的設定"
           }
         }
       }
@@ -34692,19 +33514,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recipe revision"
+            "value": "Game settings version"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "配方版本"
+            "value": "游戏设置版本"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "配方版本"
+            "value": "遊戲設定版本"
           }
         }
       }
@@ -36667,28 +35489,6 @@
         }
       }
     },
-    "game.detail.running": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Running"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "运行中"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "執行中"
-          }
-        }
-      }
-    },
     "logs.confirm.program": {
       "localizations": {
         "en": {
@@ -36936,327 +35736,195 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The attached recipe is unavailable. Choose another recipe or detach it."
+            "value": "The saved game settings are unavailable."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已关联的配方不可用。请选择其他配方或解除关联。"
+            "value": "找不到之前保存的游戏设置。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已連結的配方無法使用。請選擇其他配方或解除連結。"
+            "value": "找不到先前儲存的遊戲設定。"
           }
         }
       }
     },
-    "sync.title.completed": {
+    "games.spotlight": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recipe sync complete"
+            "value": "Featured"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "配方同步完成"
+            "value": "精选推荐"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "配方同步完成"
+            "value": "精選推薦"
           }
         }
       }
     },
-    "sync.applied.count": {
+    "games.previous": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Applied %lld changes"
+            "value": "Previous game"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已应用 %lld 项更改"
+            "value": "上一款游戏"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已套用 %lld 項變更"
+            "value": "上一款遊戲"
           }
         }
       }
     },
-    "sync.status.applied": {
+    "games.next": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Applied"
+            "value": "Next game"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已应用"
+            "value": "下一款游戏"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已套用"
+            "value": "下一款遊戲"
           }
         }
       }
     },
-    "sync.status.failed": {
+    "games.listView": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sync failed"
+            "value": "Show as List"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "同步失败"
+            "value": "切换到列表"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "同步失敗"
+            "value": "切換到列表"
           }
         }
       }
     },
-    "sync.check.failed": {
+    "games.gridView": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t check for recipe updates"
+            "value": "Show Covers"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法检查配方更新"
+            "value": "切换到封面"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "無法檢查配方更新"
+            "value": "切換到封面"
           }
         }
       }
     },
-    "sync.check.checking": {
+    "games.genre": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Checking for recipe updates…"
+            "value": "Genre"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在检查配方更新…"
+            "value": "游戏分类"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在檢查配方更新…"
+            "value": "遊戲分類"
           }
         }
       }
     },
-    "sync.check.current": {
+    "setup.engineHint": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recipes are up to date"
+            "value": "Next, download Wine or import a local engine package. You can also set this up later from the MacBottle menu."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "配方已是最新"
+            "value": "下一步可以下载 Wine，也可以导入本地引擎包。你还可以稍后从 MacBottle 菜单重新打开设置向导。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "配方已是最新"
+            "value": "下一步可以下載 Wine，也可以匯入本機引擎套件。你也可以稍後從 MacBottle 選單重新開啟設定精靈。"
           }
         }
       }
     },
-    "sync.check.action": {
+    "activity.overview": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check for recipe updates"
+            "value": "Running Now"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "检查配方更新"
+            "value": "运行状态"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "檢查配方更新"
-          }
-        }
-      }
-    },
-    "sync.error.offline": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reconnect to the internet and retry."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请连接网络后重试。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "請連接網路後再試一次。"
-          }
-        }
-      }
-    },
-    "sync.error.timeout": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The request timed out. Try again."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请求超时，请重试。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "要求逾時，請再試一次。"
-          }
-        }
-      }
-    },
-    "sync.error.checksum": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The downloaded recipe failed verification."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下载的配方未通过校验。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下載的配方未通過驗證。"
-          }
-        }
-      }
-    },
-    "sync.error.invalid": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The downloaded data could not be read."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法读取下载的配方数据。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "無法讀取下載的配方資料。"
-          }
-        }
-      }
-    },
-    "sync.progress.applying": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Syncing %lld of %lld…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在同步 %lld / %lld…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在同步 %lld / %lld…"
-          }
-        }
-      }
-    },
-    "sync.retry.count": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retry selected (%lld)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重试选中的 %lld 项"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重試所選的 %lld 項"
+            "value": "執行狀態"
           }
         }
       }

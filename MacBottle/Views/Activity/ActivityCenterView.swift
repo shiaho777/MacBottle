@@ -34,6 +34,7 @@ struct ActivityCenterView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: MacBottleTheme.sectionSpacing) {
+                PageTitle(title: "activity.overview")
                 if coordinator.phase != .idle {
                     currentActivity
                 }
@@ -72,11 +73,13 @@ struct ActivityCenterView: View {
             spacing: 10
         ) {
             MetricTile(
+                tint: .blue,
                 title: "activity.metrics.bottles",
                 value: "\(runningBottles.count)",
                 systemImage: "shippingbox.fill"
             )
             MetricTile(
+                tint: .teal,
                 title: "activity.metrics.processes",
                 value: "\(runningProcessCount)",
                 systemImage: "gearshape.2.fill"
@@ -158,34 +161,18 @@ struct ActivityCenterView: View {
     @ViewBuilder
     private var runningSection: some View {
         VStack(alignment: .leading, spacing: MacBottleTheme.rowSpacing) {
-            Text("activity.running")
-                .font(.headline)
             if runningBottles.isEmpty {
-                SurfaceCard(padding: 18) {
-                    HStack(spacing: 14) {
-                        AppIconTile(systemImage: "moon.zzz.fill", size: 38)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("activity.running.empty")
-                                .font(.callout.weight(.medium))
-                            Text("activity.idle.message")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        Spacer(minLength: 8)
-
-                        Button("activity.openLibrary") {
-                            selection = .library
-                        }
-                        .buttonStyle(.bordered)
-                    }
+                EmptyStateCard(systemImage: "waveform.path.ecg", title: "activity.running.empty",
+                               message: "activity.idle.message", actionTitle: "activity.openLibrary") {
+                    selection = .library
                 }
+                .padding(.top, AppSpacing.page)
             } else {
+                Text("activity.running")
+                    .font(.title3.weight(.semibold))
                 ForEach(runningBottles) { entry in
                     HStack(spacing: 12) {
-                        Image(systemName: "shippingbox.fill")
-                            .foregroundStyle(AppColor.symbol)
+                        AppIconTile(systemImage: "shippingbox.fill", size: 40, tint: .blue)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entry.bottle.settings.name)
                                 .font(.body.weight(.medium))

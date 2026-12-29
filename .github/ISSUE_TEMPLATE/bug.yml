@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        If a specific game fails to run, use the **Recipe Request** template
+        If a specific game fails to run, use the **Game request** template
         instead. Use this template only for bugs in MacBottle's UI, bottle
         management, or core functionality.
 

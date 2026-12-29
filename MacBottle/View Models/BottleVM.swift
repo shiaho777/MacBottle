@@ -40,14 +40,6 @@ final class BottleVM {
         return bottles.filter { $0.isAvailable == true }.count
     }
 
-    func steamLibraryBottle() -> Bottle? {
-        SteamLibraryMarker.find(in: bottles)
-    }
-
-    func markSteamLibrary(_ bottle: Bottle) {
-        try? SteamLibraryMarker.mark(bottle)
-    }
-
     func createNewBottle(bottleName: String, winVersion: WinVersion, bottleURL: URL) -> URL {
         let url = bottleURL.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         Task {
@@ -61,7 +53,7 @@ final class BottleVM {
     }
 
     func createBottle(named name: String, version: WinVersion = .win10,
-                      at location: URL? = nil, game: URL? = nil, recipe: Recipe? = nil,
+                      at location: URL? = nil, game: URL? = nil,
                       preparation: (@MainActor @Sendable (String) -> Void)? = nil) async throws -> Bottle {
         guard EngineInstaller.isEngineInstalled() else { throw BottleCreationError.wineNotInstalled }
         guard FileManager.default.isExecutableFile(atPath: Wine.wineBinary.path) else {
@@ -77,7 +69,7 @@ final class BottleVM {
         bottle.settings.name = name
         bottles.append(bottle)
         do {
-            try await Wine.withInitialGameEngine(for: game, bottle: bottle, recipe: recipe) {
+            try await Wine.withInitialGameEngine(for: game, bottle: bottle, recipe: nil) {
                 var cloned = false
                 if let preparation {
                     cloned = try await Wine.prepareGamePrefix(bottle, version: version, progress: preparation)

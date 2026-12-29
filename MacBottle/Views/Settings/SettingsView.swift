@@ -50,7 +50,8 @@ struct SettingsView: View {
             .tabItem { Label("settings.about.section", systemImage: "info.circle") }
         }
         .appGroupedForm()
-        .frame(minWidth: 560, idealWidth: 620, maxWidth: 800, minHeight: 420, idealHeight: 500)
+        .toggleStyle(.switch)
+        .frame(minWidth: 560, idealWidth: 660, maxWidth: 800, minHeight: 440, idealHeight: 540)
         .navigationTitle("settings.title")
         .onReceive(NotificationCenter.default.publisher(for: WineEngineRegistry.engineDidChangeNotification)) { _ in
             selectedEngineID = WineEngineRegistry.shared.current.identifier
@@ -72,12 +73,14 @@ struct SettingsView: View {
     private var generalSettings: some View {
         Form {
             Section("settings.appearance.section") {
-                Picker("settings.appearance", selection: $appearanceMode) {
+                HStack(spacing: AppSpacing.medium) {
                     ForEach(AppAppearance.allCases) { mode in
-                        Text(mode.title).tag(mode.rawValue)
+                        appearanceButton(mode)
                     }
                 }
-                .pickerStyle(.segmented)
+                .padding(.vertical, 5)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("settings.appearance")
                 .onChange(of: appearanceMode) { _, newValue in
                     AppAppearance.apply(rawValue: newValue)
                 }
@@ -112,6 +115,33 @@ struct SettingsView: View {
                 Toggle("settings.toggle.whiskywine.updates", isOn: $checkEngineUpdates)
             }
         }
+    }
+
+    private func appearanceButton(_ mode: AppAppearance) -> some View {
+        let selected = appearanceMode == mode.rawValue
+        return Button {
+            appearanceMode = mode.rawValue
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: mode.systemImage)
+                    .font(.title3)
+                    .foregroundStyle(selected ? AppColor.ink : Color.secondary)
+                Text(mode.title)
+                    .fontWeight(selected ? .semibold : .regular)
+                Spacer(minLength: 0)
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(AppColor.ink)
+                }
+            }
+            .padding(.horizontal, AppSpacing.medium)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(selected ? AppColor.tint : AppColor.canvas,
+                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(BounceButtonStyle(.card))
+        .accessibilityLabel(mode.title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var engineSettings: some View {
@@ -152,11 +182,13 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     ForEach(enginePackages) { package in
-                        HStack(alignment: .firstTextBaseline) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(verbatim: package.displayName)
+                        HStack(spacing: AppSpacing.medium) {
+                            AppIconTile(systemImage: package.isInstalled ? "checkmark.circle" : "cpu",
+                                        size: 34, tint: package.isInstalled ? .green : AppColor.symbol)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(verbatim: package.displayName).fontWeight(.medium)
                                 Text(verbatim: package.capabilities.joined(separator: " · "))
-                                    .font(.caption2)
+                                    .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
@@ -397,9 +429,17 @@ enum AppAppearance: String, CaseIterable, Identifiable {
     case light
     case dark
 
-    static let defaultMode = AppAppearance.light
+    static let defaultMode = AppAppearance.system
 
     var id: String { rawValue }
+
+    var systemImage: String {
+        switch self {
+        case .system: return "circle.lefthalf.filled"
+        case .light: return "sun.max.fill"
+        case .dark: return "moon.stars.fill"
+        }
+    }
 
     var title: LocalizedStringKey {
         switch self {

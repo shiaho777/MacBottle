@@ -28,14 +28,7 @@ struct PinAddView: View {
             showingSheet = true
         } label: {
             VStack(spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(AppColor.accent, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-                        .frame(width: 52, height: 52)
-                    Image(systemName: "plus")
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(AppColor.symbol)
-                }
+                AppIconTile(systemImage: "plus", size: 52)
                 Text("pin.add")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(AppColor.ink)
@@ -45,7 +38,7 @@ struct PinAddView: View {
             .padding(10)
             .appCard()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BounceButtonStyle(.card))
         .sheet(isPresented: $showingSheet) {
             PinCreationView(bottle: bottle)
         }

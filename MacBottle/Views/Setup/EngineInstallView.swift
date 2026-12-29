@@ -65,7 +65,8 @@ struct EngineInstallView: View {
             }
             Spacer()
         }
-        .frame(width: 520, height: 360)
+        .controlSize(.large)
+        .frame(width: 520, height: 366)
         .onAppear {
             install()
         }

@@ -33,12 +33,13 @@ struct AboutSection: View {
             HStack(spacing: 12) {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
-                    .frame(width: 56, height: 56)
-                VStack(alignment: .leading, spacing: 2) {
+                    .frame(width: 76, height: 76)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 5) {
                     Text(verbatim: "MacBottle")
-                        .font(.headline)
+                        .font(.system(size: 22, weight: .bold, design: .rounded))
                     Text("about.tagline")
-                        .font(.caption)
+                        .font(.callout)
                         .foregroundStyle(.secondary)
                     HStack(spacing: 6) {
                         Text(verbatim: "v\(versionText)")

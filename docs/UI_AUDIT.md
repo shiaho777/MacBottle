@@ -40,7 +40,8 @@ All switches are `#if DEBUG` only.
 | `--ui-dark` | Force `NSAppearance(named: .darkAqua)` |
 | `--ui-narrow` | Resize the main window to 860 × 560 |
 | `--ui-wide` | Resize the main window to 1180 × 720 |
-| `--ui-route=library` | Open the Library |
+| `--ui-route=discover` | Open Discover Games |
+| `--ui-route=library` | Open My Games |
 | `--ui-route=activity` | Open global Activity |
 | `--ui-settings` | Open the Settings window |
 | `--ui-tab=overview\|games\|settings\|activity` | Select a bottle tab |

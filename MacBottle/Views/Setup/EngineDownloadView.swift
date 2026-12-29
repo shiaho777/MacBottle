@@ -33,8 +33,11 @@ struct EngineDownloadView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.large) {
-            Label("setup.engine.choose", systemImage: "cpu")
-                .font(.title2.bold())
+            HStack(spacing: AppSpacing.medium) {
+                AppIconTile(systemImage: "cpu", size: 48)
+                Text("setup.engine.choose")
+                    .font(.system(size: 24, weight: .bold))
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: AppSpacing.large) {
                     Text("setup.engine.fallback.note")
@@ -68,13 +71,17 @@ struct EngineDownloadView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(AppSpacing.large)
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .appCard()
             Button("game.detail.close") { showSetup = false }
                 .keyboardShortcut(.cancelAction)
                 .disabled(importing || downloadingFallback)
         }
         .padding(AppSpacing.large)
-        .frame(width: 520, height: 340)
+        .controlSize(.large)
+        .frame(width: 520, height: 366)
         .navigationBarBackButtonHidden(importing || downloadingFallback)
         .onAppear {
             canReuseLegacy = EngineRecovery.canRecover()

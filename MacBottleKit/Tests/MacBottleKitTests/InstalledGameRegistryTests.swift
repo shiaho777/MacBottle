@@ -27,10 +27,10 @@ final class InstalledGameRegistryTests: XCTestCase {
             .appending(path: "installed-games.json")
     }
 
-    private func makeGame(recipeID: String) -> InstalledGame {
+    private func makeGame(id: String) -> InstalledGame {
         InstalledGame(
-            recipeID: recipeID,
-            bottleURL: URL(fileURLWithPath: "/tmp/bottles/\(recipeID)"),
+            id: id,
+            bottleURL: URL(fileURLWithPath: "/tmp/bottles/\(id)"),
             mainExe: "C:\\game.exe"
         )
     }
@@ -41,42 +41,55 @@ final class InstalledGameRegistryTests: XCTestCase {
         let registry = InstalledGameRegistry(storeURL: file)
         let old = RecipeStore.witcherLegacy
         let new = RecipeStore.witcherTwo
-        let game = InstalledGame(recipeID: old, bottleURL: file.deletingLastPathComponent(),
+        let game = InstalledGame(id: old, bottleURL: file.deletingLastPathComponent(),
                                  mainExe: "C:\\Games\\The Witcher 2\\bin\\witcher2.exe")
         try registry.record(game)
-        XCTAssertEqual(registry.game(forRecipe: new)?.mainExe, game.mainExe)
-        XCTAssertNil(registry.game(forRecipe: old))
-        try registry.record(makeGame(recipeID: old))
+        XCTAssertEqual(registry.game(id: new)?.mainExe, game.mainExe)
+        XCTAssertNil(registry.game(id: old))
+        try registry.record(makeGame(id: old))
         XCTAssertEqual(registry.all().count, 2)
         XCTAssertEqual(RecipeStore.migratedID(old, executable: "C:\\Witcher\\witcher.exe"), old)
         XCTAssertEqual(RecipeStore.shared.recipe(id: new)?.title, "The Witcher 2: Assassins of Kings")
+    }
+
+    func testExistingLibraryIsReadableWithoutACatalogOrNewFields() throws {
+        let file = makeTempStoreURL()
+        let folder = file.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let record = ["recipeID": "local.test", "bottleURL": folder.absoluteString,
+                      "mainExe": "C:/game.exe", "installedAt": "2026-12-26T15:00:00Z"]
+        try JSONSerialization.data(withJSONObject: [record]).write(to: file)
+        let saved = try XCTUnwrap(InstalledGameRegistry(storeURL: file).game(id: "local.test"))
+        XCTAssertNil(saved.packageDigest)
+        XCTAssertEqual(saved.executableURL?.path, folder.appending(path: "drive_c/game.exe").path)
     }
 
     func testRecordRoundTripAndRemove() throws {
         let storeURL = makeTempStoreURL()
         let registry = InstalledGameRegistry(storeURL: storeURL)
 
-        try registry.record(makeGame(recipeID: "steam.1"))
-        try registry.record(makeGame(recipeID: "steam.2"))
-        XCTAssertEqual(registry.all().map(\.recipeID).sorted(), ["steam.1", "steam.2"])
+        try registry.record(makeGame(id: "steam.1"))
+        try registry.record(makeGame(id: "steam.2"))
+        XCTAssertEqual(registry.all().map(\.id).sorted(), ["steam.1", "steam.2"])
 
-        try registry.remove(recipeID: "steam.1")
-        XCTAssertEqual(registry.all().map(\.recipeID), ["steam.2"])
+        try registry.remove(id: "steam.1")
+        XCTAssertEqual(registry.all().map(\.id), ["steam.2"])
     }
 
     func testCorruptStoreIsQuarantinedNotOverwritten() throws {
         let storeURL = makeTempStoreURL()
         let registry = InstalledGameRegistry(storeURL: storeURL)
-        try registry.record(makeGame(recipeID: "steam.1"))
+        try registry.record(makeGame(id: "steam.1"))
 
         let garbage = "{ this is not json"
         try garbage.write(to: storeURL, atomically: true, encoding: .utf8)
 
         XCTAssertTrue(registry.all().isEmpty)
 
-        try registry.record(makeGame(recipeID: "steam.2"))
+        try registry.record(makeGame(id: "steam.2"))
 
-        XCTAssertEqual(registry.all().map(\.recipeID), ["steam.2"])
+        XCTAssertEqual(registry.all().map(\.id), ["steam.2"])
         let backup = storeURL.appendingPathExtension("corrupt")
         XCTAssertEqual(try String(contentsOf: backup, encoding: .utf8), garbage)
     }
@@ -90,17 +103,20 @@ final class InstalledGameRegistryTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: liveBottle) }
 
         try registry.record(InstalledGame(
-            recipeID: "steam.live",
+            id: "steam.live",
             bottleURL: liveBottle,
             mainExe: "C:\\game.exe"
         ))
         try registry.record(InstalledGame(
-            recipeID: "steam.gone",
+            id: "steam.gone",
             bottleURL: URL(fileURLWithPath: "/tmp/does-not-exist-\(UUID().uuidString)"),
             mainExe: "C:\\game.exe"
         ))
 
+        let unmounted = try XCTUnwrap(registry.game(id: "steam.gone")?.bottleURL)
+        XCTAssertEqual(registry.reconcileExistingBottles(keeping: [unmounted]), 0)
+        XCTAssertNotNil(registry.game(id: "steam.gone"))
         XCTAssertEqual(registry.reconcileExistingBottles(), 1)
-        XCTAssertEqual(registry.all().map(\.recipeID), ["steam.live"])
+        XCTAssertEqual(registry.all().map(\.id), ["steam.live"])
     }
 }

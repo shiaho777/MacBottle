@@ -20,32 +20,34 @@ import Darwin
 import Foundation
 import os.log
 
-/// Persistent record of a game the user has installed via MacBottle.
-///
-/// Bridges two otherwise-disconnected worlds: a `Recipe` (metadata about
-/// how to run a game) and a `Bottle` (a specific wine prefix on disk).
-/// Pairing them is what turns "18 cards in the library" into "18 games
-/// I can click Play on".
 public struct InstalledGame: Codable, Sendable, Equatable, Identifiable, Hashable {
-    public let recipeID: String
-    /// Bottle directory backing this installation.
+    private enum CodingKeys: String, CodingKey {
+        case id = "recipeID"
+        case bottleURL, mainExe, installedAt, installerURL, sourceFolder, title, packageDigest, version, favorite
+    }
+
+    public let id: String
     public let bottleURL: URL
-    /// Fully-resolved Windows-side path of the main .exe, e.g.
-    /// `C:\\Program Files\\Steam\\steam.exe`. Optional because the user
-    /// may have completed the installer flow but not yet pointed us at
-    /// the main executable.
-    public let mainExe: String?
+    public private(set) var mainExe: String?
     public let installedAt: Date
     public let installerURL: URL?
     public fileprivate(set) var sourceFolder: URL?
 
-    public var id: String { recipeID }
+    public fileprivate(set) var title: String?
+    fileprivate var favorite: Bool?
+    public var isFavorite: Bool { favorite == true }
+    public let packageDigest: String?
+    public let version: String?
 
-    public init(recipeID: String, bottleURL: URL, mainExe: String?, installedAt: Date = Date(),
-                installerURL: URL? = nil, sourceFolder: URL? = nil) {
+    public init(id: String, bottleURL: URL, mainExe: String?, installedAt: Date = Date(),
+                installerURL: URL? = nil, sourceFolder: URL? = nil,
+                title: String? = nil, packageDigest: String? = nil, version: String? = nil) {
+        self.title = title
+        self.packageDigest = packageDigest
+        self.version = version
         self.installerURL = installerURL
         self.sourceFolder = sourceFolder
-        self.recipeID = recipeID
+        self.id = id
         self.bottleURL = bottleURL
         self.mainExe = mainExe
         self.installedAt = installedAt
@@ -65,19 +67,24 @@ public extension InstalledGame {
         return URL(filePath: path)
     }
 
-    static func local(entry: GameEntry, bottle: URL, folder: URL?, installing: Bool) -> Self {
+    static func local(entry: GameEntry, bottle: URL, folder: URL?, installing: Bool,
+                      title: String? = nil, packageDigest: String? = nil, game: CatalogGame? = nil) -> Self {
         let path = entry.url.resolvingSymlinksInPath().path
         let source = installing ? "installer" : "game"
         let key = ProgramRunLogStore.stableKey(for: bottle.resolvingSymlinksInPath().path + "/" + source + path)
-        return Self(recipeID: "local." + key, bottleURL: bottle,
+        return Self(id: game?.libraryID ?? ("local." + key), bottleURL: bottle,
                     mainExe: installing ? nil : WinePath.windowsPath(for: entry.url, inBottle: bottle),
-                    installerURL: installing ? entry.url : nil, sourceFolder: folder)
+                    installerURL: installing ? entry.url : nil, sourceFolder: folder,
+                    title: title ?? game?.title, packageDigest: packageDigest, version: game?.version)
     }
 
     func selecting(_ executable: URL) -> Self {
-        Self(recipeID: recipeID, bottleURL: bottleURL,
-             mainExe: WinePath.windowsPath(for: executable, inBottle: bottleURL), installedAt: installedAt,
-             installerURL: installerURL, sourceFolder: sourceFolder)
+        var copy = self
+        copy.mainExe = WinePath.windowsPath(for: executable, inBottle: bottleURL)
+        if mainExe != nil, let folder = sourceFolder, !executable.path.hasPrefix(folder.path + "/") {
+            copy.sourceFolder = nil
+        }
+        return copy
     }
 
     func remembering(_ folder: URL) -> Self {
@@ -91,6 +98,47 @@ public extension InstalledGame {
         return [executableURL, installerURL].compactMap { $0 }.contains {
             $0.resolvingSymlinksInPath().standardizedFileURL.path == path
         }
+    }
+}
+
+public struct LibraryGame: Identifiable, Sendable {
+    public enum Order: String, Sendable {
+        case recent, added, title
+    }
+
+    public let game: InstalledGame
+    public let title: String
+    public let lastLaunch: Date?
+    public let playableFile: URL?
+    public var id: String { game.id }
+
+    public init(_ game: InstalledGame, bottleName: String? = nil) {
+        self.game = game
+        title = game.title ?? game.executableURL?.deletingPathExtension().lastPathComponent
+            ?? bottleName ?? game.installerURL?.deletingPathExtension().lastPathComponent ?? game.id
+        if let url = game.executableURL, FileManager.default.isReadableFile(atPath: url.path) {
+            playableFile = url
+            lastLaunch = try? ProgramSettings.saved(for: url, bottle: game.bottleURL)?.lastLaunchedAt
+        } else {
+            playableFile = nil
+            lastLaunch = nil
+        }
+    }
+
+    public func belongsBefore(_ other: Self, order: Order) -> Bool {
+        switch order {
+        case .recent:
+            let left = lastLaunch ?? .distantPast
+            let right = other.lastLaunch ?? .distantPast
+            if left != right { return left > right }
+        case .title:
+            let comparison = title.localizedStandardCompare(other.title)
+            if comparison != .orderedSame { return comparison == .orderedAscending }
+        case .added:
+            break
+        }
+        if game.installedAt != other.game.installedAt { return game.installedAt > other.game.installedAt }
+        return id < other.id
     }
 }
 
@@ -158,8 +206,8 @@ public final class InstalledGameRegistry: @unchecked Sendable {
         return withFileLock { loadLocked() }
     }
 
-    public func game(forRecipe id: String) -> InstalledGame? {
-        all().first(where: { $0.recipeID == id })
+    public func game(id: String) -> InstalledGame? {
+        all().first(where: { $0.id == id })
     }
 
     // MARK: - Write
@@ -168,7 +216,7 @@ public final class InstalledGameRegistry: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         try withFileLock {
             var games = loadLocked()
-            games.removeAll(where: { $0.recipeID == game.recipeID })
+            games.removeAll(where: { $0.id == game.id })
             if let folder = game.sourceFolder {
                 for index in games.indices where games[index].sourceFolder?.path == folder.path {
                     games[index].sourceFolder = nil
@@ -179,13 +227,37 @@ public final class InstalledGameRegistry: @unchecked Sendable {
         }
     }
 
-    public func remove(recipeID: String) throws {
+    public func remove(id: String) throws {
         lock.lock(); defer { lock.unlock() }
         try withFileLock {
             var games = loadLocked()
             let before = games.count
-            games.removeAll(where: { $0.recipeID == recipeID })
+            games.removeAll(where: { $0.id == id })
             guard games.count != before else { return }
+            try saveLocked(games)
+        }
+    }
+
+    public func update(id: String, title: String? = nil, favorite: Bool? = nil, entry: GameEntry? = nil) throws {
+        lock.lock(); defer { lock.unlock() }
+        try withFileLock {
+            var games = loadLocked()
+            guard let index = games.firstIndex(where: { $0.id == id }) else { throw CocoaError(.fileNoSuchFile) }
+            var game = games[index]
+            if let title {
+                let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty, name.count <= 120 else { throw CocoaError(.fileWriteInvalidFileName) }
+                game.title = name
+            }
+            if let favorite { game.favorite = favorite }
+            if let entry {
+                guard entry.kind == .game || entry.kind == .launcher, entry.url != game.installerURL,
+                      !games.contains(where: {
+                          $0.id != id && $0.bottleURL == game.bottleURL && $0.matches(entry.url)
+                      }) else { throw GameEntry.DiscoveryError.invalidFile }
+                game = game.selecting(entry.url)
+            }
+            games[index] = game
             try saveLocked(games)
         }
     }
@@ -194,12 +266,12 @@ public final class InstalledGameRegistry: @unchecked Sendable {
     /// this when the Library refreshes so a deleted bottle does not keep
     /// showing its game as installed forever.
     @discardableResult
-    public func reconcileExistingBottles() -> Int {
+    public func reconcileExistingBottles(keeping registered: Set<URL> = []) -> Int {
         lock.lock(); defer { lock.unlock() }
         return (try? withFileLock { () -> Int in
             let games = loadLocked()
             let live = games.filter {
-                FileManager.default.fileExists(
+                registered.contains($0.bottleURL) || FileManager.default.fileExists(
                     atPath: $0.bottleURL.path(percentEncoded: false)
                 )
             }
@@ -233,12 +305,12 @@ public final class InstalledGameRegistry: @unchecked Sendable {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             var games = try decoder.decode([InstalledGame].self, from: data)
-            if let index = games.firstIndex(where: { $0.recipeID == RecipeStore.witcherLegacy }),
-               !games.contains(where: { $0.recipeID == RecipeStore.witcherTwo }) {
+            if let index = games.firstIndex(where: { $0.id == RecipeStore.witcherLegacy }),
+               !games.contains(where: { $0.id == RecipeStore.witcherTwo }) {
                 let old = games[index]
-                let id = RecipeStore.migratedID(old.recipeID, executable: old.mainExe)
-                if id != old.recipeID {
-                    games[index] = InstalledGame(recipeID: id, bottleURL: old.bottleURL,
+                let id = RecipeStore.migratedID(old.id, executable: old.mainExe)
+                if id != old.id {
+                    games[index] = InstalledGame(id: id, bottleURL: old.bottleURL,
                                                  mainExe: old.mainExe, installedAt: old.installedAt)
                     try? saveLocked(games)
                 }

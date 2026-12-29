@@ -29,15 +29,15 @@ enum AppSpacing {
     static let extraLarge: CGFloat = 24
     static let doubleExtraLarge: CGFloat = 32
 
-    static let page: CGFloat = 20
-    static let section: CGFloat = 18
-    static let grid: CGFloat = 14
+    static let page: CGFloat = 24
+    static let section: CGFloat = 24
+    static let grid: CGFloat = 18
 }
 
 enum AppRadius {
-    static let small: CGFloat = 8
-    static let medium: CGFloat = 12
-    static let large: CGFloat = 16
+    static let small: CGFloat = 14
+    static let medium: CGFloat = 22
+    static let large: CGFloat = 32
 }
 
 enum AppColor {
@@ -48,42 +48,77 @@ enum AppColor {
     static let canvas = Color("ThemeCanvas")
     static let surface = Color("ThemeSurface")
     static let tint = Color("ThemeTint")
-    static let border = Color("ThemeBorder")
 }
 
 extension View {
     func appCard(radius: CGFloat = AppRadius.medium, highlighted: Bool = false) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background(AppColor.surface, in: shape)
-            .overlay {
-                shape.strokeBorder(highlighted ? AppColor.accent : AppColor.border, lineWidth: 1)
-                    .allowsHitTesting(false)
-            }
+        background(highlighted ? AppColor.tint : AppColor.surface,
+                   in: RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 
-    func appPrimaryButton() -> some View {
+    @ViewBuilder func appPrimaryButton() -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26, *) {
+            buttonStyle(.glassProminent).tint(AppColor.accent)
+        } else {
+            classicAction()
+        }
+        #else
+        classicAction()
+        #endif
+    }
+
+    private func classicAction() -> some View {
         buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
             .tint(AppColor.accent)
             .foregroundStyle(AppColor.onAccent)
+    }
+
+    @ViewBuilder func appControlBar() -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26, *) {
+            glassEffect(.regular, in: .capsule)
+        } else {
+            background(.regularMaterial, in: Capsule())
+        }
+        #else
+        background(.regularMaterial, in: Capsule())
+        #endif
     }
 
     func appGroupedForm() -> some View {
         formStyle(.grouped)
             .scrollContentBackground(.hidden)
             .background(AppBackground())
+            .tint(AppColor.accent)
+    }
+}
+
+struct PageTitle: View {
+    let title: LocalizedStringKey
+
+    var body: some View {
+        Text(title)
+            .font(.system(size: 29, weight: .heavy, design: .rounded))
+            .tracking(-0.5)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
 struct AppIconTile: View {
     let systemImage: String
     let size: CGFloat
+    var tint: Color = AppColor.symbol
 
     var body: some View {
         Image(systemName: systemImage)
-            .font(.system(size: size * 0.46, weight: .semibold))
-            .foregroundStyle(AppColor.symbol)
+            .font(.system(size: size * 0.46, weight: .medium))
+            .symbolRenderingMode(.hierarchical)
+            .foregroundStyle(tint)
             .frame(width: size, height: size)
-            .background(AppColor.tint, in: RoundedRectangle(cornerRadius: size * 0.25, style: .continuous))
+            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: size * 0.37, style: .continuous))
             .accessibilityHidden(true)
     }
 }
@@ -91,9 +126,65 @@ struct AppIconTile: View {
 enum AppMotion {
     static let standard = Animation.spring(response: 0.32, dampingFraction: 0.86)
     static let quick = Animation.easeOut(duration: 0.16)
+    static let rebound = Animation.spring(response: 0.34, dampingFraction: 0.50)
 
     static func standard(reduceMotion: Bool) -> Animation? {
         reduceMotion ? nil : standard
+    }
+}
+
+struct BounceButtonStyle: ButtonStyle {
+    enum Kind {
+        case plain, card, primary, secondary, icon
+    }
+
+    private let kind: Kind
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovering = false
+
+    init(_ kind: Kind = .plain) {
+        self.kind = kind
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed && isEnabled
+        let raised = hovering && isEnabled && !pressed
+        let card = kind == .card
+        let scale: CGFloat = raised ? (card ? 1.014 : 1.045) : 1
+        return label(configuration.label)
+            .scaleEffect(x: reduceMotion ? 1 : (pressed ? (card ? 0.98 : 0.95) : scale),
+                         y: reduceMotion ? 1 : (pressed ? (card ? 0.945 : 0.85) : scale))
+            .offset(y: reduceMotion ? 0 : (pressed ? 1 : (raised && card ? -2 : 0)))
+            .opacity(pressed ? 0.79 : 1)
+            .animation(reduceMotion ? nil : (pressed ? .easeOut(duration: 0.075) : AppMotion.rebound),
+                       value: pressed)
+            .animation(reduceMotion ? nil : AppMotion.rebound, value: hovering)
+            .onHover { hovering = $0 }
+    }
+
+    @ViewBuilder private func label(_ content: Configuration.Label) -> some View {
+        switch kind {
+        case .primary, .secondary:
+            let filled = kind == .primary || hovering
+            content
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .lineLimit(1)
+                .foregroundStyle(filled ? AppColor.onAccent : AppColor.ink)
+                .padding(.horizontal, 17)
+                .frame(height: 36)
+                .background(filled ? AppColor.accent : AppColor.tint, in: Capsule())
+                .contentShape(Capsule())
+        case .icon:
+            content
+                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .foregroundStyle(hovering ? AppColor.ink : Color.primary)
+                .frame(width: 36, height: 36)
+                .background(hovering ? AppColor.tint : AppColor.surface, in: Circle())
+                .contentShape(Circle())
+        case .plain, .card:
+            content.contentShape(Rectangle())
+        }
     }
 }
 
@@ -105,7 +196,8 @@ struct SectionHeader: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title)
-                .font(.headline)
+                .font(.title3.weight(.bold))
+                .accessibilityAddTraits(.isHeader)
             Spacer()
             if let trailingTitle, let action {
                 Button(trailingTitle, action: action)
@@ -123,28 +215,29 @@ struct AppBackground: View {
 }
 
 struct MetricTile: View {
+    var tint: Color = AppColor.symbol
     let title: LocalizedStringKey
     let value: String
     let systemImage: String
 
     var body: some View {
         HStack(spacing: AppSpacing.medium) {
-            AppIconTile(systemImage: systemImage, size: 32)
+            AppIconTile(systemImage: systemImage, size: 40, tint: tint)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: value)
-                    .font(.headline)
+                    .font(.title2.weight(.bold))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 Text(title)
-                    .font(.caption2)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
         }
-        .padding(AppSpacing.medium)
+        .padding(AppSpacing.large)
         .appCard()
         .accessibilityElement(children: .combine)
     }
@@ -155,6 +248,7 @@ struct AppFilterChip: View {
     let isSelected: Bool
     var count: Int?
     var systemImage: String?
+    var iconColor: Color?
     let action: () -> Void
 
     @State private var hovering = false
@@ -164,9 +258,9 @@ struct AppFilterChip: View {
         Button(action: action) {
             HStack(spacing: 5) {
                 if let systemImage {
-                    Image(systemName: systemImage).accessibilityHidden(true)
-                } else if isSelected {
-                    Image(systemName: "checkmark").accessibilityHidden(true)
+                    Image(systemName: systemImage)
+                        .foregroundStyle(isSelected ? AppColor.onAccent : (iconColor ?? .secondary))
+                        .accessibilityHidden(true)
                 }
                 Text(title)
                 if let count {
@@ -174,18 +268,18 @@ struct AppFilterChip: View {
                         .monospacedDigit()
                 }
             }
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .foregroundStyle(isSelected ? AppColor.onAccent : AppColor.ink)
-            .background(isSelected ? AppColor.accent : (hovering ? AppColor.tint : AppColor.surface), in: Capsule())
-            .overlay {
-                Capsule().strokeBorder(isSelected ? AppColor.accent : AppColor.border, lineWidth: 1)
+            .font(.system(size: 13, weight: .semibold, design: .rounded))
+            .lineLimit(1)
+            .padding(.horizontal, 13)
+            .frame(height: 33)
+            .foregroundStyle(isSelected ? AppColor.onAccent : Color.primary)
+            .background {
+                Capsule().fill(isSelected ? AppColor.accent : (hovering ? AppColor.tint : .clear))
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BounceButtonStyle())
         .onHover { hovering = $0 }
-        .animation(reduceMotion ? nil : AppMotion.quick, value: hovering)
+        .animation(reduceMotion ? nil : AppMotion.quick, value: isSelected)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

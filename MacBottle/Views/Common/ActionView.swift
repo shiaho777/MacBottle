@@ -37,8 +37,8 @@ struct ActionView: View {
     }
 
     var body: some View {
-        HStack(alignment: subtitle.isEmpty ? .center : .top) {
-            VStack(alignment: .leading) {
+        HStack(spacing: AppSpacing.medium) {
+            VStack(alignment: .leading, spacing: AppSpacing.tiny) {
                 Text(text)
                     .foregroundStyle(.primary)
 
@@ -52,9 +52,8 @@ struct ActionView: View {
                 }
             }
             Spacer()
-            Button(actionName) {
-                action()
-            }
+            Button(actionName, action: action)
+                .fixedSize()
         }
     }
 }

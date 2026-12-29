@@ -1,8 +1,6 @@
-# Writing a Recipe
+# Legacy launch settings
 
-A recipe is a single JSON file describing how to run a specific Windows game
-on macOS via a MacBottle bottle. It is the smallest unit of contribution
-that makes MacBottle better for everyone: one game, one file, no Swift.
+This document describes the historical format used by saved programs. To add a downloadable game, follow [the game catalog guide](GAME_CATALOG.md). Existing launch profiles remain separate from the public game catalog.
 
 ## Why recipes exist
 

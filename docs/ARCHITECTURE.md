@@ -3,127 +3,26 @@
 This document describes how MacBottle is organized, what each module owns,
 and where a contributor should start reading.
 
-## Origins
+## Game library
 
-MacBottle is a fork of [Whisky](https://github.com/Whisky-App/Whisky), an
-archived SwiftUI-based Wine wrapper for macOS. The core bottle management,
-Wine invocation, and PE parsing code are inherited from Whisky with minimal
-changes. The visible differences are:
+MacBottle builds on Whisky. The SwiftUI app lives in `MacBottle/` and shares the SwiftPM library `MacBottleKit/` with `MacBottleCmd/`. `MacBottleThumbnail/` handles Finder previews.
 
-- The **Recipe** subsystem — new to MacBottle, and the reason this project
-  exists as a distinct fork.
-- Branding — bundle identifiers, update feed, product name.
-- A GPL-3.0 compliance package — `NOTICE`, this document, `LICENSE` unchanged.
+The game library has two independent data sources.
 
-## Module map
+- **My Games** reads local records through `Games/InstalledGameRegistry.swift` in MacBottleKit. Each record identifies the game, its bottle and its executable. ZIP imports also save an archive digest. The persisted ID retains the old JSON key so existing collections remain readable.
+- **Discover Games** reads `Games/catalog.json` from the SwiftPM bundle and checks for a newer cached revision. Cover images ship in `Games/Covers/`. A manual refresh fetches the catalog from the same path on GitHub and checks missing or updated covers against their SHA-256 values. The app keeps verified replacements in Application Support. No catalog lookup is required to start an installed game. The [catalog guide](GAME_CATALOG.md) describes how to maintain the sources.
 
-| Path | Role |
-| --- | --- |
-| `MacBottle/` | Top-level macOS app target — AppDelegate, Views, Assets, localization |
-| `MacBottleKit/` | Core library consumed by app and CLI (SwiftPM package) |
-| `MacBottleKit/Recipe/` | MacBottle-only: recipe types, loader, applier, remote sync |
-| `MacBottleKit/Recipes/` | MacBottle-only: shipped recipe JSON files |
-| `MacBottleKit/WineEngine/` | MacBottle-only: `WineEngine` protocol, `CrossOverEngine`, catalog, launch policy |
-| `MacBottleKit/Bottle/` | Bottle / Program / BottleSettings models |
-| `MacBottleKit/Wine/` | Wine command invocation (uses WineEngine), launch coordinator, run logs |
-| `MacBottleKit/NativeBridge/` | MacBottle-only: native Steam install path — `SteamCMDEngine` (login, app_update, validate, progress), `ChunkedDownloader`, `DepotStore`/`ContentStore`, `SteamClientSeeder`, VDF parser. Drives `Views/Recipe/GameInstaller`. |
-| `MacBottleKit/PE/` | Windows PE file parser (imports, architecture, graphics API) |
-| `MacBottleKit/Extensions/` | Foundation extensions |
-| `MacBottleCmd/` | CLI companion |
-| `MacBottleThumbnail/` | Finder thumbnail extension for PE files |
-| `docs/` | This directory and recipe authoring guide |
+## From selection to launch
 
-Do not rename the Swift modules yet. Whether and when to rename `Whisky`
-to `MacBottle` internally is an open decision tracked in Track D of
-`PROJECT_PLAN.md`; the affected targets are listed in `MIGRATION.md`.
+1. `Views/Games/GameLibraryView.swift` lists local games and available downloads. The library keeps aliases and favorites in the local registry, reads the last launch date from each program’s saved settings and filters catalog metadata offline. `GameOpener` routes the file picker, Finder, drag and drop, or a selected catalog item to `FileOpenView`.
+2. `GameEntry.discover` examines local files in place. For a ZIP, `GamePackage` extracts into a private directory, checks the archive and scans for Windows executables. Catalog downloads also require the declared byte count, SHA-256 and exact game EXE. A user can select an entry for a local archive.
+3. `BottleVM` finds or creates the Wine prefix. The app registers the chosen program and retains extracted files when registration succeeds. Cancelling before registration discards the temporary import.
+4. The program runs through `Program.launchWithProgress`, `LaunchEnginePolicy` and `Wine.runProgram`. The catalog cannot provide shell commands, environment variables or registry edits. Existing installations can continue using saved runtime settings.
+5. `ProgramRunFinalizer` stores runtime observations and results. Eligible, matching runs inform the next automatic selection.
 
-## Runtime flow of a game launch
+## Earlier installations
 
-1. **User picks a bottle** in the macOS app UI.
-2. **User selects a `Program`** inside that bottle (a `.exe` path).
-3. (MacBottle addition) **User optionally attaches a `Recipe`** matching
-   the program. Recipes are discovered via `RecipeStore.shared.loadAll()`.
-4. Launch pipeline builds the environment dictionary:
-   - Start with `Program.generateEnvironment()`.
-   - Merge `BottleSettings.environmentVariables(wineEnv:)`.
-   - (MacBottle addition) Merge recipe overrides via
-     `RecipeApplier.apply(recipe, to:)`. **Recipe wins on conflict.**
-5. `Wine.runProgram(...)` spawns `wine <exe>` with that environment,
-   through the engine selected by `LaunchEnginePolicy`.
-
-The recipe layer is intentionally additive. If no recipe is attached, the
-code path is identical to upstream Whisky.
-
-## Recipe subsystem
-
-See `docs/RECIPE_AUTHORING.md` for the file format. The Swift side spans
-two layers.
-
-**Data layer (MacBottleKit):**
-
-| Type | Responsibility |
-| --- | --- |
-| `Recipe.swift` | `Codable` data model. No behaviour. |
-| `RecipeStore.swift` | Merges bundled recipes (shipped inside the app) with remote recipes (cached under Application Support). Remote wins on conflict because it's the most recently accepted source of truth. |
-| `RecipeApplier.swift` | Pure-function environment merger. Side-effect free so it is trivially testable. |
-| `RemoteRecipeSource.swift` | Fetches the manifest (`_index.json`) and individual recipes from raw.githubusercontent.com with ETag conditional GET. Network is abstracted via a closure so tests inject canned responses. |
-| `RecipeCache.swift` | On-disk snapshot of the last accepted remote manifest plus every cached recipe file. NSLock-guarded, atomic writes. |
-| `RecipeSyncDiff.swift` | Pure function turning (newRemote, lastAccepted, knownRecipes) into a sorted list of `RecipeChange` values. No I/O. |
-| `RecipeSyncService.swift` | Orchestrator: `check()` returns a diff, `apply()` downloads additions/updates and removes deletions, updates meta only after at least one change has landed on disk. |
-
-**UI layer (Whisky app):**
-
-| Type | Responsibility |
-| --- | --- |
-| `Views/Recipe/RecipeSyncController.swift` | `@MainActor ObservableObject` wrapping `RecipeSyncService` for SwiftUI. Checks run only on explicit user action from the toolbar button; re-entrant clicks while a check or apply is in flight are ignored. |
-| `Views/Recipe/RecipeSyncView.swift` | Modal sheet with per-row checkboxes, a summary header, and a "Sync selected" footer button. Presented from `RecipeSyncToolbarButton` (the global toolbar item) only when the diff is non-empty — nothing interrupts the user if there are no changes. |
-
-Design choices worth knowing:
-
-- **JSON, not YAML.** Foundation ships `JSONDecoder`; adding a YAML
-  dependency would couple every build to a third-party parser.
-- **Resources ship via SwiftPM `.copy("Recipes")`.** At build time, SwiftPM
-  copies the whole `Recipes/` tree into `WhiskyKit_WhiskyKit.bundle` so
-  `Bundle.module.url(forResource: "Recipes", ...)` finds it.
-- **Strict on decode, lenient on missing directory.** A malformed recipe is
-  logged and skipped so a single bad file does not break the rest of the
-  set. The generated `_index.json` is filtered from the scan so the manifest
-  never gets mistaken for a recipe.
-- **Recipe wins on env conflict.** A recipe is a narrower, community-vetted
-  source of truth than bottle defaults. Users who disagree can detach the
-  recipe.
-- **No GitHub Contents API.** Unauthenticated requests are rate-limited to
-  60/hour. Instead the client reads a single `_index.json` manifest
-  (regenerated by CI on every merge to `main`) and fetches recipe files
-  directly from the raw.githubusercontent CDN, where rate limits are
-  effectively unbounded for public repositories.
-- **Downloads are integrity-checked.** Each manifest entry carries a
-  SHA-256 hex digest of the recipe's raw bytes, computed by the generator
-  script at manifest-build time. `RemoteRecipeSource.fetchRecipe` hashes
-  the downloaded bytes and refuses anything that does not match before the
-  JSON ever reaches the decoder, so corruption or CDN cache poisoning
-  surfaces as a loud per-recipe failure instead of silently landing in a
-  bottle. Entries without a digest (manifests generated before the field
-  existed) skip verification, which keeps old manifests working. Because
-  the manifest is served from the same origin as the files it describes,
-  this defends against corruption and poisoning but not against a full
-  repository compromise — a signed manifest held under a release key
-  remains follow-up work.
-- **The accepted baseline is incremental.** Only changes that actually
-  landed on disk enter `meta.index` — upserting the remote entry for
-  successful added/updated outcomes and deleting the entry for successful
-  removals. Rejected, unselected, or failed changes stay out of the
-  baseline, so the next check re-surfaces them. The ETag is only saved
-  when the baseline covers the full remote index; while outstanding
-  changes remain, the ETag is cleared so the next check re-fetches and
-  re-presents the diff. A fully-failed apply leaves the previous state
-  intact.
-- **Apply-time side effects have their own type.** `RecipeApplier` stays a
-  pure environment merge. `RecipeProvisioner` owns winetricks and registry
-  writes: it runs once per bottle-recipe pairing, keeps a per-bottle receipt
-  so a failed run resumes at the last completed step, and fingerprints only
-  the side-effect payload (an env-only recipe edit does not reinstall
-  anything).
+The original `Recipe/`, `Recipes/` and platform support code remain for compatibility with saved programs and launch records. The Games screen does not present those settings as downloads. New imports do not search for a store ID or provision a store client. See the [legacy file reference](RECIPE_AUTHORING.md) when maintaining old records.
 
 ## Wine engine abstraction
 
@@ -320,28 +219,4 @@ on real hardware, each independently testable:
 
 ## Testing
 
-Unit tests live under `MacBottleKit/Tests/MacBottleKitTests/`. MacBottle-added
-tests use the `Recipe*` prefix (recipes, sync, cache, diff) or descriptive
-suffixes for the launch layer (launch coordinator, runtime optimizer, engine
-policy, display policy, run log store). `RecipeApplier` should have 100%
-line coverage because every game launch goes through it.
-
-## Current state and what's next
-
-- v0.5 (remote recipe sync) shipped: the data layer (`RecipeCache`,
-  `RemoteRecipeSource`), the sync engine (`RecipeSyncService`), and the
-  diff UI (`RecipeSyncView` + `RecipeSyncToolbarButton`) are all live.
-  See `PROJECT_PLAN.md` for the v0.5.1–v0.5.3 sub-phase breakdown.
-- v0.7 added the native install-and-play flow: `NativeBridge/` (SteamCMD
-  engine, chunked downloader, depot/content stores) plus
-  `Views/Recipe/GameInstaller` and `GameDetailSheet`. This is the largest
-  undocumented-in-README subsystem; this module map is its canonical entry
-  point for contributors.
-- The engine layer (`WineEngine` protocol, `CrossOverEngine`,
-  `LocalPathEngine`, `LaunchEnginePolicy`) is in place. v0.6's goal of a
-  second concrete engine (pure upstream Wine or GPTK2) is still open.
-- The CI RecipeLint workflow validates the entire `Recipes/` tree through
-  the real `Recipe` Swift type, so schema evolution only requires editing
-  `Recipe.swift` and migrating existing recipes. The `installer` and
-  `main_exe` fields (added for the install flow) are optional and
-  documented in `docs/RECIPE_AUTHORING.md`.
+Run `swift test` in `MacBottleKit/`. The importer and catalog tests live in `InstallerStagingTests.swift`. `InstalledGameRegistryTests.swift` covers persistence and migration. See [the archive checks](GAME_CATALOG.md) for the optional test against local Windows ZIPs.

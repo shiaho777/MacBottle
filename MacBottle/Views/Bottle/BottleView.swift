@@ -41,7 +41,7 @@ enum BottleTab: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .overview: return "house"
-        case .games: return "gamecontroller"
+        case .games: return "square.grid.2x2"
         case .settings: return "slider.horizontal.3"
         case .activity: return "waveform.path.ecg"
         }
@@ -112,8 +112,6 @@ struct BottleView: View {
         NavigationStack(path: $path) {
             VStack(spacing: 0) {
                 BottleTabBar(selection: $tab)
-                Divider()
-                    .opacity(0.55)
                 launchStatusBanner
                 selectedTab
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -200,8 +198,8 @@ struct BottleView: View {
             Button {
                 showPrograms(.all)
             } label: {
-                MetricTile(title: "bottle.metrics.programs", value: "\(bottle.programs.count)",
-                           systemImage: "app.fill")
+                MetricTile(tint: .blue, title: "bottle.metrics.programs", value: "\(bottle.programs.count)",
+                           systemImage: "square.grid.2x2.fill")
             }
             Button {
                 showPrograms(.pinned)
@@ -210,7 +208,7 @@ struct BottleView: View {
                            systemImage: "pin.fill")
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BounceButtonStyle(.card))
     }
 
     private func showPrograms(_ filter: ProgramFilter) {
@@ -226,7 +224,7 @@ struct BottleView: View {
         if let program = primaryProgram {
             SurfaceCard(padding: 16) {
                 HStack(spacing: 16) {
-                    AppIconTile(systemImage: "play.fill", size: 52)
+                    GameIcon(file: program.url)
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text("bottle.continue.title")
@@ -328,6 +326,7 @@ struct BottleView: View {
                         tab = .settings
                     }
                     Button("bottle.manage.logs.title", systemImage: "doc.text") {
+                        activityPane = .logs
                         tab = .activity
                     }
                     Divider()
@@ -378,7 +377,7 @@ struct BottleView: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
         panel.allowedContentTypes = [
-            .folder, .exe, UTType(filenameExtension: "msi") ?? .data,
+            .folder, .zip, .exe, UTType(filenameExtension: "msi") ?? .data,
             UTType(filenameExtension: "jar") ?? .archive
         ]
         panel.allowsOtherFileTypes = true
@@ -388,7 +387,7 @@ struct BottleView: View {
         panel.begin { result in
             guard result == .OK, let selected = panel.url else { return }
             let ext = selected.pathExtension.lowercased()
-            if selected.hasDirectoryPath || ["exe", "msi", "bat", "cmd"].contains(ext) {
+            if selected.hasDirectoryPath || ["exe", "zip", "msi", "bat", "cmd"].contains(ext) {
                 opener.open(selected, in: bottle.url)
             } else if ext == "jar", (try? ProgramSettings.saved(for: selected, bottle: bottle.url)) == nil {
                 path.append(Program(url: selected, bottle: bottle))
@@ -504,10 +503,6 @@ struct BottleView: View {
             RoundedRectangle(cornerRadius: MacBottleTheme.compactRadius, style: .continuous)
                 .fill(AppColor.tint)
         }
-        .overlay {
-            RoundedRectangle(cornerRadius: MacBottleTheme.compactRadius, style: .continuous)
-                .strokeBorder(AppColor.border, lineWidth: 1)
-        }
         .padding(.horizontal, MacBottleTheme.pagePadding)
         .padding(.top, AppSpacing.small)
         .animation(AppMotion.standard(reduceMotion: reduceMotion), value: launchCoordinator.phase)
@@ -557,6 +552,7 @@ struct BottleActivityTab: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .frame(maxWidth: 320)
             .padding(.horizontal, MacBottleTheme.pagePadding)
             .padding(.vertical, 10)
             Divider()
@@ -584,11 +580,11 @@ private struct BottleTabBar: View {
                 }
                 .keyboardShortcut(tab.shortcut, modifiers: .command)
             }
-            Spacer()
         }
-        .padding(.horizontal, MacBottleTheme.pagePadding)
-        .padding(.vertical, 8)
-        .background(AppColor.surface)
+        .padding(4)
+        .appControlBar()
+        .padding(.horizontal, AppSpacing.large)
+        .padding(.vertical, AppSpacing.small)
     }
 }
 
@@ -597,59 +593,25 @@ private struct BottleOnboardingCard: View {
     let openGames: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            HStack(spacing: 16) {
-                AppIconTile(systemImage: "gamecontroller.fill", size: 56)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("bottle.empty.title")
-                        .font(.title3.weight(.bold))
-                    Text("bottle.empty.message")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
+        VStack(spacing: AppSpacing.large) {
+            AppIconTile(systemImage: "folder.badge.plus", size: 56)
+            Text("bottle.empty.title")
+                .font(.title2.weight(.semibold))
+            Text("bottle.empty.message")
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 380)
+            HStack(spacing: 12) {
+                Button("bottle.empty.action", action: browsePrograms)
+                    .buttonStyle(BounceButtonStyle(.primary))
+                Button("bottle.tab.games", action: openGames)
+                    .buttonStyle(BounceButtonStyle(.secondary))
             }
-
-            VStack(alignment: .leading, spacing: 12) {
-                step(number: "1", title: "bottle.empty.step.install")
-                step(number: "2", title: "bottle.empty.step.pin")
-                step(number: "3", title: "bottle.empty.step.play")
-            }
-
-            HStack(spacing: 10) {
-                Button("bottle.empty.action") {
-                    browsePrograms()
-                }
-                .appPrimaryButton()
-                .controlSize(.large)
-
-                Button("bottle.tab.games") {
-                    openGames()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-
-                Spacer()
-            }
+            .controlSize(.large)
         }
-        .padding(AppSpacing.page)
-        .appCard()
-    }
-
-    private func step(number: String, title: LocalizedStringKey) -> some View {
-        HStack(spacing: 12) {
-            Text(verbatim: number)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(AppColor.symbol)
-                .frame(width: 22, height: 22)
-                .background(AppColor.tint, in: Circle())
-            Text(title)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.primary)
-            Spacer(minLength: 0)
-        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, AppSpacing.doubleExtraLarge)
+        .padding(.horizontal, AppSpacing.large)
     }
 }
 

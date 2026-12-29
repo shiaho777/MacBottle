@@ -1,0 +1,317 @@
+{
+  "schema": 1,
+  "revision": 3,
+  "games": [
+    {
+      "id": "powder-toy",
+      "title": "The Powder Toy",
+      "genre": "simulation",
+      "keywords": [
+        "粉末玩具",
+        "粉末沙盒",
+        "物理",
+        "沙盒",
+        "sandbox",
+        "particles",
+        "TPT"
+      ],
+      "summary": "Experiment with particles, heat and pressure in a physics sandbox.",
+      "summaryZH": "用沙粒、水、火和电路搭建自己的物理实验场。",
+      "version": "100.1.400",
+      "homepage": "https://powdertoy.co.uk/Download/Build.html?ID=400",
+      "download": "https://powdertoy.co.uk/Download/Builds/Build-400/powder.zip",
+      "bytes": 4063458,
+      "sha256": "c96094e9f5ebb416cf1f1385830fbfb77792f89354af00880f7ebfdd8daa0dc0",
+      "executable": "Powder.exe",
+      "cover": {
+        "file": "powder-toy.jpg",
+        "sha256": "a276547feddf5cfddc93485792b24b5ad91ff80ce9361d4252f568efe5ac57a0"
+      }
+    },
+    {
+      "id": "supertux",
+      "title": "SuperTux",
+      "genre": "action",
+      "keywords": [
+        "超级企鹅",
+        "超级塔克斯",
+        "跳跃",
+        "横版",
+        "平台",
+        "platformer",
+        "arcade"
+      ],
+      "summary": "Leap across icy platforms, dodge enemies and find secret paths.",
+      "summaryZH": "跳过浮冰、躲开敌人，在雪地关卡里寻找隐藏路线。",
+      "version": "0.7.0.1",
+      "homepage": "https://github.com/SuperTux/supertux/releases/tag/v0.7.0.1",
+      "download": "https://github.com/SuperTux/supertux/releases/download/v0.7.0.1/SuperTux-v0.7.0.1-win64-portable.zip",
+      "bytes": 317316958,
+      "sha256": "0c13027f052d8978715c81bb131c33364309eec94179a408388c5bf4ed995fc9",
+      "executable": "SuperTux-portable/bin/supertux2.exe",
+      "cover": {
+        "file": "supertux.jpg",
+        "sha256": "3d1904ab5ee09aa80a7913da1d240a09a583f365209c69e88d4743a3569dc412"
+      }
+    },
+    {
+      "id": "unciv",
+      "title": "Unciv",
+      "genre": "strategy",
+      "keywords": [
+        "文明",
+        "开源文明",
+        "无尽文明",
+        "4X",
+        "回合制",
+        "建造",
+        "turn-based",
+        "civilization"
+      ],
+      "summary": "Settle cities, research technology and negotiate with rivals, one turn at a time.",
+      "summaryZH": "在六边形地图上建城、发展科技，与邻国谈判或交战。",
+      "version": "5.0.11",
+      "homepage": "https://github.com/yairm210/Unciv/releases/tag/5.0.11",
+      "download": "https://github.com/yairm210/Unciv/releases/download/5.0.11/Unciv-Windows64.zip",
+      "bytes": 105447792,
+      "sha256": "5647d04a008080f1986d5ef52d0ea36404bab0eaecb840bc6d20f94e71c2df39",
+      "executable": "Unciv.exe",
+      "cover": {
+        "file": "unciv.png",
+        "sha256": "866c35b5a4925a3ea99fd23bb807267f784276de7d98471f0c026f2428ef9015"
+      }
+    },
+    {
+      "id": "endless-sky",
+      "title": "Endless Sky",
+      "genre": "simulation",
+      "keywords": [
+        "无尽长空",
+        "无尽星空",
+        "飞船",
+        "太空",
+        "贸易",
+        "探索",
+        "space",
+        "trading"
+      ],
+      "summary": "Trade cargo between star systems, outfit a ship and chart a route across the galaxy.",
+      "summaryZH": "从一艘小飞船起家，在星系间运货、改装飞船，探索银河。",
+      "version": "0.11.4",
+      "homepage": "https://github.com/endless-sky/endless-sky/releases/tag/v0.11.4",
+      "download": "https://github.com/endless-sky/endless-sky/releases/download/v0.11.4/EndlessSky-win64-v0.11.4.zip",
+      "bytes": 370965835,
+      "sha256": "d795bf08472089ade412fa3d1167bb6f0ee0cb553025a930328d635de6364ccc",
+      "executable": "Endless Sky.exe",
+      "cover": {
+        "file": "endless-sky.jpg",
+        "sha256": "9fbfd0cc1426cb4e1960751784c289941a56418ec314c819ebbed50897493575"
+      }
+    },
+    {
+      "id": "enigma",
+      "title": "Enigma",
+      "genre": "puzzle",
+      "keywords": [
+        "谜石",
+        "弹珠",
+        "迷宫",
+        "配对",
+        "marble",
+        "maze"
+      ],
+      "summary": "Roll a marble through traps and mazes to find matching pairs of stones.",
+      "summaryZH": "操控弹珠穿过迷宫和机关，找出颜色相同的石块。",
+      "version": "1.30",
+      "homepage": "https://github.com/Enigma-Game/Enigma/releases/tag/1.30",
+      "download": "https://github.com/Enigma-Game/Enigma/releases/download/1.30/Enigma-1.30-windows10.zip",
+      "bytes": 108245487,
+      "sha256": "caab7ec85f126acfc84434366544722b1adb809d4cf109fbed8a092cf5fd99d4",
+      "executable": "Enigma-1.30/enigma.exe",
+      "cover": {
+        "file": "enigma.png",
+        "sha256": "1313f6542a0b4b7fafc6815272514d4222bbafab30b0c7d33bd85f1aa32a37b3",
+        "focusY": 0.25
+      }
+    },
+    {
+      "id": "supertuxkart",
+      "title": "SuperTuxKart",
+      "genre": "racing",
+      "keywords": [
+        "超级企鹅卡丁车",
+        "卡丁车",
+        "赛车",
+        "驾驶",
+        "STK",
+        "kart",
+        "arcade"
+      ],
+      "summary": "Drift through corners, collect power-ups and race against computer drivers.",
+      "summaryZH": "在弯道漂移，拾取赛道上的道具，与电脑车手争夺冠军。",
+      "version": "1.5",
+      "homepage": "https://github.com/supertuxkart/stk-code/releases/tag/1.5",
+      "download": "https://github.com/supertuxkart/stk-code/releases/download/1.5/SuperTuxKart-1.5-win.zip",
+      "bytes": 922430727,
+      "sha256": "9df7e2d67e8562127a3bb633030f1bd4ee77fa9e7f0ae110897473025af8acdc",
+      "executable": "SuperTuxKart-1.5-win/stk-code/build-x86_64/bin/supertuxkart.exe",
+      "cover": {
+        "file": "supertuxkart.png",
+        "sha256": "61de0dc986770996768ab6acc6e4556f3d843d867bd86b8eea468c6fa6d67e06"
+      }
+    },
+    {
+      "id": "dungeon-crawl-stone-soup",
+      "title": "Dungeon Crawl Stone Soup",
+      "genre": "adventure",
+      "keywords": [
+        "地牢爬行",
+        "石头汤",
+        "地下城",
+        "石汤",
+        "回合制",
+        "DCSS",
+        "roguelike",
+        "dungeon"
+      ],
+      "summary": "Explore a changing dungeon and recover the Orb of Zot in this turn-based adventure.",
+      "summaryZH": "深入每次都不同的地下城，在回合制冒险中寻找佐特宝珠。",
+      "version": "0.35.0",
+      "homepage": "https://github.com/crawl/crawl/releases/tag/0.35.0",
+      "download": "https://github.com/crawl/crawl/releases/download/0.35.0/dcss-0.35.0-win32-tiles.zip",
+      "bytes": 27388378,
+      "sha256": "48972645ffefe69b3f891177c78d233eafb2b21ab66f24b96b80492d9f85fd96",
+      "executable": "stone_soup-tiles-0.35/crawl.exe",
+      "cover": {
+        "file": "dungeon-crawl-stone-soup.png",
+        "sha256": "9094c66e371cc647700ff3e72452b62cf7ac00bd46f7f21231c132029802d152"
+      }
+    },
+    {
+      "id": "openhv",
+      "title": "OpenHV",
+      "genre": "strategy",
+      "keywords": [
+        "即时战略",
+        "科幻",
+        "基地",
+        "采矿",
+        "RTS",
+        "pixel"
+      ],
+      "summary": "Harvest resources, build a base and command a sci-fi army in real time.",
+      "summaryZH": "开采资源、布置基地，在像素战场上实时指挥机械部队。",
+      "version": "20250725",
+      "homepage": "https://github.com/OpenHV/OpenHV/releases/tag/20250725",
+      "download": "https://github.com/OpenHV/OpenHV/releases/download/20250725/OpenHV-20250725-x64-winportable.zip",
+      "bytes": 151927007,
+      "sha256": "857275bb6343213a4638735920cba9b9b2fe708f756bc0667f07d6fc598259f1",
+      "executable": "OpenHV.exe",
+      "cover": {
+        "file": "openhv.png",
+        "sha256": "ae81446b91753913fae1155b709d760dbfe23119abbc60eddb681bcfd9d3b738"
+      }
+    },
+    {
+      "id": "aaaaxy",
+      "title": "AAAAXY",
+      "genre": "puzzle",
+      "keywords": [
+        "空间",
+        "跳跃",
+        "平台",
+        "解密",
+        "platformer",
+        "nonlinear"
+      ],
+      "summary": "Traverse impossible rooms in a platform puzzler where space folds back on itself.",
+      "summaryZH": "在彼此折叠的房间里跳跃，找到通向下一片空间的出口。",
+      "version": "1.8.34",
+      "homepage": "https://github.com/divVerent/aaaaxy/releases/tag/v1.8.34",
+      "download": "https://github.com/divVerent/aaaaxy/releases/download/v1.8.34/aaaaxy-windows-amd64-v1.8.34.zip",
+      "bytes": 36412816,
+      "sha256": "1184db5a0962b40110cbe9a6dc7887166ca2022ecacd96b425a3c36e5197486b",
+      "executable": "aaaaxy-windows-amd64.exe",
+      "cover": {
+        "file": "aaaaxy.png",
+        "sha256": "e343f2ea2fe04393b8e55a120eff6ace2eb27647d443aedcb4adfacbd358ab70"
+      }
+    },
+    {
+      "id": "c-dogs-sdl",
+      "title": "C-Dogs SDL",
+      "genre": "action",
+      "keywords": [
+        "射击",
+        "俯视角",
+        "合作",
+        "shooter",
+        "run-and-gun"
+      ],
+      "summary": "Choose weapons and complete missions in a top-down arcade shooter.",
+      "summaryZH": "挑选武器，从俯视视角突破敌人的防线，完成任务。",
+      "version": "2.5.0",
+      "homepage": "https://github.com/cxong/cdogs-sdl/releases/tag/2.5.0",
+      "download": "https://github.com/cxong/cdogs-sdl/releases/download/2.5.0/C-Dogs.SDL-2.5.0-win32.zip",
+      "bytes": 34071179,
+      "sha256": "448409739c4409cc188f5342fdcb95aa1beea10c9cb87d3021fc471a47e8e5fc",
+      "executable": "C-Dogs.SDL-2.5.0-win32/bin/cdogs-sdl.exe",
+      "cover": {
+        "file": "c-dogs-sdl.png",
+        "sha256": "a723878adde61c2d21c78b189f4e09e8dab61c9aa9385bfb4f57555dfbc7cee8",
+        "focusY": 0
+      }
+    },
+    {
+      "id": "cataclysm-dda",
+      "title": "Cataclysm: Dark Days Ahead",
+      "genre": "adventure",
+      "keywords": [
+        "大灾变",
+        "大灾变黑暗之日",
+        "黑暗之日",
+        "末日",
+        "生存",
+        "CDDA",
+        "survival",
+        "roguelike"
+      ],
+      "summary": "Scavenge, craft and build a shelter in a post-apocalyptic world. Tiles edition without a sound pack.",
+      "summaryZH": "在末日世界里搜集物资、制作工具、搭建庇护所。图形版，不含音效包。",
+      "version": "0.I-1",
+      "homepage": "https://github.com/CleverRaven/Cataclysm-DDA/releases/tag/0.I-1",
+      "download": "https://github.com/CleverRaven/Cataclysm-DDA/releases/download/0.I-1/cdda-windows-with-graphics-x64-2026-09-19-2324.zip",
+      "bytes": 197868233,
+      "sha256": "c0a90bfc78e5319733abea1c10ea0c0bd7e7e05a842566e9d6da90c5486e01da",
+      "executable": "cataclysm-tiles.exe",
+      "cover": {
+        "file": "cataclysm-dda.jpg",
+        "sha256": "f8a830d1c5abd537307e4a8b7ce16583317033db82cbb9b3db1da4054fd8c219"
+      }
+    },
+    {
+      "id": "brogue-ce",
+      "title": "Brogue Community Edition",
+      "genre": "adventure",
+      "keywords": [
+        "地牢",
+        "回合制",
+        "探险",
+        "roguelike",
+        "dungeon"
+      ],
+      "summary": "Descend into a changing dungeon and use potions, traps and terrain to survive.",
+      "summaryZH": "深入每次都不同的地牢，用药水、陷阱和地形化解危机。",
+      "version": "1.16",
+      "homepage": "https://github.com/BrogueCE/BrogueCE/releases/tag/v1.16",
+      "download": "https://github.com/BrogueCE/BrogueCE/releases/download/v1.16/BrogueCE-v1.16-windows-x86_64.zip",
+      "bytes": 1833189,
+      "sha256": "035bcc5f0ec591a6c1c187c404829e8dc52babc35502606a974009d81a80538b",
+      "executable": "brogue.exe",
+      "cover": {
+        "file": "brogue-ce.png",
+        "sha256": "a9503e309aa531f49259a400d266c5b0eccc38df73dba14d4d9da27e5e3fe848"
+      }
+    }
+  ]
+}

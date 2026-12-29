@@ -22,6 +22,7 @@ import MacBottleKit
 struct BottleCreationView: View {
     @Binding var newlyCreatedBottleURL: URL?
 
+    @FocusState private var editingName: Bool
     @State private var newBottleName: String = ""
     @State private var newBottleVersion: WinVersion = .win10
     @State private var newBottleURL: URL = UserDefaults.standard.url(forKey: "defaultBottleLocation")
@@ -33,11 +34,18 @@ struct BottleCreationView: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("create.name", text: $newBottleName)
+                HStack(spacing: AppSpacing.medium) {
+                    AppIconTile(systemImage: "shippingbox.fill", size: 40)
+                    TextField("create.name", text: $newBottleName)
+                        .focused($editingName)
+                        .font(.title3.weight(.medium))
+                        .textFieldStyle(.plain)
+                }
+                .padding(.vertical, AppSpacing.tiny)
 
                 Picker("create.win", selection: $newBottleVersion) {
                     ForEach(WinVersion.allCases.reversed(), id: \.self) {
-                        Text($0.pretty())
+                        Text($0.pretty()).tag($0)
                     }
                 }
 
@@ -82,7 +90,8 @@ struct BottleCreationView: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .frame(width: ViewWidth.small)
+        .frame(width: 448)
+        .onAppear { editingName = true }
     }
 
     func submit() {

@@ -57,11 +57,11 @@ struct StatusPill: View {
                 .foregroundStyle(AppColor.symbol)
             Text(verbatim: title)
         }
-        .font(.caption2.weight(.semibold))
+        .font(.caption.weight(.medium))
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
         .foregroundStyle(.primary)
-        .background(AppColor.tint, in: Capsule())
+        .background(Color.primary.opacity(0.055), in: Capsule())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: title))
     }
@@ -86,8 +86,7 @@ struct EmptyStateCard: View {
                 .frame(maxWidth: 380)
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .appPrimaryButton()
-                    .controlSize(.large)
+                    .buttonStyle(BounceButtonStyle(.primary))
                     .padding(.top, 4)
             }
         }
@@ -117,12 +116,12 @@ struct BottleHeroHeader: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 20) {
-            AppIconTile(systemImage: "shippingbox.fill", size: 64)
+            AppIconTile(systemImage: "shippingbox.fill", size: 58)
 
             VStack(alignment: .leading, spacing: 7) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(bottle.settings.name)
-                        .font(.title2.weight(.bold))
+                        .font(.system(size: 26, weight: .bold, design: .rounded))
                         .lineLimit(1)
                     if !bottle.isAvailable {
                         StatusPill(
@@ -131,16 +130,6 @@ struct BottleHeroHeader: View {
                         )
                     }
                 }
-
-                Button {
-                    NSWorkspace.shared.activateFileViewerSelecting([bottle.url])
-                } label: {
-                    Label("button.showInFinder", systemImage: "folder")
-                        .font(.caption)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .help(bottle.url.path(percentEncoded: false))
 
                 HStack(spacing: 6) {
                     StatusPill(
@@ -158,10 +147,18 @@ struct BottleHeroHeader: View {
                 .accessibilityElement(children: .combine)
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 0)
+            Button {
+                NSWorkspace.shared.activateFileViewerSelecting([bottle.url])
+            } label: {
+                Label("button.showInFinder", systemImage: "folder")
+                    .labelStyle(.iconOnly)
+                    .frame(width: 32, height: 32)
+            }
+            .buttonStyle(BounceButtonStyle())
+            .appControlBar()
+            .help(bottle.url.path(percentEncoded: false))
         }
-        .padding(AppSpacing.page)
-        .appCard()
     }
 }
 
@@ -204,6 +201,33 @@ extension CompatibilityTier {
         case .silver:   return String(localized: "compatibility.silver")
         case .bronze:   return String(localized: "compatibility.bronze")
         case .broken:   return String(localized: "compatibility.broken")
+        }
+    }
+}
+
+struct GameIcon: View {
+    let file: URL?
+    var size: CGFloat = 44
+    @State private var image: Image?
+
+    var body: some View {
+        ZStack {
+            if let image {
+                image.resizable().interpolation(.high).scaledToFit()
+            } else {
+                AppIconTile(systemImage: file == nil ? "folder.badge.questionmark" : "app.dashed", size: size)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+        .task(id: file) {
+            image = nil
+            guard let file else { return }
+            let loaded = await Task.detached(priority: .utility) {
+                guard let icon = try? PEFile(url: file).bestIcon() else { return nil as Image? }
+                return Image(nsImage: icon)
+            }.value
+            if !Task.isCancelled { image = loaded }
         }
     }
 }

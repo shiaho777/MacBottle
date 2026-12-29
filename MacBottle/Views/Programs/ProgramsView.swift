@@ -87,7 +87,7 @@ struct ProgramsView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider()
+            Divider().padding(.horizontal, AppSpacing.page)
             switch browser.pane {
             case .library:
                 libraryContent
@@ -127,12 +127,13 @@ struct ProgramsView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(maxWidth: 360)
+                .frame(maxWidth: 320)
 
                 Spacer()
 
                 Text(statsLine)
-                    .font(.caption)
+                    .font(.callout.monospacedDigit())
+                    .multilineTextAlignment(.trailing)
                     .foregroundStyle(.secondary)
             }
 
@@ -161,23 +162,40 @@ struct ProgramsView: View {
                         Spacer()
                     }
 
-                    Button {
-                        browsePrograms()
-                    } label: {
-                        Label("bottle.bar.browsePrograms", systemImage: "plus")
-                            .labelStyle(.iconOnly)
+                    HStack(spacing: 2) {
+                        Button(action: refreshPrograms) {
+                            Group {
+                                if isRefreshing {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Image(systemName: "arrow.clockwise")
+                                }
+                            }
+                            .frame(width: 30, height: 30)
+                            .contentShape(Circle())
+                        }
+                        .help("programs.refresh")
+                        .accessibilityLabel("programs.refresh")
+                        .disabled(isRefreshing)
+
+                        Button(action: browsePrograms) {
+                            Image(systemName: "plus")
+                                .frame(width: 30, height: 30)
+                                .contentShape(Circle())
+                        }
+                        .help("bottle.bar.browsePrograms")
+                        .accessibilityLabel("bottle.bar.browsePrograms")
                     }
-                    .buttonStyle(.borderless)
-                    .tint(AppColor.ink)
-                    .help("bottle.bar.browsePrograms")
-                    .accessibilityLabel(Text("bottle.bar.browsePrograms"))
+                    .buttonStyle(BounceButtonStyle())
+                    .padding(2)
+                    .appControlBar()
 
                     viewMenu
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, AppSpacing.page)
+        .padding(.vertical, AppSpacing.medium)
     }
 
     private var viewMenu: some View {
@@ -322,7 +340,7 @@ struct ProgramsView: View {
                                 .foregroundStyle(.tertiary)
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BounceButtonStyle())
                 }
             }
         }
@@ -478,12 +496,8 @@ struct ProgramsView: View {
                 }
                 .disabled(isRefreshing)
             } label: {
-                if isRefreshing {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Label("programs.actions", systemImage: "ellipsis.circle")
-                        .labelStyle(.iconOnly)
-                }
+                Label("programs.actions", systemImage: "checklist")
+                    .labelStyle(.iconOnly)
             }
             .help("programs.actions")
             .accessibilityLabel(Text("programs.actions"))
@@ -697,7 +711,7 @@ private struct ProgramLibraryRow: View {
                     .foregroundStyle(program.pinned ? AppColor.symbol : Color.secondary)
                     .frame(width: 26, height: 26)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BounceButtonStyle())
             .opacity(program.pinned || hovering ? 1 : 0.5)
             .help(program.pinned ? "programs.unpin" : "programs.pin")
             .accessibilityLabel(Text(program.pinned ? "programs.unpin" : "programs.pin"))
@@ -716,7 +730,7 @@ private struct ProgramLibraryRow: View {
                         in: Circle()
                     )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BounceButtonStyle())
             .help("programs.run")
             .accessibilityLabel(Text("programs.run"))
         }
@@ -744,10 +758,8 @@ private struct ProgramLibraryRow: View {
 
     private var iconView: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: AppRadius.small, style: .continuous)
                 .fill(AppColor.tint)
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(AppColor.accent.opacity(0.22), lineWidth: 0.5)
             if let icon {
                 icon
                     .resizable()

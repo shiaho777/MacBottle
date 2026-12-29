@@ -52,7 +52,7 @@ struct RunningProcessesView: View {
                 }
             } else if processes.isEmpty {
                 EmptyStateCard(
-                    systemImage: "moon.zzz",
+                    systemImage: "waveform.path.ecg",
                     title: "process.table.empty.title",
                     message: "process.table.empty.message",
                     actionTitle: "process.table.refresh"
@@ -67,20 +67,23 @@ struct RunningProcessesView: View {
                         sortOrder: $processSortOrder
                     ) {
                         TableColumn("process.table.pid", value: \.pid) { process in
-                            Text(verbatim: String(process.pid)).monospacedDigit()
+                            Text(verbatim: String(process.pid))
+                                .font(.system(.body, design: .monospaced))
+                                .foregroundStyle(.secondary)
                         }
+                        .width(min: 72, ideal: 88, max: 114)
                         TableColumn("process.table.executable", value: \.procName)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .alternatingRowBackgrounds(.disabled)
+                    .alternatingRowBackgrounds(.enabled)
 
                     HStack {
-                        Spacer()
-                        Button("process.table.refresh") {
+                        Button("process.table.refresh", systemImage: "arrow.clockwise") {
                             refreshProcesses()
                         }
                         .disabled(refreshing)
-                        Button("process.table.kill") {
+                        Spacer()
+                        Button("process.table.kill", role: .destructive) {
                             Task.detached(priority: .userInitiated) {
                                 await killProcess()
                             }

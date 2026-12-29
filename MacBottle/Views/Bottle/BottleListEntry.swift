@@ -29,35 +29,28 @@ struct BottleListEntry: View {
     @State private var name: String = ""
     @State private var runningCount = 0
 
-    private var bottleAvatar: some View {
-        AppIconTile(systemImage: bottle.isAvailable ? "shippingbox.fill" : "shippingbox", size: 24)
-    }
-
     var body: some View {
-        HStack(spacing: 8) {
-            bottleAvatar
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 5) {
-                    Text(name)
-                        .modifier(SidebarSelectionStyle(selected: selection == .bottle(bottle.url)))
-                        .lineLimit(1)
-                    if runningCount > 0 {
-                        StatusPill(title: "\(runningCount)", systemImage: "play.fill")
-                    }
-                }
-                HStack(spacing: 4) {
-                    Text(MacBottleTheme.engineLabel(for: bottle.settings.engineID))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    if !bottle.programs.isEmpty {
-                        Text(verbatim: "· \(bottle.programs.count)")
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                    }
-                }
+        HStack(spacing: 10) {
+            Image(systemName: bottle.isAvailable ? "shippingbox" : "exclamationmark.triangle")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(bottle.isAvailable ? Color.secondary : .orange)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name.isEmpty ? bottle.settings.name : name)
+                    .font(.body.weight(.medium))
+                    .lineLimit(1)
+                Text(verbatim: MacBottleTheme.engineLabel(for: bottle.settings.engineID))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
+            if runningCount > 0 {
+                Label(String(runningCount), systemImage: "play.fill")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.green)
+            }
         }
+        .padding(.vertical, 5)
         .opacity(bottle.isAvailable ? 1.0 : 0.5)
         .task {
             while !Task.isCancelled {
@@ -72,69 +65,69 @@ struct BottleListEntry: View {
         .onChange(of: refresh, initial: true) {
             name = bottle.settings.name
         }
-            .sheet(isPresented: $showBottleRename) {
-                RenameView("rename.bottle.title", name: name) { newName in
-                    name = newName
-                    bottle.rename(newName: newName)
-                }
+        .sheet(isPresented: $showBottleRename) {
+            RenameView("rename.bottle.title", name: name) { newName in
+                name = newName
+                bottle.rename(newName: newName)
             }
-            .contextMenu {
-                Button("button.rename", systemImage: "pencil.line") {
-                    showBottleRename.toggle()
-                }
-                .disabled(!bottle.isAvailable)
-                .labelStyle(.titleAndIcon)
-                Button("button.removeAlert", systemImage: "trash") {
-                    showRemoveAlert(bottle: bottle)
-                }
-                .labelStyle(.titleAndIcon)
-                Divider()
-                Button("button.moveBottle", systemImage: "shippingbox.and.arrow.backward") {
-                    let panel = NSOpenPanel()
-                    panel.canChooseFiles = false
-                    panel.canChooseDirectories = true
-                    panel.allowsMultipleSelection = false
-                    panel.canCreateDirectories = true
-                    panel.begin { result in
-                        if result == .OK {
-                            if let url = panel.urls.first {
-                                let newBottePath = url
-                                    .appending(path: bottle.url.lastPathComponent)
+        }
+        .contextMenu {
+            Button("button.rename", systemImage: "pencil.line") {
+                showBottleRename.toggle()
+            }
+            .disabled(!bottle.isAvailable)
+            .labelStyle(.titleAndIcon)
+            Button("button.removeAlert", systemImage: "trash") {
+                showRemoveAlert(bottle: bottle)
+            }
+            .labelStyle(.titleAndIcon)
+            Divider()
+            Button("button.moveBottle", systemImage: "shippingbox.and.arrow.backward") {
+                let panel = NSOpenPanel()
+                panel.canChooseFiles = false
+                panel.canChooseDirectories = true
+                panel.allowsMultipleSelection = false
+                panel.canCreateDirectories = true
+                panel.begin { result in
+                    if result == .OK {
+                        if let url = panel.urls.first {
+                            let newBottePath = url
+                                .appending(path: bottle.url.lastPathComponent)
 
-                                bottle.move(destination: newBottePath)
-                                selection = .bottle(newBottePath)
-                            }
+                            bottle.move(destination: newBottePath)
+                            selection = .bottle(newBottePath)
                         }
                     }
                 }
-                .disabled(!bottle.isAvailable)
-                .labelStyle(.titleAndIcon)
-                Button("button.exportBottle", systemImage: "arrowshape.turn.up.right") {
-                    let panel = NSSavePanel()
-                    panel.canCreateDirectories = true
-                    panel.allowedContentTypes = [UTType.gzip]
-                    panel.allowsOtherFileTypes = false
-                    panel.isExtensionHidden = false
-                    panel.nameFieldStringValue = bottle.settings.name + ".tar"
-                    panel.begin { result in
-                        if result == .OK {
-                            if let url = panel.url {
-                                Task { @MainActor in
-                                    bottle.exportAsArchive(destination: url)
-                                }
-                            }
-                        }
-                    }
-                }
-                .disabled(!bottle.isAvailable)
-                .labelStyle(.titleAndIcon)
-                Divider()
-                Button("button.showInFinder", systemImage: "folder") {
-                    NSWorkspace.shared.activateFileViewerSelecting([bottle.url])
-                }
-                .disabled(!bottle.isAvailable)
-                .labelStyle(.titleAndIcon)
             }
+            .disabled(!bottle.isAvailable)
+            .labelStyle(.titleAndIcon)
+            Button("button.exportBottle", systemImage: "arrowshape.turn.up.right") {
+                let panel = NSSavePanel()
+                panel.canCreateDirectories = true
+                panel.allowedContentTypes = [UTType.gzip]
+                panel.allowsOtherFileTypes = false
+                panel.isExtensionHidden = false
+                panel.nameFieldStringValue = bottle.settings.name + ".tar"
+                panel.begin { result in
+                    if result == .OK {
+                        if let url = panel.url {
+                            Task { @MainActor in
+                                bottle.exportAsArchive(destination: url)
+                            }
+                        }
+                    }
+                }
+            }
+            .disabled(!bottle.isAvailable)
+            .labelStyle(.titleAndIcon)
+            Divider()
+            Button("button.showInFinder", systemImage: "folder") {
+                NSWorkspace.shared.activateFileViewerSelecting([bottle.url])
+            }
+            .disabled(!bottle.isAvailable)
+            .labelStyle(.titleAndIcon)
+        }
     }
 
     func showRemoveAlert(bottle: Bottle) {

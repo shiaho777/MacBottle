@@ -36,7 +36,7 @@ struct ProgramView: View {
     @State private var showProgramLogs = false
     @AppStorage("configSectionExapnded") private var configSectionExpanded = true
     @AppStorage("envArgsSectionExpanded") private var envArgsSectionExpanded = true
-    @AppStorage("recipeSectionExpanded") private var recipeSectionExpanded = true
+    @AppStorage("recipeSectionExpanded") private var gameSettingsExpanded = true
 
     private static let relativeFormatter: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
@@ -201,7 +201,7 @@ struct ProgramView: View {
 
                 }
             }
-            RecipeSection(program: program, isExpanded: $recipeSectionExpanded)
+            SavedGameSettings(program: program, isExpanded: $gameSettingsExpanded)
             EnvironmentArgView(program: program, isExpanded: $envArgsSectionExpanded)
                 .id(program.url)
         }
@@ -220,12 +220,6 @@ struct ProgramView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    Button(
-                        program.pinned ? "program.unpin" : "program.pinToHome",
-                        systemImage: program.pinned ? "pin.slash" : "pin"
-                    ) {
-                        program.pinned.toggle()
-                    }
                     Button("button.showInFinder", systemImage: "folder") {
                         NSWorkspace.shared.activateFileViewerSelecting([program.url])
                     }
@@ -257,7 +251,7 @@ struct ProgramView: View {
         .navigationTitle(program.name)
         .animation(AppMotion.standard(reduceMotion: reduceMotion), value: configSectionExpanded)
         .animation(AppMotion.standard(reduceMotion: reduceMotion), value: envArgsSectionExpanded)
-        .animation(AppMotion.standard(reduceMotion: reduceMotion), value: recipeSectionExpanded)
+        .animation(AppMotion.standard(reduceMotion: reduceMotion), value: gameSettingsExpanded)
         .task {
             if let fetchedImage = program.peFile?.bestIcon() {
                 cachedIconImage = Image(nsImage: fetchedImage)
@@ -345,7 +339,7 @@ struct ProgramView: View {
     private var programHeader: some View {
         HStack(alignment: .center, spacing: 16) {
             ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: AppRadius.medium, style: .continuous)
                     .fill(AppColor.tint)
                 if let cachedIconImage {
                     cachedIconImage
@@ -359,12 +353,12 @@ struct ProgramView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .frame(width: 56, height: 56)
+            .frame(width: 64, height: 64)
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 8) {
                 Text(program.name)
-                    .font(.title2.weight(.bold))
+                    .font(.system(size: 22, weight: .bold))
                     .lineLimit(2)
                 Text(program.url.prettyPath(program.bottle))
                     .font(.caption)
@@ -379,12 +373,6 @@ struct ProgramView: View {
                         StatusPill(
                             title: arch,
                             systemImage: "cpu"
-                        )
-                    }
-                    if program.pinned {
-                        StatusPill(
-                            title: String(localized: "program.pinned"),
-                            systemImage: "pin.fill"
                         )
                     }
                     if let last = program.settings.lastLaunchedAt {
@@ -402,7 +390,21 @@ struct ProgramView: View {
                 }
             }
             Spacer(minLength: 0)
+            Button {
+                program.pinned.toggle()
+            } label: {
+                Label(program.pinned ? "program.unpin" : "program.pinToHome",
+                      systemImage: program.pinned ? "pin.fill" : "pin")
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(program.pinned ? AppColor.ink : Color.secondary)
+                    .frame(width: 32, height: 32)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(BounceButtonStyle())
+            .appControlBar()
+            .help(program.pinned ? "program.unpin" : "program.pinToHome")
         }
+        .padding(.vertical, AppSpacing.small)
     }
 
     private func createShortcut() {

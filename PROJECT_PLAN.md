@@ -19,32 +19,27 @@
 | -- | -- |
 | Bottle 管理(继承 Whisky) | 虚拟机方案 |
 | Wine / CrossOver / GPTK 启动链(继承 Whisky) | 自研 DX→Metal 翻译层 |
-| **配方(Recipe)系统** —— 整个项目唯一的护城河 | 内核态反作弊 |
+| **独立游戏库**，本地文件与公开下载源 | 内核态反作弊 |
 | **引擎分发自主权**(不寄生于已归档上游的基础设施) | 分发游戏本体 |
 | 发布工程(签名、公证、自动更新) | 云服务、付费功能 |
 | Apple Silicon / macOS 15+ 新 API 适配 | |
 | 中英双语一等公民的 UI 与文档 | |
 
-## 配方系统(Recipe)
+## 独立游戏库
 
-这是 MacBottle 与 Whisky 的核心区别。一份配方是一份 JSON 文件,描述"让这个游戏跑起来需要哪些设置"。
-
-- 位置:`MacBottleKit/Sources/MacBottleKit/Recipes/<platform>/<id>.json`
-- 格式:JSON,经 `RecipeLint` CI 用真实的 Swift `Recipe` 类型校验
-- 贡献方式:开发者提交 PR,加一个 JSON 文件(不需要懂 Swift)
-- 运行时:App 启动时从 bundle 加载所有配方,用户对一个 bottle 挂载某个配方后,启动游戏时配方里的 env、winetricks、注册表自动应用
-- 同步:远程目录经 `_index.json` 清单 + raw CDN + ETag 缓存增量更新,变更以 diff UI 呈现
-
-详见 [`docs/RECIPE_AUTHORING.md`](./docs/RECIPE_AUTHORING.md) 和 [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)。
+- 「我的游戏」保存在本机。用户选择游戏文件夹、ZIP 或 EXE 后，MacBottle 记住主程序和容器。
+- 「发现游戏」来自[静态游戏目录](MacBottleKit/Sources/MacBottleKit/Games/catalog.json)。GitHub 保存公开下载源和校验信息，发布方提供游戏文件。无需自建服务器或平台账号。
+- 用户手动刷新目录。游戏与运行库准备完成后，支持离线的游戏可从本机打开。
+- 旧版游戏关联仅用于现有安装的兼容。新增游戏按[游戏目录维护指南](docs/GAME_CATALOG.md)收录。
 
 ## 下一阶段开发顺序
 
 | 阶段 | 核心任务 | 验收重点 |
 | --- | --- | --- |
-| P0 | 修正配方、统一 Steam 启动、识别目标进程 | 安装与游玩分流，配方、清单和程序匹配，进程交接不重复启动 |
+| P0 | 导入游戏、核验下载源、识别目标进程 | 安装与游玩分流，目录条目与启动程序匹配，进程交接不重复启动 |
 | P1 | ARM64/FEX 正式集成、Mullion、统一运行记录 | 能区分请求和实际加载的运行库，保留旧容器和可回退配置 |
 | P2 | 跨引擎性能对比、真实游戏基准测试 | 固定场景与设置，报告帧时间、1% Low、启动和崩溃情况，独立记录基准工具结果 |
-| P3 | 配方升级、本机历史最优配置、智能运行决策 | 尊重显式选择，按游戏版本、系统、硬件和引擎匹配证据，说明失败与回退原因 |
+| P3 | 游戏目录更新、本机历史最优配置、智能运行决策 | 尊重显式选择，按游戏版本、系统、硬件和引擎匹配证据，说明失败与回退原因 |
 | P4 | KosmicKrisp、MetalFX、低延迟和多级缓存 | 分离变量比较冷启动和热启动，同时检查画面、延迟和内存压力 |
 | P5 | 脱敏兼容性报告、硬件分级和版本回归 | 导出前可检查脱敏结果，按硬件和版本对照同一工作负载 |
 
@@ -66,19 +61,17 @@
 - ✅ **引擎打包/发布工具**:`scripts/package-engine.sh` 产出归档,`scripts/add-engine-release.py` 写入清单并重签,流程见 [`docs/ENGINE_DISTRIBUTION.md`](docs/ENGINE_DISTRIBUTION.md)。
 - 🔜 第二个引擎实现(纯上游 Wine):依赖自建 Wine 构建流水线,成本高,单列评估、可推迟;GPTK2 因 Apple 授权不可再分发,维持"运行时本地检测"模式不变。
 
-### Track B · 配方生态
+### Track B · 独立游戏库
 
-- ✅ v0.2:schema、loader、applier、示例配方
-- ✅ v0.3:RecipeLint CI + Recipe UI
-- ✅ v0.5:远程配方同步(数据层 → 同步引擎 → diff UI;实际实现采用 raw CDN + `_index.json` 清单 + ETag,替代原计划的 GitHub Contents API)
-- 🔜 **配方健康度闭环**:失效反馈入口(Issue 模板联动)→ 兼容性矩阵标注(macOS × 芯片 × 验证状态)→ 评审标准文档化。护城河的可持续性靠信任闭环,不只靠同步机制。
-- ✅ 同步完整性加固:manifest 条目携带 SHA-256,客户端在解码前校验下载字节,损坏/污染响应以硬失败呈现;签名清单(release key)仍为后续项。
+- 本地导入与公开下载共用同一套主程序识别和启动流程。
+- 为目录中的每款游戏保留稳定的 ID 和明确的版本，在变更时核验来源和完整性。
+- 继续收集不同芯片、系统和引擎上的离线启动及游玩记录。
 
 ### Track C · 发布工程
 
 - ✅ **真实更新渠道**:已移除 Sparkle,改为 `AppUpdateChecker` 读取 GitHub latest-release API(跳过草稿与预发布),发现新版本时引导用户到 Release 页面下载。`MARKETING_VERSION` 已在首个公开 Release 前从继承的 `2.3.5` 下调为 `0.7.0`,因此 `v0.7.0` 同时是项目版本和首个 tag(见 [`docs/RELEASE.md`](docs/RELEASE.md))。
 - 🚧 **Release 工作流**:`.github/workflows/Release.yml` 已就绪,`v*` tag 触发 Release 构建,密钥存在时签名 + 公证 + staple,并上传 `MacBottle.zip` 与 SHA-256 到 GitHub Release。剩余:配置 Apple Developer 密钥并在干净的 Mac 上验证首个公证包。
-- 🔜 **v1.0 完成定义**:经过公证的正式包、可用的自动更新渠道、各兼容性档位均有已验证配方、双语文档齐备。满足后才算"正式发布"。
+- 🔜 **v1.0 完成定义**:经过公证的正式包、可用的自动更新渠道、内置游戏有离线验证记录、双语文档齐备。满足后才算"正式发布"。
 
 ### Track D · 平台与品牌
 
@@ -97,7 +90,7 @@
 | v0.7 | ✅ 已发布 | 签名清单驱动的引擎分发(schema 2 + 目录 + 通用安装器 + 打包工具);内部改名收尾并加回归防护;首个 `v0.7.0` GitHub Release |
 | v1.0 | 目标 | 正式发布,以 Track C 的完成定义为验收标准 |
 
-v1.0 之后:**只合 PR,只做引擎层维护。** 配方由社区贡献者自行添加。
+v1.0 之后:**只合 PR,只做引擎层维护。** 游戏目录由社区共同维护。
 
 ## 交付纪律
 

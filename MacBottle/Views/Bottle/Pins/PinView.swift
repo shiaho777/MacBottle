@@ -32,6 +32,7 @@ struct PinView: View {
     @State private var image: Image?
     @State private var showRenameSheet = false
     @State private var name: String = ""
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var opening: Bool = false
     @State private var launchCoordinator = ProgramLaunchCoordinator.shared
     @State private var isDropTargeted = false
@@ -42,7 +43,7 @@ struct PinView: View {
         Button(action: handlePrimaryAction) {
             card
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BounceButtonStyle(.card))
         .help("pin.help \(name)")
         .accessibilityLabel(Text(name))
         .draggable(program.url.absoluteString) {
@@ -120,12 +121,12 @@ struct PinView: View {
                 }
                 .frame(width: 52, height: 52)
                 .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .fill(AppColor.tint)
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .scaleEffect(opening ? 1.15 : 1)
-                .opacity(opening ? 0.2 : 1)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .scaleEffect(opening && !reduceMotion ? 1.08 : 1)
+                .opacity(opening ? 0.65 : 1)
 
                 Image(systemName: "play.circle.fill")
                     .symbolRenderingMode(.palette)
@@ -134,22 +135,14 @@ struct PinView: View {
                     .offset(x: 4, y: 4)
             }
             Text(name)
-                .font(.caption.weight(.medium))
+                .font(.callout.weight(.medium))
                 .multilineTextAlignment(.center)
                 .lineLimit(2, reservesSpace: true)
                 .foregroundStyle(.primary)
         }
         .frame(width: 104, height: 110)
         .padding(10)
-        .background {
-            RoundedRectangle(cornerRadius: MacBottleTheme.cardRadius, style: .continuous)
-                .fill(isDropTargeted || isSelected ? AppColor.tint : AppColor.surface)
-        }
-        .overlay {
-            let active = isDropTargeted || isSelected || launchCoordinator.isLaunching(programURL: program.url)
-            RoundedRectangle(cornerRadius: MacBottleTheme.cardRadius, style: .continuous)
-                .strokeBorder(active ? AppColor.accent : AppColor.border, lineWidth: active ? 2 : 1)
-        }
+        .appCard(highlighted: isDropTargeted || isSelected || launchCoordinator.isLaunching(programURL: program.url))
         .overlay(alignment: .top) {
             if launchCoordinator.isLaunching(programURL: program.url) {
                 Text("pin.launching")

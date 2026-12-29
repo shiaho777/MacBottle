@@ -447,21 +447,17 @@ struct ProgramLogsView: View {
     }
 
     private func emptyState(title: LocalizedStringKey, subtitle: LocalizedStringKey) -> some View {
-        VStack(spacing: 8) {
-            Spacer()
-            Image(systemName: "doc.text.magnifyingglass")
-                .font(.system(size: 28))
-                .foregroundStyle(.secondary)
-            Text(title)
-                .font(.headline)
-            Text(subtitle)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Spacer()
+        ViewThatFits(in: .vertical) {
+            EmptyStateCard(systemImage: "doc.text.magnifyingglass", title: title, message: subtitle)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: AppSpacing.tiny) {
+                Text(title).font(.headline)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+            .padding(AppSpacing.small)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding()
     }
 
     private var programSelection: Binding<String?> {

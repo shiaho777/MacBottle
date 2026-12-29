@@ -13,9 +13,9 @@ below and ignore the rest.
 
 | You want to… | Go to | Effort |
 | --- | --- | --- |
-| Add or update a **game recipe** (JSON — no Swift needed) | [Lane 1](#1-add-a-game-recipe-easiest-highest-impact) | hours |
+| Add or update a **game source** (JSON — no Swift needed) | [Lane 1](#1-add-a-game) | hours |
 | Report a **bug** or request a **feature** | [GitHub Issues](https://github.com/shiaho777/MacBottle/issues) | minutes |
-| Request a **recipe** for a game you can't run | [Recipe Request issues](https://github.com/shiaho777/MacBottle/issues/new/choose) | minutes |
+| Suggest a **game** or report a download issue | [Game request issues](https://github.com/shiaho777/MacBottle/issues/new/choose) | minutes |
 | Fix a bug or build a feature in the **Swift code** | [Lane 3](#3-contribute-code) | days |
 
 Not sure which lane fits? Open an issue or a discussion first — there is no
@@ -32,7 +32,7 @@ Coding agents follow the same rules in [`AGENTS.md`](./AGENTS.md).
 Issue open → branch from main → PR into main (Fixes #N) → CI green → merge → Issue closes
 ```
 
-1. **Issue first.** Open or reuse a GitHub Issue describing the problem/goal and acceptance criteria. Recipe-only contributions may still link an Issue when useful.
+1. **Issue first.** Open or reuse a GitHub Issue describing the problem/goal and acceptance criteria.
 2. **Branch from `main`.** Prefer a short topic branch (for example `codex/topic-name`).
 3. **Open a PR into `main`.** Use [.github/PULL_REQUEST_TEMPLATE.md](./.github/PULL_REQUEST_TEMPLATE.md). Include `Fixes #N` or `Closes #N` so the Issue closes **on merge only** — not when the PR is opened, and not while CI is red.
 4. **CI is the merge gate.** Do not merge with red required checks. CI must not close Issues; merge does.
@@ -43,7 +43,7 @@ Issue open → branch from main → PR into main (Fixes #N) → CI green → mer
 | App/code changes | [`.github/workflows/Build.yml`](./.github/workflows/Build.yml) | `build` | `xcodebuild Debug` |
 | App/code changes | [`.github/workflows/Build.yml`](./.github/workflows/Build.yml) | `test` | `MacBottleKit tests` |
 | Swift sources changed | [`.github/workflows/SwiftLint.yml`](./.github/workflows/SwiftLint.yml) | `SwiftLint` | `SwiftLint` |
-| Recipe sources/tests changed | [`.github/workflows/RecipeLint.yml`](./.github/workflows/RecipeLint.yml) | `RecipeLint` | `RecipeLint` |
+| Game catalog, imports or legacy settings changed | [`.github/workflows/RecipeLint.yml`](./.github/workflows/RecipeLint.yml) | `RecipeLint` | `RecipeLint` |
 
 - Pure markdown/docs PRs may skip `Build` because of path filters.
 - [RecipeIndex](./.github/workflows/RecipeIndex.yml) regenerates `_index.json` on `main` after recipe pushes. It is not a PR gate and does not close Issues.
@@ -55,35 +55,13 @@ Issue open → branch from main → PR into main (Fixes #N) → CI green → mer
 
 ---
 
-## 1. Add a game recipe (easiest, highest impact)
+## 1. Add a game
 
-A recipe is a single JSON file under
-`MacBottleKit/Sources/MacBottleKit/Recipes/<platform>/<id>.json` describing how to
-run a specific Windows game. This is the primary way MacBottle grows.
-
-**Workflow:**
-
-1. Install the game on your Apple Silicon Mac through MacBottle and confirm
-   it runs well enough to earn at least a `bronze` compatibility tier.
-2. Read [`docs/RECIPE_AUTHORING.md`](./docs/RECIPE_AUTHORING.md) for the
-   schema and review rules.
-3. Copy the closest existing recipe in the same platform folder and edit it.
-4. Open a PR using the "Recipe" section of the PR template.
-
-**CI automatically validates** every recipe through the `RecipeLint`
-workflow by decoding it with the real `Recipe` Swift type. If it decodes,
-it passes. If it doesn't, the error message tells you which field is off.
-
-You don't need to understand Swift to contribute a recipe.
+Use the [catalog guide](docs/GAME_CATALOG.md) to add a standalone Windows ZIP and its launch path to the [game catalog](MacBottleKit/Sources/MacBottleKit/Games/catalog.json). Include the publisher link and evidence of offline play. Keep archives and executable files outside the repository.
 
 ## 2. Report a broken or missing game
 
-If you can't get a game running yourself, open a
-**Recipe Request** issue. Someone else (maybe a future you) will use the
-information to build a working recipe.
-
-If you find a bug in MacBottle itself — bottle creation fails, UI crashes,
-something non-game — use the **Bug Report** issue template.
+Use **Game request** to suggest a public source or report a problem with an existing download. Include the game version, Mac model, macOS version and the point at which it fails. Use **Bug Report** for general application problems.
 
 ## 3. Contribute code
 
@@ -103,7 +81,7 @@ for the module layout and the runtime flow of a game launch.
 - Build the app in Xcode (`⌘B`). SwiftLint runs as a build phase; zero
   violations is a merge requirement.
 - From `MacBottleKit/`, run `swift test`. All tests must pass.
-- If you touched recipe code, the `RecipeTests` suite must still pass.
+- For game changes, follow the [catalog checks](docs/GAME_CATALOG.md).
 - If you added non-trivial logic, add a test. If you chose not to, explain
   why in the PR.
 
@@ -150,9 +128,9 @@ Apple Silicon Mac 上跑起来。贡献方式按「大家实际会怎么做」�
 
 | 你想… | 去哪里 | 工作量 |
 | --- | --- | --- |
-| 新增或更新**游戏配方**(JSON,不需要会 Swift) | [通道一](#1-新增游戏配方最容易影响力最大) | 数小时 |
+| 新增或更新**游戏下载源**(JSON,不需要会 Swift) | [通道一](#1-添加游戏) | 数小时 |
 | 报 **bug** 或提 **feature** 需求 | [GitHub Issues](https://github.com/shiaho777/MacBottle/issues) | 几分钟 |
-| 为跑不起来的游戏提交**配方请求** | [Recipe Request 模板](https://github.com/shiaho777/MacBottle/issues/new/choose) | 几分钟 |
+| 推荐游戏或反馈下载问题 | [Game request 模板](https://github.com/shiaho777/MacBottle/issues/new/choose) | 几分钟 |
 | 在 **Swift 代码**里修 bug 或做功能 | [通道三](#3-贡献代码) | 数天 |
 
 不确定走哪个通道?先开 Issue 或讨论——在动手写代码之前先对齐改动形态,
@@ -167,7 +145,7 @@ Apple Silicon Mac 上跑起来。贡献方式按「大家实际会怎么做」�
 开 Issue → 从 main 切分支 → PR 进 main(Fixes #N)→ CI 变绿 → 合并 → Issue 关闭
 ```
 
-1. **先开 Issue。** 描述问题/目标与验收标准;纯配方贡献如需要也可关联 Issue。
+1. **先开 Issue。** 描述问题/目标与验收标准。
 2. **从 `main` 切分支。** 建议短主题分支(例如 `codex/topic-name`)。
 3. **PR 进 `main`。** 使用 [PR 模板](./.github/PULL_REQUEST_TEMPLATE.md),body 含 `Fixes #N` 或 `Closes #N`,确保 Issue **仅在合并时**关闭——不是 PR 打开时,也不是 CI 红时。
 4. **CI 是合并门槛。** 必检红时不合并。CI 不关闭 Issue,合并才关闭。
@@ -178,10 +156,10 @@ Apple Silicon Mac 上跑起来。贡献方式按「大家实际会怎么做」�
 | App/代码改动 | [`.github/workflows/Build.yml`](./.github/workflows/Build.yml) | `build` | `xcodebuild Debug` |
 | App/代码改动 | [`.github/workflows/Build.yml`](./.github/workflows/Build.yml) | `test` | `MacBottleKit tests` |
 | Swift 源码改动 | [`.github/workflows/SwiftLint.yml`](./.github/workflows/SwiftLint.yml) | `SwiftLint` | `SwiftLint` |
-| 配方源码/测试改动 | [`.github/workflows/RecipeLint.yml`](./.github/workflows/RecipeLint.yml) | `RecipeLint` | `RecipeLint` |
+| 游戏目录、导入和旧版设置改动 | [`.github/workflows/RecipeLint.yml`](./.github/workflows/RecipeLint.yml) | `RecipeLint` | `RecipeLint` |
 
 - 纯 markdown/文档 PR 可能因路径过滤跳过 `Build`。
-- [RecipeIndex](./.github/workflows/RecipeIndex.yml) 在配方推送后在 `main` 上重新生成 `_index.json`,不是 PR 门槛,也不关闭 Issue。
+- [RecipeIndex](./.github/workflows/RecipeIndex.yml) 在旧版设置变更后在 `main` 上重新生成 `_index.json`,不是 PR 门槛,也不关闭 Issue。
 - 自动化索引 bot 提交可以省略 `Fixes #N`。
 
 6. **提交里不含密钥或本机垃圾。**
@@ -189,31 +167,13 @@ Apple Silicon Mac 上跑起来。贡献方式按「大家实际会怎么做」�
 **给维护者的建议:** 在 `main` 上开启分支保护,要求上述检查通过才能合并。
 本仓库可能尚未配置保护——无论如何,把绿色 CI 当作政策。
 
-### 1. 新增游戏配方(最容易、影响力最大)
+### 1. 添加游戏
 
-一份配方就是 `MacBottleKit/Sources/MacBottleKit/Recipes/<platform>/<id>.json`
-下的一个 JSON 文件,描述如何运行某款 Windows 游戏。这是 MacBottle
-成长的主要方式。
+根据[游戏目录维护指南](docs/GAME_CATALOG.md)，在[游戏目录](MacBottleKit/Sources/MacBottleKit/Games/catalog.json)中填写可公开下载的 Windows ZIP、校验值和启动路径。提供原发布页和断网重开结果。请将游戏压缩包和 EXE 保存在仓库外。
 
-**流程:**
+### 2. 推荐游戏或反馈问题
 
-1. 在 Apple Silicon Mac 上通过 MacBottle 把游戏跑起来,确认至少能到 `bronze` 兼容级别。
-2. 阅读 [`docs/RECIPE_AUTHORING.md`](./docs/RECIPE_AUTHORING.md) 了解 schema 与评审规则。
-3. 复制同平台文件夹下最接近的现有配方,改它。
-4. 用 PR 模板的「Recipe」区段开 PR。
-
-**CI 自动校验**每份配方:`RecipeLint` 用真实的 `Recipe` Swift 类型解码。
-能解码就通过;不能,错误信息会告诉你哪个字段不对。
-
-贡献配方不需要懂 Swift。
-
-### 2. 报告跑不起来的游戏
-
-自己搞不定,就开一个 **Recipe Request** Issue。别人(也许是未来的你)
-会利用这些信息做出可用的配方。
-
-如果是 MacBottle 本身的 bug——建瓶失败、UI 崩溃等——用 **Bug Report**
-模板。
+使用 **Game request** 模板推荐新游戏或报告下载问题。请提供游戏版本、Mac 型号、macOS 版本和出错步骤。应用本身的问题请使用 **Bug Report** 模板。
 
 ### 3. 贡献代码
 
@@ -232,7 +192,7 @@ Apple Silicon Mac 上跑起来。贡献方式按「大家实际会怎么做」�
 
 - 在 Xcode 里构建 App(`⌘B`)。SwiftLint 作为 build phase 运行;零违规是合并要求。
 - 在 `MacBottleKit/` 下运行 `swift test`,全部通过。
-- 改过配方代码,`RecipeTests` 必须仍然通过。
+- 改过游戏目录，请按[维护指南](docs/GAME_CATALOG.md)校验。
 - 新增非琐碎逻辑要配测试;不配就在 PR 里说明理由。
 
 **代码风格:**

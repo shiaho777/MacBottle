@@ -1,32 +1,31 @@
-name: Recipe Request
-description: Ask for a recipe covering a specific Windows game.
-title: "Recipe request: <game title>"
-labels: ["recipe-request"]
+name: Game request
+description: Suggest a standalone Windows game or report a broken download.
+title: "Game request: <game title>"
 body:
   - type: markdown
     attributes:
       value: |
-        Use this template to request a recipe for a game that does not yet
-        ship with MacBottle. If you have already gotten the game to run
-        yourself, please open a PR instead (see the PR template).
-
+        Link to the original publisher. Please keep archives, executables,
+        login credentials and access tokens out of this issue.
   - type: input
     id: game
     attributes:
-      label: Game title
-      description: Canonical title as it appears on the store page.
-      placeholder: Black Myth Wukong
+      label: Game title and version
     validations:
       required: true
-
   - type: input
-    id: platform-id
+    id: source
     attributes:
-      label: Platform id
-      description: Steam AppID, GOG product id, or a stable slug for retail installers.
-      placeholder: steam.2050650
+      label: Official project or release page
+      description: Include the public page that offers the Windows ZIP.
+      placeholder: https://powdertoy.co.uk/Download/Build.html?ID=400
     validations:
       required: true
+  - type: input
+    id: entry
+    attributes:
+      label: Launch file inside the ZIP
+      placeholder: Powder.exe
 
   - type: dropdown
     id: status
@@ -34,6 +33,8 @@ body:
       label: Have you tried running it in MacBottle yourself?
       options:
         - "Not yet"
+        - "Yes, I played offline"
+        - "The download link is broken"
         - "Yes, it launched but had issues"
         - "Yes, it crashes or refuses to launch"
     validations:

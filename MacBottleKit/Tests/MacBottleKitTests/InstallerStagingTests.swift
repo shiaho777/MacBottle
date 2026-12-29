@@ -17,6 +17,7 @@
 //
 
 import XCTest
+import ZIPFoundation
 @testable import MacBottleKit
 
 final class InstallerStagingTests: XCTestCase {
@@ -193,7 +194,7 @@ extension InstallerStagingTests {
         XCTAssertEqual(saved.sourceFolder, folder)
         XCTAssertTrue(saved.matches(installer.url))
         XCTAssertTrue(saved.matches(file))
-        XCTAssertNil(InstalledGame(recipeID: "bad", bottleURL: path, mainExe: "C:/../bad.exe").executableURL)
+        XCTAssertNil(InstalledGame(id: "bad", bottleURL: path, mainExe: "C:/../bad.exe").executableURL)
     }
 
     func testInstallerDetectsOnlyOneNewPlayableExecutable() throws {
@@ -272,5 +273,227 @@ extension InstallerStagingTests {
         XCTAssertNil(try choose("bin/../Editor.exe"))
         XCTAssertNil(try choose("bin/game.exe", args: "/install"))
         XCTAssertNil(try choose("/Editor.exe"))
+    }
+}
+
+extension InstallerStagingTests {
+    private func archive(_ paths: [String], link: Bool = false) throws -> URL {
+        let url = workDir.appending(path: UUID().uuidString + ".zip")
+        let zip = try Archive(url: url, accessMode: .create, pathEncoding: nil)
+        let exe = try writeEXE("Fixture.exe")
+        for path in paths {
+            try zip.addEntry(with: path, fileURL: exe, compressionMethod: .deflate)
+        }
+        if link {
+            try zip.addEntry(with: "escape", type: .symlink, uncompressedSize: Int64(2)) { _, _ in Data("..".utf8) }
+        }
+        return url
+    }
+
+    func testPortableZIPRemembersChosenEntryAndKeepsFilesAfterOriginalIsRemoved() throws {
+        let zip = try archive(["游戏/A.exe", "游戏/B.exe", "游戏/data/sprites.bin", "游戏/uninstall.exe"])
+        let root = workDir.appending(path: "Games")
+        let result = try GamePackage.unpack(zip, game: nil, root: root)
+        XCTAssertNil(result.preferred)
+        XCTAssertEqual(result.entries.map(\.name), ["A", "B"])
+        let store = InstalledGameRegistry(storeURL: workDir.appending(path: "library.json"))
+        let chosen = try XCTUnwrap(result.entries.last)
+        let game = InstalledGame.local(entry: chosen, bottle: bottleURL, folder: result.folder, installing: false,
+                                       title: "测试", packageDigest: result.digest)
+        try store.record(game)
+        let reopened = try GamePackage.unpack(zip, game: nil, records: store.all(), root: root)
+        XCTAssertEqual(reopened.existing?.id, game.id)
+        XCTAssertEqual(reopened.preferred, chosen)
+        try FileManager.default.removeItem(at: zip)
+        let saved = try XCTUnwrap(store.all().first)
+        XCTAssertEqual(saved.title, "测试")
+        XCTAssertEqual(try GameEntry.discover(XCTUnwrap(saved.executableURL)), [chosen])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: result.folder.appending(path: "游戏/data/sprites.bin").path))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).count, 1)
+    }
+
+    func testPackagesRejectUnsafePathsLinksCollisionsAndNonGamesWithoutLeavingFiles() throws {
+        let root = workDir.appending(path: "Games")
+        for path in ["../escape", "folder/../../escape", "..\\escape", "/outside", "C:/outside", "gAmE.exe"] {
+            let zip = try archive(["Game.exe", path])
+            XCTAssertThrowsError(try GamePackage.unpack(zip, game: nil, root: root), path)
+        }
+        let link = try archive(["Game.exe"], link: true)
+        XCTAssertThrowsError(try GamePackage.unpack(link, game: nil, root: root))
+        let noGame = try archive(["setup.exe", "notes.txt"])
+        XCTAssertThrowsError(try GamePackage.unpack(noGame, game: nil, root: root))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appending(path: "escape").path))
+    }
+
+    func testGameCatalogIsIndependentAndOnlyAcceptsValidatedNewerVersions() throws {
+        let bundled = try GameCatalog.bundled()
+        let game = try XCTUnwrap(bundled.games.first)
+        XCTAssertTrue(bundled.games.allSatisfy { $0.libraryID.hasPrefix("game.") })
+        let root = workDir.appending(path: "Games")
+        let next = GameCatalog(schema: 1, revision: bundled.revision + 1, games: [game])
+        let updated = try JSONEncoder().encode(next)
+        XCTAssertEqual(try GameCatalog.apply(updated, in: root), next)
+        let duplicate = GameCatalog(schema: 1, revision: next.revision + 1, games: [game, game])
+        XCTAssertThrowsError(try GameCatalog.apply(JSONEncoder().encode(duplicate), in: root))
+        for (key, value) in [("download", "http://example.org/test.zip"), ("executable", "../wrong.exe"),
+                             ("sha256", ""), ("id", "steam.123"), ("homepage", "file:///tmp/")] {
+            var row = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(game)) as? [String: Any])
+            row[key] = value
+            let bad = try JSONSerialization.data(withJSONObject: ["schema": 1, "revision": 100, "games": [row]])
+            XCTAssertThrowsError(try GameCatalog.apply(bad, in: root), key)
+        }
+        XCTAssertEqual(try GameCatalog.apply(JSONEncoder().encode(bundled), in: root), next)
+        XCTAssertEqual(try GameCatalog.current(in: root), next)
+        try Data("{}".utf8).write(to: root.appending(path: "catalog.json"))
+        XCTAssertEqual(try GameCatalog.current(in: root), bundled)
+    }
+
+    func testCatalogArchiveRequiresExactBytesDigestAndExecutable() throws {
+        let zip = try archive(["Real.exe", "Other.exe"])
+        let root = workDir.appending(path: "Games")
+        let size = Int64(try Data(contentsOf: zip).count)
+        let digest = ChunkedDownloader.sha256Hex(of: zip)
+        let host = try XCTUnwrap(URL(string: "https://example.org/game.zip"))
+        func game(_ file: String, bytes: Int64, checksum: String) -> CatalogGame {
+            CatalogGame(id: "test", title: "Test", summary: "Game", summaryZH: nil, version: "1",
+                        homepage: host, download: host, bytes: bytes, sha256: checksum, executable: file)
+        }
+        let wrongSize = game("Real.exe", bytes: size + 1, checksum: digest)
+        let wrongDigest = game("Real.exe", bytes: size, checksum: String(repeating: "0", count: 64))
+        let wrongEntry = game("Missing.exe", bytes: size, checksum: digest)
+        for row in [wrongSize, wrongDigest, wrongEntry] {
+            XCTAssertThrowsError(try GamePackage.unpack(zip, game: row, root: root))
+        }
+        let row = game("Real.exe", bytes: size, checksum: digest)
+        let package = try GamePackage.unpack(zip, game: row, root: root)
+        XCTAssertEqual(package.preferred?.name, "Real")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).count, 1)
+    }
+}
+
+extension InstallerStagingTests {
+    func testLibraryEditsRetainSettingsAndRejectInvalidEntries() throws {
+        let first = try writeEXE("Portable/First.exe")
+        let root = first.deletingLastPathComponent()
+        let second = try writeEXE("Portable/Second.exe")
+        let setup = try writeEXE("Portable/setup.exe")
+        let registry = InstalledGameRegistry(storeURL: workDir.appending(path: "games.json"))
+        let initial = InstalledGame(id: "test", bottleURL: bottleURL, mainExe: first.path, sourceFolder: root,
+                                    title: "Original", packageDigest: "digest", version: "1.0")
+        try registry.record(initial)
+        try registry.update(id: initial.id, favorite: true)
+        let replacement = try XCTUnwrap(GameEntry.discover(second).first)
+        try registry.update(id: initial.id, title: "  新名字  ", entry: replacement)
+        let saved = try XCTUnwrap(registry.game(id: initial.id))
+        XCTAssertEqual(saved.title, "新名字")
+        XCTAssertTrue(saved.isFavorite)
+        XCTAssertEqual(saved.sourceFolder?.path, root.path)
+        XCTAssertEqual(saved.packageDigest, initial.packageDigest)
+        XCTAssertEqual(saved.bottleURL, initial.bottleURL)
+        XCTAssertEqual(saved.version, initial.version)
+        XCTAssertEqual(saved.executableURL?.path, second.path)
+        let installer = try XCTUnwrap(GameEntry.discover(setup).first)
+        XCTAssertThrowsError(try registry.update(id: initial.id, entry: installer))
+        XCTAssertThrowsError(try registry.update(id: initial.id, title: "  "))
+        let other = InstalledGame(id: "other", bottleURL: bottleURL, mainExe: first.path)
+        try registry.record(other)
+        XCTAssertThrowsError(try registry.update(id: other.id, entry: replacement))
+        XCTAssertEqual(registry.game(id: initial.id), saved)
+        try registry.remove(id: initial.id)
+        XCTAssertThrowsError(try registry.update(id: initial.id, favorite: false))
+        XCTAssertNil(registry.game(id: initial.id))
+    }
+
+    func testLibraryOrderingReadsLaunchDateWithoutCreatingSettings() throws {
+        let first = try writeEXE("Old.exe")
+        let second = try writeEXE("New.exe")
+        let older = InstalledGame(id: "old", bottleURL: bottleURL, mainExe: first.path, installedAt: .distantPast,
+                                  title: "Game 10")
+        let newer = InstalledGame(id: "new", bottleURL: bottleURL, mainExe: second.path, title: "Game 2")
+        let file = ProgramSettings.settingsURL(for: first, bottle: bottleURL)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var settings = ProgramSettings()
+        settings.lastLaunchedAt = Date(timeIntervalSince1970: 1234)
+        try settings.encode(to: file)
+        let items = [LibraryGame(newer), LibraryGame(older)]
+        XCTAssertTrue(items[1].belongsBefore(items[0], order: .recent))
+        XCTAssertTrue(items[0].belongsBefore(items[1], order: .title))
+        XCTAssertTrue(items[0].belongsBefore(items[1], order: .added))
+        XCTAssertNil(try ProgramSettings.saved(for: second, bottle: bottleURL))
+    }
+
+    func testCatalogSearchUsesEveryTermAndSupportsLegacyEntries() throws {
+        let source = try XCTUnwrap(GameCatalog.bundled().games.first)
+        var row = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(source)) as? [String: Any])
+        func decode() throws -> CatalogGame {
+            let data = try JSONSerialization.data(withJSONObject: ["schema": 1, "revision": 1, "games": [row]])
+            let parsed = try GameCatalog.parse(data)
+            return try XCTUnwrap(parsed.games.first)
+        }
+        row["genre"] = "puzzle"
+        row["keywords"] = ["迷宫", "Labyrinth"]
+        let game = try decode()
+        XCTAssertTrue(game.matches("  PUZZLE 迷宫  "))
+        XCTAssertTrue(game.matches("labYRinth 新名字", including: ["我的新名字"]))
+        XCTAssertFalse(game.matches("迷宫 unmatchedword"))
+        row["keywords"] = ["  "]
+        XCTAssertThrowsError(try decode())
+        row["genre"] = nil
+        row["keywords"] = nil
+        row["cover"] = nil
+        XCTAssertTrue(try decode().matches(source.title))
+    }
+
+    func testCatalogCoversAreBundledAndMatchThePublishedFiles() throws {
+        let catalog = try GameCatalog.bundled()
+        for game in catalog.games {
+            let cover = try XCTUnwrap(game.cover, game.id)
+            let url = try XCTUnwrap(cover.bundledURL, game.id)
+            let data = try Data(contentsOf: url)
+            XCTAssertTrue(cover.accepts(data), game.id)
+            XCTAssertTrue(cover.valid(for: game.id))
+            XCTAssertFalse(cover.valid(for: "../" + game.id))
+        }
+    }
+
+    func testCoverCacheRequiresMatchingImageAndKeepsLocalCopy() throws {
+        let game = try XCTUnwrap(GameCatalog.bundled().games.first)
+        let cover = try XCTUnwrap(game.cover)
+        let data = try Data(contentsOf: XCTUnwrap(cover.bundledURL))
+        try cover.cache(data, in: workDir)
+        XCTAssertThrowsError(try cover.cache(Data("not a cover".utf8), in: workDir))
+        XCTAssertEqual(try Data(contentsOf: cover.cachedURL(in: workDir)), data)
+        XCTAssertFalse(GameCover(file: "../sample.jpg", sha256: cover.sha256).valid(for: game.id))
+        XCTAssertFalse(GameCover(file: cover.file, sha256: "bad").valid(for: game.id))
+        let text = Data("text".utf8)
+        let file = workDir.appending(path: "fake.jpg")
+        try text.write(to: file)
+        let fake = GameCover(file: "fake.jpg", sha256: ChunkedDownloader.sha256Hex(of: file))
+        XCTAssertFalse(fake.accepts(text))
+    }
+
+    func testDownloadedCatalogPackages() throws {
+        guard let path = ProcessInfo.processInfo.environment["MACBOTTLE_GAME_ARCHIVES"] else {
+            throw XCTSkip("Set MACBOTTLE_GAME_ARCHIVES to validate downloaded games.")
+        }
+        let catalog = try GameCatalog.bundled()
+        let requested = ProcessInfo.processInfo.environment["MACBOTTLE_GAME_IDS"] ?? ""
+        let ids = Set(requested.split(separator: ",").map(String.init))
+        let games = catalog.games.filter { ids.isEmpty || ids.contains($0.id) }
+        XCTAssertFalse(games.isEmpty)
+        if !ids.isEmpty { XCTAssertEqual(Set(games.map(\.id)), ids) }
+        for game in games {
+            let file = URL(filePath: path).appending(path: game.id + ".zip")
+            let result = try GamePackage.unpack(file, game: game, root: workDir)
+            defer { try? FileManager.default.removeItem(at: result.folder) }
+            let entry = try XCTUnwrap(result.preferred)
+            XCTAssertEqual(entry.url.path, result.folder.appending(path: game.executable).path)
+            let saved = InstalledGame.local(entry: entry, bottle: bottleURL, folder: result.folder, installing: false,
+                                            packageDigest: result.digest, game: game)
+            XCTAssertEqual(saved.id, game.libraryID)
+            XCTAssertEqual(saved.executableURL?.path, entry.url.path)
+            XCTAssertEqual(try GameEntry.discover(XCTUnwrap(saved.executableURL)).first, entry)
+        }
     }
 }

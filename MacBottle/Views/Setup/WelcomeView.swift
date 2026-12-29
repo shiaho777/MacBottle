@@ -33,13 +33,14 @@ struct WelcomeView: View {
             HStack(spacing: AppSpacing.large) {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
-                    .frame(width: 60, height: 60)
+                    .frame(width: 76, height: 76)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: AppSpacing.tiny) {
                     Text(firstTime ? "setup.welcome" : "setup.title")
-                        .font(.title2.bold())
+                        .font(.system(size: 24, weight: .bold))
                     Text("setup.subtitle")
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -62,7 +63,14 @@ struct WelcomeView: View {
                 }
             }
 
-            Spacer()
+            if engineInstalled == false && Rosetta2.isSupported {
+                Label("setup.engineHint", systemImage: "info.circle")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, AppSpacing.tiny)
+            }
+            Spacer(minLength: 0)
             HStack {
                 Button("game.detail.close") { showSetup = false }
                     .keyboardShortcut(.cancelAction)
@@ -82,7 +90,8 @@ struct WelcomeView: View {
             }
         }
         .padding(AppSpacing.large)
-        .frame(width: 520, height: 340)
+        .controlSize(.large)
+        .frame(width: 520, height: 366)
         .onAppear(perform: checkInstallStatus)
         .confirmationDialog("setup.uninstallWine", isPresented: $confirmUninstall, titleVisibility: .visible) {
             Button("setup.uninstall", role: .destructive) {
@@ -96,7 +105,8 @@ struct WelcomeView: View {
         HStack(spacing: AppSpacing.medium) {
             if let installed {
                 Image(systemName: installed ? "checkmark.circle.fill" : "arrow.down.circle")
-                    .foregroundStyle(installed ? AppColor.symbol : .secondary)
+                    .font(.title2)
+                    .foregroundStyle(installed ? Color.green : AppColor.symbol)
                     .accessibilityHidden(true)
                 let format = installed ? String(localized: "setup.install.installed")
                     : String(localized: "setup.install.notInstalled")

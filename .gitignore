@@ -94,3 +94,6 @@ iOSInjectionProject/
 engine-signing-key*
 
 .zcode/
+
+MacBottleKit/Sources/MacBottleKit/Games/**/*.zip
+MacBottleKit/Sources/MacBottleKit/Games/**/*.exe

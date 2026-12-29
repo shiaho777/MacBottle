@@ -30,7 +30,7 @@ struct MacBottleApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView(showSetup: $showSetup)
-                .frame(minWidth: 860, idealWidth: 1180, minHeight: 560, idealHeight: 720)
+                .frame(minWidth: 860, idealWidth: 1200, minHeight: 560, idealHeight: 788)
                 .environment(BottleVM.shared)
                 .onAppear {
                     NSWindow.allowsAutomaticWindowTabbing = false
@@ -46,7 +46,7 @@ struct MacBottleApp: App {
                     }
                 }
         }
-        .defaultSize(width: 1180, height: 720)
+        .defaultSize(width: 1200, height: 788)
         .handlesExternalEvents(matching: ["*"])
         .commands {
             CommandGroup(after: .appInfo) {
@@ -69,6 +69,8 @@ struct MacBottleApp: App {
             }
             CommandGroup(replacing: .newItem) {}
             CommandGroup(after: .newItem) {
+                Button("open.add") { GameOpener.shared.pick(review: true) }
+                    .keyboardShortcut("o", modifiers: .command)
                 Button("button.createBottle") {
                     NotificationCenter.default.post(name: .macbottleNewBottle, object: nil)
                 }

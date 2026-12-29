@@ -41,12 +41,12 @@ let package = Package(
             resources: [
                 // MacBottle: ship recipes as bundled resources.
                 // Each file under Recipes/ is a JSON recipe loaded by RecipeStore.
-                .copy("Recipes"), .copy("Identities")
+                .copy("Recipes"), .copy("Identities"), .copy("Games/catalog.json"), .copy("Games/Covers")
             ]
         ),
         .testTarget(
             name: "MacBottleKitTests",
-            dependencies: ["MacBottleKit"]
+            dependencies: ["MacBottleKit", "ZIPFoundation"]
         )
     ],
     swiftLanguageVersions: [.version("6")]

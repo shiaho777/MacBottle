@@ -288,6 +288,7 @@ private struct BottleConfiguration: View {
         }
         .disabled(changing)
         .appGroupedForm()
+        .toggleStyle(.switch)
         .animation(.macBottleDefault, value: wineSectionExpanded)
         .animation(.macBottleDefault, value: dxvkSectionExpanded)
         .animation(.macBottleDefault, value: metalSectionExpanded)

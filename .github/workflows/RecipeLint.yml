@@ -14,6 +14,9 @@ on:
     paths:
       - 'MacBottleKit/Sources/MacBottleKit/Recipes/**'
       - 'MacBottleKit/Sources/MacBottleKit/Recipe/**'
+      - 'MacBottleKit/Sources/MacBottleKit/Games/**'
+      - 'MacBottleKit/Tests/MacBottleKitTests/InstallerStagingTests.swift'
+      - 'MacBottleKit/Tests/MacBottleKitTests/InstalledGameRegistryTests.swift'
       - 'MacBottleKit/Tests/MacBottleKitTests/RecipeTests.swift'
       - '.github/workflows/RecipeLint.yml'
   push:
@@ -46,6 +49,6 @@ jobs:
         working-directory: MacBottleKit
         run: swift build
 
-      - name: Run Recipe tests
+      - name: Validate game catalog, imports and legacy settings
         working-directory: MacBottleKit
-        run: swift test --filter RecipeTests
+        run: swift test --filter 'RecipeTests|InstallerStagingTests|InstalledGameRegistryTests'

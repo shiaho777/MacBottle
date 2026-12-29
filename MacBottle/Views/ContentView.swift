@@ -27,7 +27,7 @@ struct ContentView: View {
     @Environment(\.openSettings) private var openSettings
     @Binding var showSetup: Bool
 
-    @State private var selection: SidebarSelection? = .library
+    @State private var selection: SidebarSelection? = .discover
     @State private var showBottleCreation: Bool = false
     @State private var bottlesLoaded: Bool = false
     @State private var newlyCreatedBottleURL: URL?
@@ -36,28 +36,39 @@ struct ContentView: View {
     @State private var triggerRefresh: Bool = false
     @State private var refreshAnimation: Angle = .degrees(0)
     @State private var bottleFilter = ""
-    @State private var libraryResetToken = Int(Date().timeIntervalSince1970)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var currentEngineID = WineEngineRegistry.shared.current.identifier
     @State private var engineBusy = false
-    @State private var recipeSync = RecipeSyncController()
     @State private var engineError: String?
     @State private var setupStartsAtDownload = false
 
     var body: some View {
         NavigationSplitView {
             sidebar
+                .frame(minWidth: 204)
+                .navigationSplitViewColumnWidth(min: 216, ideal: 236, max: 312)
                 .onDrop(of: [.fileURL], isTargeted: $isFileTarget) { opener.acceptDrop($0) }
         } detail: {
             detail
                 .onDrop(of: [.fileURL], isTargeted: $isFileTarget) { opener.acceptDrop($0) }
         }
+        .navigationSplitViewStyle(.balanced)
         .environment(opener)
+        .onReceive(NotificationCenter.default.publisher(for: .macbottleInstalledGamesChanged)) { _ in
+            if opener.presented?.source != nil { selection = .library }
+        }
         .overlay {
             if isFileTarget {
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(Color.accentColor, lineWidth: 3)
-                    .padding(5)
-                    .allowsHitTesting(false)
+                ZStack {
+                    AppColor.accent.opacity(0.12)
+                    Label("open.add", systemImage: "folder.badge.plus")
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .foregroundStyle(AppColor.ink)
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 16)
+                        .background(AppColor.surface, in: Capsule())
+                }
+                .allowsHitTesting(false)
             }
         }
         .toolbar {
@@ -79,21 +90,16 @@ struct ContentView: View {
                         if engineBusy {
                             ProgressView().controlSize(.small)
                         } else {
-                            StatusPill(
-                                title: MacBottleTheme.engineLabel(for: currentEngineID),
-                                systemImage: "cpu"
-                            )
+                            Label(MacBottleTheme.engineLabel(for: currentEngineID), systemImage: "cpu")
+                                .labelStyle(.titleAndIcon)
+                                .lineLimit(1)
                         }
                     }
                     .disabled(engineBusy)
                     .help("toolbar.engine.help")
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    RecipeSyncToolbarButton(controller: recipeSync)
-                }
             }
         }
-        .modifier(RecipeSyncPresentation(controller: recipeSync))
         .sheet(isPresented: $showBottleCreation) {
             BottleCreationView(newlyCreatedBottleURL: $newlyCreatedBottleURL)
         }
@@ -116,9 +122,6 @@ struct ContentView: View {
             Text(verbatim: opener.error ?? "")
         }
         .onChange(of: selection) { _, newValue in
-            if newValue == .library {
-                libraryResetToken += 1
-            }
             #if DEBUG
             if Self.qaRoute != nil { return }
             #endif
@@ -167,7 +170,7 @@ struct ContentView: View {
                       }) {
                 selection = .bottle(bottle.url)
             } else {
-                selection = .library
+                selection = InstalledGameRegistry.shared.all().isEmpty ? .discover : .library
             }
 
             if needsSetup {
@@ -211,7 +214,7 @@ struct ContentView: View {
             showSetup = true
             return
         }
-        if request.bottle == nil && !request.isBatch { selection = .library }
+        if request.bottle == nil && request.source == nil && !request.isBatch { selection = .library }
         opener.pending = nil
         opener.presented = request
     }
@@ -231,15 +234,35 @@ struct ContentView: View {
     var sidebar: some View {
         ScrollViewReader { proxy in
             List(selection: $selection) {
-                Section("sidebar.discover") {
-                    Label("sidebar.library", systemImage: "square.grid.2x2.fill")
-                        .modifier(SidebarSelectionStyle(selected: selection == .library))
+                Section {
+                    Label("games.discover", systemImage: "safari.fill")
+                        .tag(SidebarSelection.discover)
+                    Label("games.mine", systemImage: "gamecontroller.fill")
                         .tag(SidebarSelection.library)
                     Label("sidebar.activity", systemImage: "waveform.path.ecg")
-                        .modifier(SidebarSelectionStyle(selected: selection == .activity))
                         .tag(SidebarSelection.activity)
                 }
-                Section("sidebar.bottles") {
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .listRowInsets(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10))
+
+                Section {
+                    if bottleVM.bottles.count > 5 || !bottleFilter.isEmpty {
+                        HStack(spacing: 6) {
+                            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                            TextField("sidebar.bottles.search", text: $bottleFilter)
+                                .textFieldStyle(.plain)
+                            if !bottleFilter.isEmpty {
+                                Button { bottleFilter = "" } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("library.empty.filtered.reset")
+                            }
+                        }
+                        .padding(7)
+                        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 9))
+                        .selectionDisabled(true)
+                    }
                     if !bottleFilter.isEmpty && filteredBottles.isEmpty {
                         Text("sidebar.bottles.noMatches")
                             .font(.callout)
@@ -269,51 +292,52 @@ struct ContentView: View {
                             .id(bottle.url)
                         }
                     }
+                } header: {
+                    if !bottleVM.bottles.isEmpty || !bottleFilter.isEmpty {
+                        Text("sidebar.bottles")
+                    }
                 }
             }
-            .animation(.default, value: bottleVM.bottles)
-            .animation(.default, value: bottleFilter)
+            .animation(reduceMotion ? nil : AppMotion.quick, value: bottleVM.bottles)
             .listStyle(.sidebar)
-            .scrollContentBackground(.hidden)
-            .background(AppColor.surface)
-            .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 320)
-            .searchable(text: $bottleFilter, placement: .sidebar, prompt: "sidebar.bottles.search")
-            .safeAreaInset(edge: .bottom) {
-                HStack(spacing: 6) {
+            .safeAreaInset(edge: .top, spacing: 0) {
+                HStack(spacing: 10) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable().frame(width: 38, height: 38)
+                        .accessibilityHidden(true)
+                    Text(verbatim: "MacBottle")
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .lineLimit(1).minimumScaleFactor(0.85)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 15)
+                .padding(.vertical, 8)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                HStack(spacing: 12) {
                     Button {
-                        showBottleCreation.toggle()
+                        showBottleCreation = true
                     } label: {
-                        Label("button.createBottle", systemImage: "plus")
+                        Label("button.createBottle", systemImage: "plus.circle.fill")
                             .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
                     }
                     .help("button.createBottle")
-
-                    Button {
-                        refreshBottles()
-                    } label: {
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .rotationEffect(refreshAnimation)
+                    Spacer(minLength: 0)
+                    Button { refreshBottles() } label: {
+                        Image(systemName: "arrow.clockwise").rotationEffect(refreshAnimation)
                     }
                     .help("button.refresh")
-                    .accessibilityLabel(Text("button.refresh"))
-
-                    Spacer()
-
+                    .accessibilityLabel("button.refresh")
                     SettingsLink {
-                        Label("settings.title", systemImage: "gearshape")
-                            .labelStyle(.iconOnly)
+                        Image(systemName: "gearshape")
                     }
-                    .buttonStyle(.borderless)
-                    .tint(AppColor.ink)
                     .help("settings.open")
-                    .accessibilityLabel(Text("settings.title"))
+                    .accessibilityLabel("settings.title")
                 }
-                .buttonStyle(.borderless)
-                .tint(AppColor.ink)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(AppColor.surface)
+                .font(.system(size: 13, weight: .medium))
+                .buttonStyle(BounceButtonStyle())
+                .padding(.horizontal, 16)
+                .padding(.vertical, 15)
             }
             .onChange(of: newlyCreatedBottleURL) { _, url in
                 guard let url else { return }
@@ -331,9 +355,10 @@ struct ContentView: View {
     @ViewBuilder
     var detail: some View {
         switch selection {
-        case .library?:
-            RecipeLibraryView(
-                resetToken: libraryResetToken,
+        case .library?, .discover?:
+            GameLibraryView(
+                discovering: selection == .discover,
+                switchPage: { selection = $0 },
                 openBottle: { url in
                     selectedBottleURL = url
                     selection = .bottle(url)
@@ -400,6 +425,7 @@ struct ContentView: View {
             return nil
         }
         switch argument.dropFirst(prefix.count) {
+        case "discover": return .discover
         case "library": return .library
         case "activity": return .activity
         default: return nil
@@ -451,6 +477,7 @@ struct ContentView: View {
             bottle.updateInstalledPrograms()
         }
         triggerRefresh.toggle()
+        guard !reduceMotion else { return }
         withAnimation(.default) {
             refreshAnimation = .degrees(360)
         } completion: {

@@ -28,9 +28,10 @@ struct RosettaView: View {
     var body: some View {
         VStack(spacing: AppSpacing.large) {
             Text("setup.rosetta")
-                .font(.title2.bold())
+                .font(.system(size: 24, weight: .bold))
             Text("setup.rosetta.subtitle")
                 .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
             Spacer()
             if failed {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -57,7 +58,8 @@ struct RosettaView: View {
             }
         }
         .padding(AppSpacing.large)
-        .frame(width: 520, height: 340)
+        .controlSize(.large)
+        .frame(width: 520, height: 366)
         .navigationBarBackButtonHidden(!failed)
         .task(id: attempt) {
             do {
