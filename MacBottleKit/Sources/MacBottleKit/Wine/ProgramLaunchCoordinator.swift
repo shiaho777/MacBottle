@@ -48,6 +48,7 @@ public final class ProgramLaunchCoordinator {
     public private(set) var lastErrorMessage: String?
 
     private var launchingKeys = Set<String>()
+    private var automaticGames = [String: UUID]()
     private var warmBottleKeys = Set<String>()
     private var warmingBottleKeys = Set<String>()
     private var dxvkReadyKeys = Set<String>()
@@ -190,6 +191,30 @@ public final class ProgramLaunchCoordinator {
         return true
     }
 
+    func watchStandardProgram(url: URL) {
+        guard isLaunching(programURL: url), automaticGames[Self.programKey(url)] == nil else { return }
+        scheduleLaunchWatchdog(programURL: url, programName: url.lastPathComponent)
+    }
+
+    func showGameLaunch(url: URL, bottle: Bottle, detail: String) {
+        let key = Self.programKey(url)
+        let attempt = UUID()
+        automaticGames[key] = attempt
+        scheduleLaunchWatchdog(programURL: url, programName: url.lastPathComponent, attempt: attempt)
+        guard activeProgramURL == nil || activeProgramURL == url else { return }
+        clearTask?.cancel()
+        activeProgramURL = url
+        activeBottleURL = bottle.url
+        lastErrorMessage = nil
+        phase = .launching(programName: url.lastPathComponent + " · " + detail, bottleName: bottle.settings.name)
+    }
+
+    func updateGameStage(url: URL, detail: String) {
+        guard automaticGames[Self.programKey(url)] != nil, activeProgramURL == url,
+              case .launching(_, let bottleName) = phase else { return }
+        phase = .launching(programName: url.lastPathComponent + " · " + detail, bottleName: bottleName)
+    }
+
     func observedProcess(programURL: URL) {
         guard isLaunching(programURL: programURL), activeProgramURL == programURL else { return }
         phase = .launched(programName: programURL.lastPathComponent)
@@ -200,6 +225,7 @@ public final class ProgramLaunchCoordinator {
     /// Surface it instead of leaving the UI on a generic "launching"
     /// spinner that looks hung.
     public func beginProvisioning(programName: String, bottleName: String, detail: String) {
+        clearTask?.cancel()
         phase = .provisioning(programName: programName, detail: detail)
     }
 
@@ -214,6 +240,7 @@ public final class ProgramLaunchCoordinator {
     }
 
     public func finishLaunchSuccess(programURL: URL, programName: String) {
+        automaticGames.removeValue(forKey: Self.programKey(programURL))
         launchingKeys.remove(Self.programKey(programURL))
         phase = .launched(programName: programName)
         scheduleClear(after: 2.5)
@@ -223,6 +250,7 @@ public final class ProgramLaunchCoordinator {
     /// means the spawn returning is not the launch finishing, so success
     /// must come from here rather than from `runProgram` returning.
     public func completeLaunch(programURL: URL, programName: String, exitCode: Int32?) {
+        let automatic = automaticGames.removeValue(forKey: Self.programKey(programURL)) != nil
         launchingKeys.remove(Self.programKey(programURL))
         // A silent-exit failure may already have been reported by the
         // run finalizer; a later exit callback must not overwrite it.
@@ -237,11 +265,16 @@ public final class ProgramLaunchCoordinator {
             scheduleClear(after: 6)
             return
         }
+        if automatic {
+            if activeProgramURL == programURL { dismiss() }
+            return
+        }
         phase = .launched(programName: programName)
         scheduleClear(after: 2.5)
     }
 
     public func finishLaunchFailure(programURL: URL, programName: String, message: String) {
+        automaticGames.removeValue(forKey: Self.programKey(programURL))
         launchingKeys.remove(Self.programKey(programURL))
         lastErrorMessage = message
         phase = .failed(programName: programName, message: message)
@@ -257,18 +290,22 @@ public final class ProgramLaunchCoordinator {
         )
     }
 
-    private func scheduleLaunchWatchdog(programURL: URL, programName: String) {
+    private func scheduleLaunchWatchdog(programURL: URL, programName: String, attempt: UUID? = nil) {
         let key = Self.programKey(programURL)
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(8))
-            guard launchingKeys.contains(key) else { return }
+            try? await Task.sleep(for: .seconds(attempt == nil ? 8 : GameStartupEvidence.timeout + 12))
+            guard launchingKeys.contains(key), automaticGames[key] == attempt else { return }
             if case .provisioning = phase {
                 // Provisioning is legitimately long; keep watching.
-                scheduleLaunchWatchdog(programURL: programURL, programName: programName)
+                scheduleLaunchWatchdog(programURL: programURL, programName: programName, attempt: attempt)
                 return
             }
-            launchingKeys.remove(key)
-            if case .launching = phase {
+            if attempt == nil { launchingKeys.remove(key) }
+            if case .launching = phase, activeProgramURL == programURL {
+                if attempt != nil {
+                    dismiss()
+                    return
+                }
                 phase = .launched(programName: programName)
                 scheduleClear(after: 2.0)
             }

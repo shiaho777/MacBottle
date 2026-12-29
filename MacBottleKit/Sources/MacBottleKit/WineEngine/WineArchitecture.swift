@@ -292,7 +292,12 @@ public struct MetalSharpSelection: Codable, Hashable, Sendable {
 
     var runtimeID: String {
         if mach9 != nil { return backend }
+        if isMullionP4 { return "mullion-v8-p4" }
         return mullionMode == .version8 ? MullionV8.identifier : "metalsharp-arm64"
+    }
+
+    public var isMullionP4: Bool {
+        mullionMode == .version8 && app.standardizedFileURL.path == MullionV8.p4App.standardizedFileURL.path
     }
 
     var version: String? {
@@ -358,6 +363,9 @@ public struct MetalSharpSelection: Codable, Hashable, Sendable {
                   proof == components[RuntimeSnapshot.ChunkBuild.fused.receipt] else {
                 throw MetalSharpError("Present pacing requires a matching --chunks-paced v8 build.")
             }
+        }
+        if isMullionP4 || components[MullionV8.p4Receipt] != nil {
+            try MullionV8.validateP4(components)
         }
         let fingerprint = RuntimeSnapshot.digest(components)
         guard componentID == nil || componentID == fingerprint else {
@@ -808,28 +816,43 @@ extension MetalSharpSelection {
 public enum MullionV8 {
     public static let identifier = "mullion-v8"
     static let pacingReceipt = "lib/mullion/aarch64-unix/macbottle-pacing.sha256"
+    static let p4Receipt = "lib/mullion/aarch64-unix/macbottle-p4.sha256"
+
+    static func validateP4(_ components: [String: String]) throws {
+        guard let proof = components[p4Receipt], proof == components[RuntimeSnapshot.ChunkBuild.fused.receipt] else {
+            throw MetalSharpError(String(localized: "runtime.armChanged"))
+        }
+    }
 
     public static var app: URL {
         CrossOverEngine.applicationFolder.appending(path: "ARM64Engines")
             .appending(path: identifier).appending(path: "MetalSharp-Wine.app", directoryHint: .isDirectory)
     }
 
-    public static var available: Bool {
+    public static var p4App: URL {
+        app.deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "mullion-v8-p4/MetalSharp-Wine.app", directoryHint: .isDirectory)
+    }
+
+    public static var available: Bool { isAvailable(useP4: false) }
+
+    public static func isAvailable(useP4: Bool) -> Bool {
         #if arch(arm64)
         guard #available(macOS 26, *) else { return false }
-        let root = app.appending(path: "Contents")
+        let root = (useP4 ? p4App : app).appending(path: "Contents")
         let files = FileManager.default
         return files.isExecutableFile(atPath: root.appending(path: "MacOS/wine").path)
             && files.fileExists(atPath: root.appending(path: RuntimeSnapshot.ChunkBuild.fused.receipt).path)
+            && (!useP4 || files.fileExists(atPath: root.appending(path: p4Receipt).path))
         #else
         return false
         #endif
     }
 
-    public static func selection() async throws -> MetalSharpSelection {
+    public static func selection(useP4: Bool = false) async throws -> MetalSharpSelection {
         try await Task.detached(priority: .userInitiated) {
-            let selection = MetalSharpSelection(app: app, backend: "dxmt", mullionMode: .version8)
-            guard available, let version = selection.version else { throw unavailable }
+            let selection = MetalSharpSelection(app: useP4 ? p4App : app, backend: "dxmt", mullionMode: .version8)
+            guard isAvailable(useP4: useP4), let version = selection.version else { throw unavailable }
             let route = RuntimeRoute.trial(program: .x64, backend: .dxmt, crossArchitecture: false)
             return try selection.resolved(route: route, version: version, environment: [:])
         }.value

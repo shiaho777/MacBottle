@@ -31,7 +31,8 @@ struct ContentView: View {
     @State private var showBottleCreation: Bool = false
     @State private var bottlesLoaded: Bool = false
     @State private var newlyCreatedBottleURL: URL?
-    @State private var openedFileURL: URL?
+    @State private var opener = GameOpener.shared
+    @State private var isFileTarget = false
     @State private var triggerRefresh: Bool = false
     @State private var refreshAnimation: Angle = .degrees(0)
     @State private var bottleFilter = ""
@@ -45,8 +46,19 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             sidebar
+                .onDrop(of: [.fileURL], isTargeted: $isFileTarget) { opener.acceptDrop($0) }
         } detail: {
             detail
+                .onDrop(of: [.fileURL], isTargeted: $isFileTarget) { opener.acceptDrop($0) }
+        }
+        .environment(opener)
+        .overlay {
+            if isFileTarget {
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(Color.accentColor, lineWidth: 3)
+                    .padding(5)
+                    .allowsHitTesting(false)
+            }
         }
         .toolbar {
             if !selectionIsBottle {
@@ -92,10 +104,16 @@ struct ContentView: View {
                 initialPath: setupStartsAtDownload ? [.engineDownload] : []
             )
         }
-        .sheet(item: $openedFileURL) { url in
-            FileOpenView(fileURL: url,
-                         currentBottle: selectedBottleURL,
-                         bottles: bottleVM.bottles)
+        .sheet(item: $opener.presented) { request in
+            FileOpenView(request: request, currentBottle: selectedBottleURL)
+        }
+        .onChange(of: opener.pending?.id) { _, _ in presentRequest() }
+        .alert("bottle.run.info.failed.title", isPresented: Binding(
+            get: { opener.error != nil }, set: { if !$0 { opener.error = nil } }
+        )) {
+            Button("button.ok") { opener.error = nil }
+        } message: {
+            Text(verbatim: opener.error ?? "")
         }
         .onChange(of: selection) { _, newValue in
             if newValue == .library {
@@ -113,7 +131,7 @@ struct ContentView: View {
         }
         .handlesExternalEvents(preferring: [], allowing: ["*"])
         .onOpenURL { url in
-            openedFileURL = url
+            opener.open(url, review: NSEvent.modifierFlags.contains(.option))
         }
         .onReceive(NotificationCenter.default.publisher(for: WineEngineRegistry.engineDidChangeNotification)) { _ in
             currentEngineID = WineEngineRegistry.shared.current.identifier
@@ -152,10 +170,10 @@ struct ContentView: View {
                 selection = .library
             }
 
-            if !EngineInstaller.isEngineInstalled() ||
-                (WineEngineRegistry.shared.current.requiresRosetta &&
-                 (!Rosetta2.isSupported || !Rosetta2.isRosettaInstalled)) {
+            if needsSetup {
                 showSetup = true
+            } else {
+                presentRequest()
             }
             let task = Task.detached {
                 return await EngineInstaller.shouldUpdateEngine()
@@ -182,8 +200,32 @@ struct ContentView: View {
         }
     }
 
+    private var needsSetup: Bool {
+        !EngineInstaller.isEngineInstalled() || (WineEngineRegistry.shared.current.requiresRosetta &&
+            (!Rosetta2.isSupported || !Rosetta2.isRosettaInstalled))
+    }
+
+    private func presentRequest() {
+        guard bottlesLoaded, !showSetup, let request = opener.pending else { return }
+        guard !needsSetup else {
+            showSetup = true
+            return
+        }
+        if request.bottle == nil && !request.isBatch { selection = .library }
+        opener.pending = nil
+        opener.presented = request
+    }
+
     private func resetSetupStart() {
         setupStartsAtDownload = false
+        if needsSetup, opener.pending != nil {
+            opener.pending = nil
+            opener.error = String(localized: "open.needsSetup")
+        } else if !needsSetup, opener.pending == nil {
+            Task(priority: .utility) { await Wine.prebuildGamePrefix() }
+        } else {
+            presentRequest()
+        }
     }
 
     var sidebar: some View {

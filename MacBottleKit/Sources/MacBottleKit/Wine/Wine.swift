@@ -110,6 +110,7 @@ public class Wine {
         workingDirectory: URL? = nil,
         engine: (any WineEngine)? = nil,
         useBottleDXVK: Bool = true,
+        renderer: RecipeRenderer? = nil,
         moltenVK: MoltenVKConfiguration? = nil
     ) throws -> AsyncStream<ProcessOutput> {
         let fileHandle: FileHandle?
@@ -132,7 +133,7 @@ public class Wine {
                     for: bottle,
                     environment: environment,
                     executableURL: executableURL,
-                    engine: engine, useBottleDXVK: useBottleDXVK, moltenVK: moltenVK
+                    engine: engine, useBottleDXVK: useBottleDXVK, renderer: renderer, moltenVK: moltenVK
                 ),
                 fileHandle: fileHandle,
                 qualityOfService: qualityOfService,
@@ -254,7 +255,7 @@ public class Wine {
         var displayIntents: [WineIntentEnvelope]
         var resolvedEnvironment: [String: String]
         var programArguments: [String]
-        var captureWindowsOutput: Bool
+        var workingDirectory: URL?
     }
 
     // swiftlint:disable:next function_parameter_count
@@ -299,8 +300,10 @@ public class Wine {
             renderer: renderer, engine: launchEngine, architecture: imports?.architecture
         )
         try await prepare?()
-        let sync = environment.filter { ["WINEMSYNC", "WINEESYNC", "WINEFSYNC"].contains($0.key) }
-        await ensureBottleReady(bottle, engine: launchEngine, sync: sync)
+        if GameLaunchAttempt.current == nil {
+            let sync = environment.filter { ["WINEMSYNC", "WINEESYNC", "WINEFSYNC"].contains($0.key) }
+            await ensureBottleReady(bottle, engine: launchEngine, sync: sync)
+        }
         var environment = environment
         let inherited = ProcessInfo.processInfo.environment
         let queueLimit = settings?.dxvkFrameQueueLimit ?? 0
@@ -406,7 +409,8 @@ public class Wine {
         } else {
             let tuned = JavaGameTuner.arguments(for: url.lastPathComponent, arguments: args, environment: environment)
             launchArgs = captureOutput ? [url.path(percentEncoded: false)] + tuned
-                : RuntimeLaunchOptimizer.startArguments(profile: profile, executable: url, extraArgs: tuned)
+                : RuntimeLaunchOptimizer.startArguments(profile: profile, executable: url, extraArgs: tuned,
+                                                        inheritConsole: GameLaunchAttempt.current != nil)
         }
 
         let context = ZeroPathLaunchContext(
@@ -423,7 +427,7 @@ public class Wine {
             displayIntents: displayIntents,
             resolvedEnvironment: environment,
             programArguments: launchArgs,
-            captureWindowsOutput: captureOutput
+            workingDirectory: directCommand ? nil : url.deletingLastPathComponent()
         )
         return context
     }
@@ -447,16 +451,14 @@ public class Wine {
             let prepared = try ProgramRunLogStore.prepareRunCapture(
                 programURL: url, bottle: bottle, runtime: context.runtime, choice: context.choice
             )
+            GameLaunchAttempt.current?.writeActions(to: prepared.fileHandle)
             capture = prepared
             await MainActor.run {
                 ProgramRunLogStore.shared.adoptPreparedCapture(prepared)
             }
             if environment["WINEDEBUG"] == nil {
-                if ProgramRunLogStore.verboseWineDebugEnabled {
-                    environment["WINEDEBUG"] = ProgramRunLogStore.verboseWineDebugChannels
-                } else {
-                    environment["WINEDEBUG"] = ProgramRunLogStore.performanceWineDebugChannels
-                }
+                environment["WINEDEBUG"] = ProgramRunLogStore.verboseWineDebugEnabled
+                    ? ProgramRunLogStore.verboseWineDebugChannels : ProgramRunLogStore.performanceWineDebugChannels
             }
         } else {
             capture = nil
@@ -480,6 +482,7 @@ public class Wine {
             return RuntimeCacheAudit(prefix: bottle.url, runtime: runtime, environment: merged,
                                      d3dMetalCache: cache, bottle: bottle)
         }
+        let game = GameLaunchAttempt.current.flatMap { _ in capture.map { GameWindowTracker($0.record) } }
         let stream = try await Self.spawnRunProgramStream(
             url: url,
             context: context,
@@ -522,7 +525,7 @@ public class Wine {
                             let root = context.launchEngine.libraryRoot
                             observation = Task {
                                 await RuntimeObservation.observeWine(process, snapshot: snapshot,
-                                                                     root: root, prefix: bottle.url)
+                                                                     root: root, prefix: bottle.url, game: game)
                             }
                         }
                         let trackedPID = pid
@@ -619,8 +622,8 @@ public class Wine {
                 logFileHandle: capture?.fileHandle,
                 systemLog: false,
                 fileCaptureOnly: fileCaptureOnly, frameRecorder: capture?.frames,
-                workingDirectory: context.captureWindowsOutput ? url.deletingLastPathComponent() : nil,
-                engine: context.launchEngine, useBottleDXVK: context.runtime.renderer == .dxvk,
+                workingDirectory: context.workingDirectory,
+                engine: context.launchEngine, useBottleDXVK: false, renderer: context.runtime.renderer,
                 moltenVK: context.moltenVK
             )
         } catch {

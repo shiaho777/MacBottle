@@ -1,0 +1,145 @@
+--- a/src/client/cl_main.c
++++ b/src/client/cl_main.c
+@@ -639 +639 @@
+-        time = Sys_Milliseconds() - cl.timedemo_start;
++        time = Sys_Milliseconds() - cl.timedemo_start; extern void BenchEnd(int,int); BenchEnd(cl.timedemo_frames,time);
+--- a/src/client/cl_view.c
++++ b/src/client/cl_view.c
+@@ -480 +480 @@
+-        cl.timedemo_frames++;
++        extern void BenchFrame(void); BenchFrame(); cl.timedemo_frames++;
+--- a/src/common/profiler.h
++++ b/src/common/profiler.h
+@@ -10 +10 @@
+-#define USE_OPTICK 1
++#define USE_OPTICK 0
+--- a/src/game/g_main.c
++++ b/src/game/g_main.c
+@@ -43 +43 @@
+-cvar_t * maxclients;
++extern cvar_t * maxclients;
+@@ -47 +47 @@
+-cvar_t * dedicated;
++extern cvar_t * dedicated;
+--- a/src/renderers/common/Array.hpp
++++ b/src/renderers/common/Array.hpp
+@@ -178,6 +178,6 @@
+-    using Base::const_pointer;
+-    using Base::const_reference;
+-    using Base::pointer;
+-    using Base::reference;
+-    using Base::size_type;
+-    using Base::value_type;
++    using typename Base::const_pointer;
++    using typename Base::const_reference;
++    using typename Base::pointer;
++    using typename Base::reference;
++    using typename Base::size_type;
++    using typename Base::value_type;
+--- a/src/renderers/common/Common.cpp
++++ b/src/renderers/common/Common.cpp
+@@ -0,0 +1 @@
++#include <cstdlib>
+--- a/src/renderers/common/DLLInterface.cpp
++++ b/src/renderers/common/DLLInterface.cpp
+@@ -254,0 +255 @@
++unsigned benchView = 0;
+@@ -256,0 +258 @@
++    ++benchView;
+--- a/src/renderers/common/OptickProfiler.hpp
++++ b/src/renderers/common/OptickProfiler.hpp
+@@ -7 +7 @@
+-#define USE_OPTICK 1
++#define USE_OPTICK 0
+--- a/src/renderers/d3d12/SwapChainD3D12.cpp
++++ b/src/renderers/d3d12/SwapChainD3D12.cpp
+@@ -120,0 +121 @@
++extern unsigned benchView;
+@@ -133,0 +135,29 @@
++    static const bool capture = GetFileAttributesA("capture.request") != INVALID_FILE_ATTRIBUTES;
++    D12ComPtr<ID3D12Resource> readback;
++    D3D12_TEXTURE_COPY_LOCATION dest = {};
++    if (capture && benchView == 250) {
++        D12ComPtr<ID3D12Device> gpu;
++        D12CHECK(back_buffer_resource->GetDevice(IID_PPV_ARGS(&gpu)));
++        auto source = back_buffer_resource->GetDesc();
++        UINT64 length;
++        gpu->GetCopyableFootprints(&source,0,1,0,&dest.PlacedFootprint,nullptr,nullptr,&length);
++        D3D12_HEAP_PROPERTIES heap = {};
++        heap.Type = D3D12_HEAP_TYPE_READBACK;
++        heap.CreationNodeMask = heap.VisibleNodeMask = 1;
++        D3D12_RESOURCE_DESC desc = {};
++        desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
++        desc.Width = length;
++        desc.Height = desc.MipLevels = desc.DepthOrArraySize = desc.SampleDesc.Count = 1;
++        desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
++        D12CHECK(gpu->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&desc,D3D12_RESOURCE_STATE_COPY_DEST,nullptr,IID_PPV_ARGS(&readback)));
++        dest.pResource = readback.Get();
++        dest.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
++        D3D12_TEXTURE_COPY_LOCATION from = {};
++        from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
++        from.pResource = back_buffer_resource;
++        barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
++        m_command_list->ResourceBarrier(1,&barrier);
++        m_command_list->CopyTextureRegion(&dest,0,0,0,&from,nullptr);
++        barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_SOURCE;
++        barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
++    }
+@@ -150,0 +181,12 @@
++    if (readback) {
++        FullGpuSynch();
++        void *pixels;
++        D12CHECK(readback->Map(0,nullptr,&pixels));
++        const auto ft=dest.PlacedFootprint.Footprint;
++        FILE *file=fopen("check.rgba","wb");
++        if(!file || ft.Width!=1280 || ft.Height!=720) exit(14);
++        for(unsigned y=0;y<ft.Height;y++)
++            fwrite(static_cast<unsigned char *>(pixels)+y*ft.RowPitch,4,ft.Width,file);
++        fclose(file);
++        readback->Unmap(0,nullptr);
++    }
+--- a/src/windows/snd_win.c
++++ b/src/windows/snd_win.c
+@@ -740,2 +740,2 @@
+-    while ((hresult = pDSBuf->lpVtbl->Lock(pDSBuf, 0, gSndBufSize, &pbuf, &locksize,
+-                                           &pbuf2, &dwSize2, 0)) != DS_OK)
++    while ((hresult = pDSBuf->lpVtbl->Lock(pDSBuf, 0, gSndBufSize, (void**)&pbuf, &locksize,
++                                           (void**)&pbuf2, &dwSize2, 0)) != DS_OK)
+--- a/src/windows/sys_win.c
++++ b/src/windows/sys_win.c
+@@ -51 +51 @@
+-    OutputDebugStringA(message);
++    fprintf(stderr,"%s",message);
+@@ -137 +137 @@
+-    MessageBox(NULL, text, "Fatal Error", MB_OK);
++    fprintf(stderr, "Error: %s\n",text); fflush(stderr); exit(23);
+@@ -437,0 +438,24 @@
++
++static LONGLONG samples[100000];
++static int count;
++void BenchFrame(void) {
++    LARGE_INTEGER t;
++    QueryPerformanceCounter(&t);
++    if(count < 100000) samples[count++]=t.QuadPart;
++}
++void BenchEnd(int frames,int elapsed) {
++    if (frames < 2) return;
++    LARGE_INTEGER hz;
++    QueryPerformanceFrequency(&hz);
++    FILE *f=fopen("frames.csv","w");
++    if(!f) exit(13);
++    fprintf(f,"%d,%d,%lld,%d\n",frames,elapsed,hz.QuadPart,count);
++    for(int i=1;i<count;++i)fprintf(f,"%lld\n",samples[i]-samples[i-1]);
++    fclose(f);
++    printf("timedemo complete %d %d\n",frames,elapsed);
++    fflush(stdout);
++    for(int n=0;n<500 && GetFileAttributesA("observe.request")!=INVALID_FILE_ATTRIBUTES;n++) Sleep(10);
++    extern bool com_is_quitting;
++    com_is_quitting = true;
++    Sys_Quit();
++}
+--- a/src/common/common.c
++++ b/src/common/common.c
+@@ -1516 +1516 @@
+-    Cbuf_AddText("killserver ; maxclients 1 ; deathmatch 1 ; map fact3\n");
++    Cbuf_AddLateCommands();

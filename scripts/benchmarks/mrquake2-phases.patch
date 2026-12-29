@@ -1,0 +1,90 @@
+--- a/src/renderers/common/DLLInterface.cpp
++++ b/src/renderers/common/DLLInterface.cpp
+@@ -9,0 +10,2 @@
++
++#include "mrquake2-phases.hpp"
+@@ -254,0 +257,7 @@
++extern "C" __declspec(dllexport) int SetReplayFrame(unsigned frame) {
++    if (!frame) return ReplayPhases::dump();
++    if (frame >= 650) return 0;
++    ReplayPhases::current = frame;
++    return 1;
++}
++
+--- a/src/windows/sys_win.c
++++ b/src/windows/sys_win.c
+@@ -438,0 +439,3 @@
++typedef int (*SetReplayFrameFn)(unsigned);
++static SetReplayFrameFn setReplayFrame;
++static char focus[650];
+@@ -444 +447,6 @@
+-    if(count < 100000) samples[count++]=t.QuadPart;
++    if (!setReplayFrame)
++        setReplayFrame = (SetReplayFrameFn)GetProcAddress(GetModuleHandleA("RendererD3D12.dll"), "SetReplayFrame");
++    if (count >= 649) exit(24);
++    focus[count] = winquake.minimized ? 'M' : winquake.active_app ? 'F' : 'B';
++    samples[count++] = t.QuadPart;
++    if (!setReplayFrame || !setReplayFrame(count)) exit(24);
+@@ -447,0 +456,3 @@
++    if (!setReplayFrame || !setReplayFrame(0)) exit(25);
++    FILE *states = fopen("focus.txt", "wb");
++    if (!states || fwrite(focus, 1, count, states) != (size_t)count || fclose(states)) exit(26);
+--- a/src/renderers/d3d12/ShaderProgramD3D12.cpp
++++ b/src/renderers/d3d12/ShaderProgramD3D12.cpp
+@@ -8,0 +9,2 @@
++
++#include "mrquake2-phases.hpp"
+@@ -103,0 +106 @@
++    ReplayPhases::Span spanShader(ReplayPhases::Shader);
+--- a/src/renderers/d3d12/PipelineStateD3D12.cpp
++++ b/src/renderers/d3d12/PipelineStateD3D12.cpp
+@@ -8,0 +9,2 @@
++
++#include "mrquake2-phases.hpp"
+@@ -204,0 +207 @@
++        ReplayPhases::Span spanPipeline(ReplayPhases::Pipeline);
+--- a/src/renderers/d3d12/UploadContextD3D12.cpp
++++ b/src/renderers/d3d12/UploadContextD3D12.cpp
+@@ -7,0 +8,2 @@
++
++#include "mrquake2-phases.hpp"
+@@ -242 +244,4 @@
+-    D12CHECK(device->CreateCommittedResource(&heap_props, D3D12_HEAP_FLAG_NONE, &res_desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&upload_buffer)));
++    {
++        ReplayPhases::Span span(ReplayPhases::Allocation);
++        D12CHECK(device->CreateCommittedResource(&heap_props, D3D12_HEAP_FLAG_NONE, &res_desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&upload_buffer)));
++    }
+@@ -315,0 +321 @@
++    ReplayPhases::Span spanUpload(ReplayPhases::Upload);
+@@ -349,0 +356 @@
++    ReplayPhases::Span spanFlush(ReplayPhases::Flush);
+@@ -378,0 +386 @@
++    ReplayPhases::Span spanRetire(ReplayPhases::Retire);
+--- a/src/renderers/d3d12/SwapChainD3D12.cpp
++++ b/src/renderers/d3d12/SwapChainD3D12.cpp
+@@ -7,0 +8,2 @@
++
++#include "mrquake2-phases.hpp"
+@@ -167 +169,4 @@
+-    D12CHECK(m_command_list->Close());
++    {
++        ReplayPhases::Span span(ReplayPhases::Close);
++        D12CHECK(m_command_list->Close());
++    }
+@@ -171 +176,4 @@
+-    m_command_queue->ExecuteCommandLists(1, cmd_lists_to_execute);
++    {
++        ReplayPhases::Span span(ReplayPhases::Submit);
++        m_command_queue->ExecuteCommandLists(1, cmd_lists_to_execute);
++    }
+@@ -174 +182,5 @@
+-    auto present_result = m_swap_chain->Present(0, 0);
++    HRESULT present_result;
++    {
++        ReplayPhases::Span span(ReplayPhases::Present);
++        present_result = m_swap_chain->Present(0, 0);
++    }
+@@ -192,0 +205 @@
++    ReplayPhases::Span advance(ReplayPhases::Advance);
+@@ -214,0 +228 @@
++        ReplayPhases::Span wait(ReplayPhases::Wait);

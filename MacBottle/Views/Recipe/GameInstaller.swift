@@ -60,17 +60,14 @@ final class GameInstaller {
     private let recipe: Recipe
     private let bottleVM: BottleVM
     private let registry: InstalledGameRegistry
-    private let installerURL: URL?
     private var workTask: Task<Void, Never>?
 
     init(
         recipe: Recipe,
-        installerURL: URL? = nil,
         bottleVM: BottleVM = .shared,
         registry: InstalledGameRegistry = .shared
     ) {
         self.recipe = recipe
-        self.installerURL = installerURL
         self.bottleVM = bottleVM
         self.registry = registry
     }
@@ -120,30 +117,20 @@ final class GameInstaller {
             statusDetail = String(localized: "game.install.reusingSteam")
         }
         let reusedSteamBottle = sharedSteamBottle != nil
-        let url: URL
-        if let sharedSteamBottle {
-            url = sharedSteamBottle.url
-            bottleURL = url
-        } else {
-            url = bottleVM.createNewBottle(
-                bottleName: recipe.installer == .steam ? "Steam Library" : recipe.title,
-                winVersion: .win10,
-                bottleURL: BottleData.defaultBottleDir
-            )
-            bottleURL = url
-        }
-
-        let bottle: Bottle?
-        if let sharedSteamBottle {
-            bottle = sharedSteamBottle
-        } else {
-            bottle = await waitForBottle(url: url)
-        }
-        if Task.isCancelled { return }
-        guard let bottle else {
-            fail(String(localized: "game.install.error.bottleTimeout"))
+        let bottle: Bottle
+        do {
+            if let sharedSteamBottle {
+                bottle = sharedSteamBottle
+            } else {
+                let name = recipe.installer == .steam ? "Steam Library" : recipe.title
+                bottle = try await bottleVM.createBottle(named: name)
+            }
+            bottleURL = bottle.url
+        } catch {
+            fail(error.localizedDescription)
             return
         }
+        if Task.isCancelled { return }
 
         if recipe.installer == .steam, !reusedSteamBottle {
             bottleVM.markSteamLibrary(bottle)
@@ -351,7 +338,7 @@ final class GameInstaller {
         let regURL = FileManager.default.temporaryDirectory
             .appending(path: "macbottle-steam-prep-\(UUID().uuidString).reg")
         do {
-            try reg.write(to: regURL, atomically: true, encoding: .utf8)
+            try reg.write(to: regURL, atomically: true, encoding: .utf16)
             defer { try? FileManager.default.removeItem(at: regURL) }
             try await Wine.runWine(
                 ["regedit", "/s", regURL.path(percentEncoded: false)],
@@ -393,13 +380,7 @@ final class GameInstaller {
     private func runPickedInstaller(bottle: Bottle) async {
         statusDetail = String(localized: "game.install.selectInstallerPrompt")
         progress = nil
-        let picked: URL?
-        if let installerURL {
-            picked = installerURL
-        } else {
-            picked = await pickInstallerExe()
-        }
-        guard let picked else {
+        guard let picked = await pickInstallerExe() else {
             fail(String(localized: "game.install.error.selectionCancelled"))
             return
         }
@@ -407,25 +388,30 @@ final class GameInstaller {
         phase = .runningInstaller
         statusDetail = String(localized: "game.install.launchingInstaller")
 
-        let installerURL = picked
-        let stagedInstaller: URL
         do {
-            stagedInstaller = try InstallerStaging.stage(installerURL, inBottle: bottle.url)
-        } catch {
-            fail(error.localizedDescription)
-            return
-        }
-        Task.detached(priority: .userInitiated) {
-            do {
-                try await Wine.runProgram(at: stagedInstaller, bottle: bottle, autoSelectEngine: false)
-            } catch {
-                Logger.wineKit.error(
-                    "GameInstaller: installer process ended with error: \(error.localizedDescription)"
-                )
+            let entries = try await Task.detached { try GameEntry.discover(picked) }.value
+            guard let entry = entries.first, entry.kind != .utility else {
+                fail(String(localized: "open.invalid"))
+                return
             }
+            if entry.kind != .installer, entry.suggestedRecipe(in: [recipe])?.id == recipe.id {
+                registerMainExecutable(entry.url, bottle: bottle)
+                if case .done = phase {
+                    let program = Program(url: entry.url, bottle: bottle)
+                    program.run()
+                }
+                return
+            }
+            let status = try await Wine.runProgram(at: entry.url, bottle: bottle, autoSelectEngine: false)
+            guard phase == .runningInstaller else { return }
+            if let status, status != 0 {
+                fail(String(format: String(localized: "launch.exitCode %lld"), Int64(status)))
+            } else {
+                markInstallerFinished()
+            }
+        } catch {
+            if phase == .runningInstaller { fail(error.localizedDescription) }
         }
-
-        statusDetail = String(localized: "game.install.installerLaunched")
     }
 
     @MainActor
@@ -456,7 +442,7 @@ final class GameInstaller {
         }
 
         statusDetail = String(localized: "game.install.installingCJKFonts")
-        await installCJKFontSubstitutions(bottle: bottle)
+        await Self.installCJKFontSubstitutions(bottle: bottle)
 
         do {
             _ = try await RecipeProvisioner.shared.provisionIfNeeded(
@@ -477,7 +463,7 @@ final class GameInstaller {
         Logger.wineKit.info("GameInstaller: applied recipe \(self.recipe.id) to bottle \(bottle.url.lastPathComponent)")
     }
 
-    private func installCJKFontSubstitutions(bottle: Bottle) async {
+    static func installCJKFontSubstitutions(bottle: Bottle, offline: Bool = false) async {
         let fontsDir = bottle.url
             .appending(path: "drive_c")
             .appending(path: "windows")
@@ -507,7 +493,15 @@ final class GameInstaller {
             ("Batang", "STHeiti")
         ]
 
-        var reg = "REGEDIT4\n\n[HKEY_CURRENT_USER\\Software\\Wine\\Fonts\\Replacements]\n"
+        if offline {
+            do {
+                try WineRegistryFile.installGameFonts(bottle: bottle, substitutions: substitutions)
+                return
+            } catch {
+                Logger.wineKit.debug("GameInstaller: importing fonts through Wine")
+            }
+        }
+        var reg = "Windows Registry Editor Version 5.00\n\n[HKEY_CURRENT_USER\\Software\\Wine\\Fonts\\Replacements]\n"
         for (windows, replacement) in substitutions {
             reg += "\"\(windows)\"=\"\(replacement)\"\n"
         }
@@ -517,9 +511,8 @@ final class GameInstaller {
         let regURL = FileManager.default.temporaryDirectory
             .appending(path: "macbottle-fonts-\(UUID().uuidString).reg")
         do {
-            try reg.write(to: regURL, atomically: true, encoding: .utf8)
+            try reg.write(to: regURL, atomically: true, encoding: .utf16)
             defer { try? FileManager.default.removeItem(at: regURL) }
-            statusDetail = String(localized: "game.install.registeringFonts")
             try await Wine.runWine(
                 ["regedit", "/s", regURL.path(percentEncoded: false)],
                 bottle: bottle
@@ -527,33 +520,6 @@ final class GameInstaller {
         } catch {
             Logger.wineKit.debug("GameInstaller: font registration failed: \(error.localizedDescription)")
         }
-    }
-
-    private func waitForBottle(url: URL, timeout: TimeInterval = 180) async -> Bottle? {
-        let deadline = Date().addingTimeInterval(timeout)
-        var sawInFlight = false
-        var ticks = 0
-        while Date() < deadline {
-            if Task.isCancelled { return nil }
-            if let bottle = bottleVM.bottles.first(where: { $0.url == url }) {
-                if bottle.inFlight {
-                    sawInFlight = true
-                    ticks += 1
-                    if ticks % 4 == 0 {
-                        statusDetail = String(
-                        format: String(localized: "game.install.initializingPrefix %@"),
-                        String(ticks / 4)
-                    )
-                    }
-                } else {
-                    return bottle
-                }
-            } else if sawInFlight {
-                return nil
-            }
-            try? await Task.sleep(nanoseconds: 250_000_000)
-        }
-        return nil
     }
 
     private func waitForPath(_ url: URL, timeout: TimeInterval) async -> Bool {

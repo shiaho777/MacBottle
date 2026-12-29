@@ -51,6 +51,17 @@ public struct BottleData: Codable {
 
     private var isDecoding = false
 
+    public mutating func register(_ url: URL) throws {
+        guard !paths.contains(url) else { return }
+        isDecoding = true
+        defer { isDecoding = false }
+        paths.append(url)
+        if !encode() {
+            paths.removeLast()
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: storeURL.path])
+        }
+    }
+
     public init() {
         self.init(storeURL: Self.bottleEntriesDir)
     }

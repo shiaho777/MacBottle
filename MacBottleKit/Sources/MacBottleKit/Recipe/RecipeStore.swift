@@ -200,6 +200,15 @@ public struct GameIdentity: Sendable, Hashable {
         return [umu] + products.compactMap { $0.value == umu && $0.key != id ? $0.key : nil }.sorted()
     }
 
+    static func matchesExecutable(_ url: URL, recipe: Recipe) -> Bool {
+        var names = executables[recipe.id.lowercased()] ?? []
+        if let main = recipe.mainExe { names.append(main.replacingOccurrences(of: "\\", with: "/")) }
+        names += (recipe.variants ?? []).filter { $0.source == .curated }.map(\.executable)
+        let name = url.lastPathComponent.lowercased()
+        return !["setup.exe", "launcher.exe", "game.exe", "steam.exe"].contains(name)
+            && names.contains { url.path.lowercased().hasSuffix("/" + $0.lowercased()) }
+    }
+
     public static func identify(_ file: URL, recipes: [Recipe]) -> [Self] {
         guard file.isFileURL, file.pathExtension.lowercased() == "exe",
               readable(file, limit: Int.max) else { return [] }
@@ -221,11 +230,7 @@ public struct GameIdentity: Sendable, Hashable {
                     return nil
                 }
             } else {
-                var names = executables[id] ?? []
-                if let main = recipe.mainExe { names.append(main.replacingOccurrences(of: "\\", with: "/")) }
-                names += (recipe.variants ?? []).filter { $0.source == .curated }.map(\.executable)
-                guard names.contains(where: { url.path.lowercased().hasSuffix("/" + $0.lowercased()) }),
-                      !["setup.exe", "launcher.exe", "game.exe", "steam.exe"].contains(name) else { return nil }
+                guard matchesExecutable(url, recipe: recipe) else { return nil }
                 match = .executable
             }
             if (name == "b1_benchmark.exe") != (recipe.id == "steam.3132990") { return nil }

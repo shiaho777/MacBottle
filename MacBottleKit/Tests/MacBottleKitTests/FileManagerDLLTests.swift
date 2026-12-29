@@ -258,6 +258,7 @@ final class RuntimeRecoveryTests: XCTestCase {
         }
         let original = make()
         XCTAssertTrue(original.shaderCache)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         XCTAssertTrue(original.matchesFiles(url: url, engine: engine, recipe: recipe))
         XCTAssertFalse(original.matchesFiles(url: url, engine: engine, recipe: updated))
         XCTAssertEqual(make().cacheID, original.cacheID)
@@ -656,7 +657,7 @@ extension RuntimeRecoveryTests {
         XCTAssertEqual(LaunchFailureHint.diagnose(output: "Configured renderer: DXVK", code: 1), .checkLog)
     }
 
-    private func installFixture() throws {
+    func installFixture() throws {
         let version = engine.libraryRoot.appending(path: "WhiskyWineVersion.plist")
         try PropertyListEncoder().encode(EngineVersionInfo()).write(to: version)
         try files.createDirectory(at: engine.wineBinary.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -778,8 +779,8 @@ extension RuntimeRecoveryTests {
 }
 
 extension RuntimeRecoveryTests {
-    private func measuredRun(bottle: Bottle, url: URL, renderer: RecipeRenderer, milliseconds: Double,
-                             target: Int = 60) throws -> ProgramRunRecord {
+    func measuredRun(bottle: Bottle, url: URL, renderer: RecipeRenderer, milliseconds: Double,
+                     target: Int = 60) throws -> ProgramRunRecord {
         let route = RuntimeRoute.resolve(engine: engine, decision: nil, renderer: renderer, api: nil)
         let snapshot = RuntimeSnapshot(url: url, engine: engine, recipe: nil, route: route, settings: ProgramSettings(),
                                        bottle: bottle.settingsSnapshot, args: [], frameLimit: nil, frameQueue: nil)
@@ -945,5 +946,50 @@ extension RuntimeRecoveryTests {
         settings.learningSince = nil
         settings.workload = "different scene"
         XCTAssertFalse(options(history).contains { $0.source == .verified })
+    }
+}
+
+extension RuntimeRecoveryTests {
+    @MainActor
+    func testCompareEnginesRequiresSameSceneAndMatchesActualGameProcess() throws {
+        try installFixture()
+        let url = prefix.appending(path: "game.exe")
+        try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: 0x20b, to: url)
+        let bottle = Bottle(bottleUrl: prefix, inFlight: true)
+        defer { ProgramRunLogStore.shared.clearBottle(bottle) }
+        var run = try measuredRun(bottle: bottle, url: url, renderer: .dxvk, milliseconds: 15)
+        let tracker = GameWindowTracker(run)
+        let target = url.resolvingSymlinksInPath()
+        let module = prefix.resolvingSymlinksInPath().appending(path: "drive_c/windows/system32/d3d11.dll")
+        XCTAssertFalse(tracker.matches([target], prefix: prefix))
+        XCTAssertFalse(tracker.matches([module], prefix: prefix))
+        XCTAssertTrue(tracker.matches([module, target], prefix: prefix))
+        let second = LocalPathEngine(identifier: "second", displayName: "Second", libraryRoot: engine.libraryRoot)
+        func runtime(_ engine: any WineEngine, scene: String?, args: [String] = []) -> LaunchRuntime {
+            var settings = ProgramSettings()
+            settings.workload = scene
+            let route = RuntimeRoute.resolve(engine: engine, decision: nil, renderer: .dxvk, api: .d3d11)
+            let snapshot = RuntimeSnapshot(url: url, engine: engine, recipe: nil, route: route, settings: settings,
+                                           bottle: bottle.settingsSnapshot, args: args, frameLimit: nil,
+                                           frameQueue: nil)
+            return LaunchRuntime(engine: engine, renderer: .dxvk, recipe: nil, snapshot: snapshot)
+        }
+        run.observation = RuntimeObservation(processID: 88, differences: nil, scope: nil)
+        run.observation?.graphics = .dxvk
+        var other = run
+        other.id = UUID()
+        other.runtime = runtime(second, scene: nil)
+        run.runtime = runtime(engine, scene: nil)
+        XCTAssertNil(run.comparableFrames(with: other, display: false))
+        run.runtime = runtime(engine, scene: "race")
+        other.runtime = runtime(second, scene: "race", args: ["-low"])
+        XCTAssertNil(run.comparableFrames(with: other, display: false))
+        other.runtime = runtime(second, scene: "race")
+        XCTAssertEqual(run.comparableFrames(with: other, display: false)?.count, 2)
+        other.observation = nil
+        XCTAssertNil(run.comparableFrames(with: other, display: false))
+        other.observation = run.observation
+        other.crashDetected = true
+        XCTAssertNil(run.comparableFrames(with: other, display: false))
     }
 }

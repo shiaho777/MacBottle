@@ -20,6 +20,23 @@ import XCTest
 @testable import MacBottleKit
 
 final class DXVKGameConfTests: XCTestCase {
+    func testMullionP4IsSeparateAndRequiresMatchingCoreAndBridge() throws {
+        let regular = MetalSharpSelection(app: MullionV8.app, backend: "dxmt", mullionMode: .version8)
+        let candidate = MetalSharpSelection(app: MullionV8.p4App, backend: "dxmt", mullionMode: .version8)
+        XCTAssertNotEqual(regular.app, candidate.app)
+        XCTAssertNotEqual(regular.runtimeID, candidate.runtimeID)
+        XCTAssertTrue(candidate.isMullionP4)
+        XCTAssertFalse(regular.isMullionP4)
+        let saved = try JSONEncoder().encode(candidate)
+        XCTAssertEqual(try JSONDecoder().decode(MetalSharpSelection.self, from: saved), candidate)
+        var files = [RuntimeSnapshot.ChunkBuild.fused.receipt: "pair"]
+        XCTAssertThrowsError(try MullionV8.validateP4(files))
+        files[MullionV8.p4Receipt] = "other"
+        XCTAssertThrowsError(try MullionV8.validateP4(files))
+        files[MullionV8.p4Receipt] = "pair"
+        XCTAssertNoThrow(try MullionV8.validateP4(files))
+    }
+
     private var workDir: URL!
     private var confRoot: URL!
     private var exeURL: URL!

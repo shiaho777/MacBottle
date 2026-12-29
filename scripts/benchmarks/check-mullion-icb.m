@@ -300,6 +300,14 @@ int main(int argc, const char **argv) {
       id second = mb_acquire(key, nil);
       id third = mb_acquire(key, nil);
       assert(first && second && third && mb_live_bytes == 3 * bytes);
+      assert(mb_may_track(first) && mb_may_track(second) && mb_may_track(third));
+#ifdef MB_P4
+      id collision = first;
+      do {
+        collision = (id)((uintptr_t)collision + 16);
+      } while (collision == second || collision == third || mb_object_bit(collision) != mb_object_bit(first));
+      assert(mb_may_track(collision) && !mb_reference(collision, false));
+#endif
       mb_reference(first, true);
       [first retain];
       give(first);
@@ -308,6 +316,7 @@ int main(int argc, const char **argv) {
       give(second);
       give(third);
       assert(allocated == bytes && mb_idle_bytes == bytes);
+      assert(mb_may_track(first));
       MBICB mismatch = key;
       mismatch.kind.max_vertex_buffer_binding = 1;
       assert(!mb_take(mismatch));

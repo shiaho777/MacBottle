@@ -25,12 +25,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @AppStorage("hasShownMoveToApplicationsAlert") private var hasShownMoveToApplicationsAlert = false
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        // Test if automatic window tabbing is enabled
-        // as it is disabled when ContentView appears
-        if NSWindow.allowsAutomaticWindowTabbing, let url = urls.first {
-            // Reopen the file after MacBottle has been opened
-            // so that the `onOpenURL` handler is actually called
-            NSWorkspace.shared.open(url)
+        if let url = urls.first {
+            GameOpener.shared.open(url, review: NSEvent.modifierFlags.contains(.option))
         }
     }
 

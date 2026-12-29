@@ -36,14 +36,94 @@ public struct InstalledGame: Codable, Sendable, Equatable, Identifiable, Hashabl
     /// the main executable.
     public let mainExe: String?
     public let installedAt: Date
+    public let installerURL: URL?
+    public fileprivate(set) var sourceFolder: URL?
 
     public var id: String { recipeID }
 
-    public init(recipeID: String, bottleURL: URL, mainExe: String?, installedAt: Date = Date()) {
+    public init(recipeID: String, bottleURL: URL, mainExe: String?, installedAt: Date = Date(),
+                installerURL: URL? = nil, sourceFolder: URL? = nil) {
+        self.installerURL = installerURL
+        self.sourceFolder = sourceFolder
         self.recipeID = recipeID
         self.bottleURL = bottleURL
         self.mainExe = mainExe
         self.installedAt = installedAt
+    }
+}
+
+public extension InstalledGame {
+    var executableURL: URL? {
+        guard let mainExe, !mainExe.isEmpty else { return nil }
+        let path = mainExe.replacingOccurrences(of: "\\", with: "/")
+        if path.lowercased().hasPrefix("c:/") {
+            let drive = bottleURL.appending(path: "drive_c").standardizedFileURL
+            let url = drive.appending(path: String(path.dropFirst(3))).standardizedFileURL
+            return url.path.hasPrefix(drive.path + "/") ? url : nil
+        }
+        guard path.hasPrefix("/") else { return nil }
+        return URL(filePath: path)
+    }
+
+    static func local(entry: GameEntry, bottle: URL, folder: URL?, installing: Bool) -> Self {
+        let path = entry.url.resolvingSymlinksInPath().path
+        let source = installing ? "installer" : "game"
+        let key = ProgramRunLogStore.stableKey(for: bottle.resolvingSymlinksInPath().path + "/" + source + path)
+        return Self(recipeID: "local." + key, bottleURL: bottle,
+                    mainExe: installing ? nil : WinePath.windowsPath(for: entry.url, inBottle: bottle),
+                    installerURL: installing ? entry.url : nil, sourceFolder: folder)
+    }
+
+    func selecting(_ executable: URL) -> Self {
+        Self(recipeID: recipeID, bottleURL: bottleURL,
+             mainExe: WinePath.windowsPath(for: executable, inBottle: bottleURL), installedAt: installedAt,
+             installerURL: installerURL, sourceFolder: sourceFolder)
+    }
+
+    func remembering(_ folder: URL) -> Self {
+        var copy = self
+        copy.sourceFolder = folder
+        return copy
+    }
+
+    func matches(_ file: URL) -> Bool {
+        let path = file.resolvingSymlinksInPath().standardizedFileURL.path
+        return [executableURL, installerURL].compactMap { $0 }.contains {
+            $0.resolvingSymlinksInPath().standardizedFileURL.path == path
+        }
+    }
+}
+
+public extension GameEntry {
+    static func preferred(in entries: [Self], folder: URL?, records: [InstalledGame]) -> Self? {
+        if let folder, let saved = records.first(where: { $0.sourceFolder?.path == folder.path }) {
+            let main = saved.executableURL?.resolvingSymlinksInPath().path
+            return entries.first { $0.url.path == main } ?? entries.first { $0.url.path == saved.installerURL?.path }
+        }
+        let playable = entries.filter { $0.kind == .game || $0.kind == .launcher }
+        if let folder, GameLayout.protectedLauncher(in: folder, entries: playable) { return nil }
+        if entries.count == 1 { return entries.first }
+        if playable.count == 1 { return playable.first }
+        return GameLayout.primary(in: playable, folder: folder)
+    }
+
+    @MainActor
+    func matchingBottles(in bottles: [Bottle], records: [InstalledGame]) -> [Bottle] {
+        let path = url.resolvingSymlinksInPath().path
+        let owners = bottles.filter { bottle in
+            let root = bottle.url.resolvingSymlinksInPath().standardizedFileURL.path
+            return path.hasPrefix(root + "/drive_c/")
+        }
+        if let owner = owners.max(by: { $0.url.path.count < $1.url.path.count }) { return [owner] }
+        let registered = records.filter { $0.matches(url) }.map { $0.bottleURL.resolvingSymlinksInPath().path }
+        let matches = bottles.filter { registered.contains($0.url.resolvingSymlinksInPath().path) }
+        if !matches.isEmpty { return matches }
+        return bottles.filter { bottle in
+            bottle.settings.pins.contains { $0.url?.resolvingSymlinksInPath().path == path }
+                || FileManager.default.fileExists(
+                    atPath: ProgramSettings.settingsURL(for: url, bottle: bottle.url).path
+                )
+        }
     }
 }
 
@@ -89,6 +169,11 @@ public final class InstalledGameRegistry: @unchecked Sendable {
         try withFileLock {
             var games = loadLocked()
             games.removeAll(where: { $0.recipeID == game.recipeID })
+            if let folder = game.sourceFolder {
+                for index in games.indices where games[index].sourceFolder?.path == folder.path {
+                    games[index].sourceFolder = nil
+                }
+            }
             games.append(game)
             try saveLocked(games)
         }

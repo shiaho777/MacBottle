@@ -89,6 +89,7 @@ public struct ProgramSettings: Codable, Sendable, Equatable {
     public var useNativeJava = false
     public var captureWindowsOutput = false
     public var allowEngineDefault = false
+    public var automaticCompatibility = true
     public var engineID: String?
     public var metalSharp: MetalSharpSelection?
     public var recipeID: String?
@@ -109,7 +110,7 @@ public struct ProgramSettings: Codable, Sendable, Equatable {
         case launchMode, launchCommand, nativeJavaHome, engineID, dxvkFrameLimit, useNativeJava, captureWindowsOutput
         case reclaimIdleJavaHeap, cacheJavaStartup, dxvkAsync, dxvkFrameQueueLimit
         case limitJavaGCWorkers, recordJavaGCPauses, allowEngineDefault
-        case learningGoal, learningSince, workload
+        case learningGoal, learningSince, workload, automaticCompatibility
     }
 
     public init(from decoder: Decoder) throws {
@@ -129,6 +130,7 @@ public struct ProgramSettings: Codable, Sendable, Equatable {
         learningSince = try container.decodeIfPresent(Date.self, forKey: .learningSince)
         workload = try container.decodeIfPresent(String.self, forKey: .workload)
         self.allowEngineDefault = try container.decodeIfPresent(Bool.self, forKey: .allowEngineDefault) ?? false
+        automaticCompatibility = try container.decodeIfPresent(Bool.self, forKey: .automaticCompatibility) ?? true
         metalSharp = try container.decodeIfPresent(MetalSharpSelection.self, forKey: .metalSharp)
         self.engineID = try container.decodeIfPresent(String.self, forKey: .engineID)
         self.recipeID = try container.decodeIfPresent(String.self, forKey: .recipeID)

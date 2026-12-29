@@ -762,3 +762,14 @@ private struct ProgramLibraryRow: View {
         .frame(width: 42, height: 42)
     }
 }
+
+extension MullionMode {
+    var title: String {
+        switch self {
+        case .standard: return String(localized: "runtime.icbStandard")
+        case .compat: return String(localized: "runtime.icbCompat")
+        case .pool: return String(localized: "runtime.icbPool")
+        case .version8: return String(localized: "runtime.v8Title")
+        }
+    }
+}

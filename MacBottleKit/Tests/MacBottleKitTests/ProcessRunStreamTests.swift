@@ -92,7 +92,13 @@ final class ProcessRunStreamTests: XCTestCase {
         XCTAssertEqual(stats.maximumMilliseconds, 140)
         XCTAssertEqual(stats.p99Milliseconds, 10)
         XCTAssertEqual(stats.slowFrameCount, 2)
-        XCTAssertLessThan(try Data(contentsOf: url).count, 13_000_000)
+        let log = try Data(contentsOf: url)
+        XCTAssertLessThan(log.count, 13_000_000)
+        let start = try XCTUnwrap(String(bytes: log.prefix(4096), encoding: .utf8))
+        let tail = try XCTUnwrap(String(bytes: log.suffix(252_000), encoding: .utf8))
+        XCTAssertTrue(start.contains("frame time: 140 ms"))
+        XCTAssertTrue(tail.contains("log truncated"))
+        XCTAssertTrue(tail.contains("frame time: 10 ms"))
     }
 
     func testQuietRunWithoutFileHandleStaysSilent() async throws {

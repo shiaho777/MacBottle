@@ -323,8 +323,9 @@ struct ProgramLogsView: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
-                            Text(String(format: String(localized: "runtime.frames %lld %.1f %.1f"),
-                                        stats.sampleCount, stats.p95Milliseconds, stats.onePercentLowFPS))
+                            Text(String(format: String(localized: "runtime.frames %lld %.1f %.1f %.1f"),
+                                        stats.sampleCount, stats.p95Milliseconds, stats.onePercentLowFPS,
+                                        stats.averageFPS))
                                 .font(.caption.monospacedDigit())
                             if let p99 = stats.p99Milliseconds, let slow = stats.slowFrameCount {
                                 Text(String(format: String(localized: "runtime.frameTail %.1f %lld"), p99, slow))
@@ -881,6 +882,7 @@ private struct RuntimeDetails: View {
             if let source = run.choiceSource { Text(source.label).foregroundStyle(.secondary) }
             if let metrics = run.decisionMetrics { PerformanceSummary(metrics: metrics) }
             LearningRecordRow(run: run).id(run.id)
+            if let fault = run.observation?.deviceFailure { Text(verbatim: fault.reason).foregroundStyle(.red) }
             if run.crashDetected == true { Text("compat.crash").foregroundStyle(.red) }
             if run.visualIssue == true { Text("compat.reported") }
             Divider()
@@ -925,6 +927,7 @@ private struct RuntimeDetails: View {
             if let seconds = run.spawnSeconds {
                 LabeledContent("runtime.spawnDelay", value: String(format: "%.0f ms", seconds * 1000))
             }
+            GameStartupDetails(run: run)
             if let caches = run.caches {
                 DisclosureGroup("runtime.caches") {
                     ForEach(caches, id: \.name) { cache in

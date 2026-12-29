@@ -212,3 +212,53 @@ struct KosmicKrispDriver {
         environment["VK_ICD_FILENAMES"] = manifest.path
     }
 }
+
+public struct GraphicsDeviceFailure: Codable, Hashable, Sendable {
+    public let reason: String
+    public let api: DXVersion?
+
+    static func detect(_ text: String) -> Self? {
+        guard text.contains("device") || text.contains("gpu crash") || text.contains("0x887a") else { return nil }
+        guard !text.contains("recovered"), !text.contains("simulat"), !text.contains("test only"),
+              !text.contains("not removed"), !text.contains("not lost") else { return nil }
+        if text.contains("d3d12::error(): device removed") {
+            return Self(reason: "D3D12 device removed", api: .d3d12)
+        }
+        let direct12 = text.contains("d3d12") || text.contains("direct3d 12")
+        let direct11 = text.contains("d3d11") || text.contains("direct3d 11")
+        let api: DXVersion? = direct12 == direct11 ? nil : (direct12 ? .d3d12 : .d3d11)
+        let fatal = text.contains("fatal error") || text.contains("gpu crashed or d3d device removed")
+            || text.contains("exiting due to d3d device being lost")
+        let failed = text.contains("failed") || text.contains("returned error") || text.contains("error:")
+            || text.contains("err:") || text.contains("error result")
+        guard fatal || failed else { return nil }
+        if text.contains("vk_error_device_lost"), fatal || text.contains("present") || text.contains("submit") {
+            return Self(reason: "VK_ERROR_DEVICE_LOST", api: nil)
+        }
+        if !fatal && !text.contains("present") && !text.contains("getdeviceremovedreason")
+            && !text.contains("fence") && !text.contains("executecommandlists") { return nil }
+        for (name, code) in [("HUNG", "0x887a0006"), ("RESET", "0x887a0007"), ("REMOVED", "0x887a0005")] {
+            let reason = "DXGI_ERROR_DEVICE_" + name
+            if text.contains(reason.lowercased()) || text.contains(code) {
+                return Self(reason: reason, api: api)
+            }
+        }
+        if fatal && (text.contains("d3d device removed") || text.contains("d3d device being lost")) {
+            return Self(reason: "D3D device lost", api: api)
+        }
+        return nil
+    }
+}
+
+extension ProgramRunRecord {
+    var requiresDX11Recovery: Bool {
+        guard status == .failed, let exitCode, ![130, 137, 143].contains(exitCode),
+              choiceSource != .manual, excludedFromLearning != true, visualIssue != true,
+              verificationScope == .failed, hasEngineEvidence, runtime?.metalSharp == nil,
+              let route = runtime?.snapshot?.route, route.api == nil || route.api == .d3d12,
+              let observation, observation.stableGameWindow == true,
+              observation.graphics == route.graphics, observation.presentationFailed == true,
+              let failure = observation.deviceFailure else { return false }
+        return failure.api == .d3d12 || (failure.api == nil && route.api == .d3d12)
+    }
+}

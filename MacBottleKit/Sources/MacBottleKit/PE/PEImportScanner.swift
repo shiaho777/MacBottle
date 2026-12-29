@@ -24,6 +24,7 @@ public enum GraphicsAPI: String, Sendable, Hashable, CaseIterable {
     case d3d10
     case d3d9
     case d3d8
+    case ddraw
     case vulkan
     case opengl
     case unknown
@@ -62,12 +63,14 @@ public struct PEImportProfile: Sendable, Hashable {
 
     public var requiredGraphicsAPI: DXVersion? {
         guard graphicsAPIs.count == 1, let api = graphicsAPIs.first,
-              origins[api.rawValue + ".dll"] == .importTable else { return nil }
+              origins.contains(where: {
+                  $0.value == .importTable && PEImportScanner.graphicsDLLMap[$0.key] == api
+              }) else { return nil }
         return DXVersion(rawValue: api.rawValue)
     }
 
     public var primaryGraphicsAPI: GraphicsAPI {
-        let order: [GraphicsAPI] = [.d3d12, .d3d11, .vulkan, .d3d10, .d3d9, .d3d8, .opengl]
+        let order: [GraphicsAPI] = [.d3d12, .d3d11, .vulkan, .d3d10, .d3d9, .d3d8, .ddraw, .opengl]
         for api in order where graphicsAPIs.contains(api) {
             return api
         }
@@ -80,7 +83,7 @@ public struct PEImportProfile: Sendable, Hashable {
 }
 
 public enum PEImportScanner {
-    private static let graphicsDLLMap: [String: GraphicsAPI] = [
+    fileprivate static let graphicsDLLMap: [String: GraphicsAPI] = [
         "d3d12.dll": .d3d12,
         "d3d11.dll": .d3d11,
         "d3d10.dll": .d3d10,
@@ -88,6 +91,7 @@ public enum PEImportScanner {
         "d3d10core.dll": .d3d10,
         "d3d9.dll": .d3d9,
         "d3d8.dll": .d3d8,
+        "ddraw.dll": .ddraw,
         "opengl32.dll": .opengl,
         "vulkan-1.dll": .vulkan
     ]
@@ -166,6 +170,43 @@ public enum PEImportScanner {
         return profile
     }
 
+    static func gameProfile(at url: URL) -> PEImportProfile? {
+        guard let main = scan(url: url) else { return nil }
+        guard url.pathExtension.lowercased() == "exe" else { return main }
+        var origins = main.origins
+        var queue = GameLayout.companions(of: url)
+        var visited = Set<String>()
+        func enqueue(_ names: [String], beside image: URL) {
+            let folder = image.deletingLastPathComponent()
+            for name in names.prefix(max(0, 256 - queue.count)) where name.hasSuffix(".dll")
+                && !name.contains("/") && !name.contains("\\") && !name.contains(":") {
+                queue.append(folder.appending(component: name))
+            }
+        }
+        enqueue(main.importedDLLs, beside: url)
+        var read = 0
+        var index = 0
+        while index < queue.count, read < 16 {
+            let file = queue[index]
+            index += 1
+            guard visited.insert(file.path).inserted, GameLayout.file(file) else { continue }
+            read += 1
+            guard let linked = scan(url: file), linked.architecture == main.architecture else { continue }
+            enqueue(linked.importedDLLs, beside: file)
+            for (dll, origin) in linked.origins {
+                if origins[dll] == nil || origin == .importTable
+                    || (origin == .delayLoad && origins[dll] == .stringFallback) { origins[dll] = origin }
+            }
+        }
+        guard origins != main.origins else { return main }
+        let direct = origins.filter { $0.value == .importTable }.keys.sorted()
+        let delayed = origins.filter { $0.value == .delayLoad }.keys.sorted()
+        var graphics = Set((direct + delayed).compactMap { graphicsDLLMap[$0] })
+        if graphics.isEmpty { graphics = Set(origins.keys.compactMap { graphicsDLLMap[$0] }) }
+        return PEImportProfile(architecture: main.architecture, importedDLLs: direct, delayLoadedDLLs: delayed,
+                               graphicsAPIs: graphics, origins: origins)
+    }
+
     public static func invalidateCache(for url: URL? = nil) {
         cache.withLock { state in
             if let url {
@@ -207,7 +248,7 @@ public enum PEImportScanner {
 
             var fallbackDLLs: [String] = []
             if apis.isEmpty {
-                fallbackDLLs = scanFallbackStrings(mapped: mapped)
+                fallbackDLLs = scanFallbackStrings(mapped: mapped, sections: peFile.sections)
                 for dll in fallbackDLLs {
                     let key = dll.lowercased()
                     if origins[key] == nil {
@@ -343,21 +384,26 @@ public enum PEImportScanner {
         return String(bytes: bytes, encoding: .ascii) ?? String(bytes: bytes, encoding: .utf8)
     }
 
-    private static func scanFallbackStrings(mapped: MappedPEView) -> [String] {
-        let probeLength = min(mapped.count, 4 * 1024 * 1024)
-        guard var probe = mapped.bytes(at: 0, count: probeLength) else { return [] }
+    private static func scanFallbackStrings(mapped: MappedPEView, sections: [PEFile.Section]) -> [String] {
+        let limit = 4 * 1024 * 1024
         let names = Array(graphicsDLLMap.keys)
-        let needles = names.flatMap { [$0.asciiBytes, $0.uppercased().asciiBytes] }
-        let hits = ContiguousArray(probe).firstRanges(of: needles)
-        probe.removeAll(keepingCapacity: false)
-        let matchedNames = Set(hits.map { $0 / 2 })
-        return matchedNames.sorted().map { names[$0] }
-    }
-}
-
-private extension String {
-    var asciiBytes: [UInt8] {
-        Array(utf8)
+        let needles = names.flatMap { name -> [[UInt8]] in
+            let bytes = Array(name.utf8)
+            return [bytes, bytes.flatMap { [$0, 0] }]
+        }
+        func matches(start: Int, end: Int) -> Set<Int> {
+            guard start < end, let probe = mapped.bytes(at: start, count: min(limit, end - start)) else { return [] }
+            return Set(ContiguousArray(probe).firstRanges(of: needles).map { $0 / 2 })
+        }
+        var hits = matches(start: 0, end: mapped.count)
+        if let section = sections.first(where: { $0.name == ".rdata" }) {
+            let offset = Int(section.pointerToRawData)
+            let end = min(mapped.count, offset + Int(section.sizeOfRawData))
+            if end > limit {
+                hits.formUnion(matches(start: max(offset, limit - 32), end: end))
+            }
+        }
+        return hits.sorted().map { names[$0] }
     }
 }
 
@@ -369,16 +415,20 @@ private extension ContiguousArray where Element == UInt8 {
     /// all needles — O(n + total needle length) overall.
     func firstRanges(of needles: [[UInt8]]) -> [Int] {
         guard !needles.isEmpty, !isEmpty else { return [] }
-        let byFirstByte: [UInt8: [Int]] = Dictionary(
-            grouping: needles.indices,
-            by: { needles[$0][0] }
-        )
-        var hits: [Int] = []
+        var byFirstByte = [[Int]](repeating: [], count: 256)
+        for index in needles.indices where !needles[index].isEmpty {
+            byFirstByte[Int(needles[index][0])].append(index)
+        }
+        func folded(_ byte: UInt8) -> UInt8 {
+            byte >= 65 && byte <= 90 ? byte + 32 : byte
+        }
+        var hits = Set<Int>()
         var cursor = 0
         let lastStart = count - 1
         while cursor <= lastStart {
-            let byte = self[cursor]
-            guard let candidates = byFirstByte[byte] else {
+            let byte = folded(self[cursor])
+            let candidates = byFirstByte[Int(byte)]
+            guard !candidates.isEmpty else {
                 cursor += 1
                 continue
             }
@@ -386,17 +436,157 @@ private extension ContiguousArray where Element == UInt8 {
                 let needle = needles[needleIndex]
                 if cursor + needle.count > count { continue }
                 var probe = 1
-                while probe < needle.count, self[cursor + probe] == needle[probe] {
+                while probe < needle.count, folded(self[cursor + probe]) == needle[probe] {
                     probe += 1
                 }
                 if probe == needle.count {
-                    hits.append(needleIndex)
+                    hits.insert(needleIndex)
                     cursor += needle.count - 1
                     break
                 }
             }
             cursor += 1
         }
-        return hits
+        return Array(hits)
+    }
+}
+
+struct GameDependency: Hashable, Sendable {
+    let verb: String
+    let file: String
+
+    static func library(_ filename: String, architecture: Architecture) -> Self? {
+        let dll = filename.lowercased()
+        guard dll.hasSuffix(".dll"), architecture == .x32 || architecture == .x64 else { return nil }
+        let name = String(dll.dropLast(4))
+        let verb: String
+        switch name {
+        case "vcruntime140", "vcruntime140_1", "msvcp140", "msvcp140_1", "msvcp140_2",
+             "msvcp140_atomic_wait", "msvcp140_codecvt_ids", "concrt140", "vccorlib140",
+             "mfc140", "mfc140u", "vcomp140", "vcamp140":
+            verb = "vcrun2022"
+        case "atl120", "msvcr120", "msvcp120", "mfc120", "mfc120u", "vcomp120": verb = "vcrun2013"
+        case "atl110", "msvcr110", "msvcp110", "mfc110", "mfc110u", "vcomp110": verb = "vcrun2012"
+        case "atl100", "msvcr100", "msvcp100", "mfc100", "mfc100u", "vcomp100": verb = "vcrun2010"
+        case "atl90", "msvcr90", "msvcp90", "msvcm90", "mfc90", "mfc90u", "vcomp90": verb = "vcrun2008"
+        case "atl80", "msvcr80", "msvcp80", "msvcm80", "mfc80", "mfc80u", "vcomp": verb = "vcrun2005"
+        case "d3dcompiler_42", "d3dcompiler_43", "d3dcompiler_46", "d3dcompiler_47",
+             "d3dx10_43", "d3dx11_42", "d3dx11_43": verb = name
+        case "xinput1_1", "xinput1_2", "xinput1_3", "xinput9_1_0": verb = "xinput"
+        case "openal32": verb = "openal"
+        default:
+            if (24...43).contains(where: { name == "d3dx9_\($0)" }) {
+                verb = name
+            } else if architecture == .x32 && name.range(
+                of: #"^(xaudio2_[0-7]|x3daudio1_[0-7]|xapofx1_[1-5]|xactengine2_([0-9]|10)|xactengine3_[0-7])$"#,
+                options: .regularExpression
+            ) != nil {
+                verb = "xact"
+            } else {
+                return nil
+            }
+        }
+        return Self(verb: verb, file: dll)
+    }
+
+    private struct Framework: Decodable {
+        let name: String
+        let version: String
+    }
+
+    private struct Options: Decodable {
+        var framework: Framework?
+        var frameworks: [Framework]?
+    }
+
+    private struct Config: Decodable {
+        let runtimeOptions: Options
+    }
+
+    static func dotNet(for executable: URL) -> [Self] {
+        let url = executable.deletingPathExtension().appendingPathExtension("runtimeconfig.json")
+        guard let attrs = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+              attrs.isRegularFile == true, attrs.isSymbolicLink == false, let size = attrs.fileSize, size <= 65536,
+              let data = try? Data(contentsOf: url),
+              let options = try? JSONDecoder().decode(Config.self, from: data).runtimeOptions else { return [] }
+        let frameworks = options.frameworks ?? [options.framework].compactMap { $0 }
+        var result = [Self]()
+        for framework in frameworks.prefix(4) {
+            guard let major = Int(framework.version.prefix { $0.isNumber }), (6...10).contains(major),
+                  framework.version.hasPrefix("\(major).0."),
+                  ["Microsoft.NETCore.App", "Microsoft.WindowsDesktop.App"].contains(framework.name) else { continue }
+            let desktop = framework.name == "Microsoft.WindowsDesktop.App"
+            let verb = (desktop ? "dotnetdesktop" : "dotnet") + String(major)
+            result.append(Self(verb: verb, file: framework.name + "/" + String(major)))
+        }
+        return result.filter { item in
+            !result.contains { $0.verb == item.verb.replacingOccurrences(of: "dotnet", with: "dotnetdesktop") }
+        }
+    }
+
+    func covered(by verbs: Set<String>) -> Bool {
+        if verbs.contains(verb) { return true }
+        if verb == "vcrun2022" {
+            return !verbs.isDisjoint(with: ["vcrun2015", "vcrun2017", "vcrun2019", "vcrun2026"])
+        }
+        return (verb.hasPrefix("d3dx9_") && verbs.contains("d3dx9"))
+            || (verb == "d3dx10_43" && verbs.contains("d3dx10"))
+    }
+
+    func present(for game: URL, prefix: URL, architecture: Architecture) -> Bool {
+        let manager = FileManager.default
+        let directory = game.deletingLastPathComponent()
+        let drive = prefix.appending(path: "drive_c")
+        if verb.hasPrefix("dotnet") {
+            if PEFile.dllArchitecture(at: directory.appending(path: "coreclr.dll")) == architecture { return true }
+            let programs = architecture == .x32 ? "Program Files (x86)" : "Program Files"
+            let framework = drive.appending(path: programs + "/dotnet/shared/" + file)
+            let parent = framework.deletingLastPathComponent()
+            let versions = (try? manager.contentsOfDirectory(atPath: parent.path)) ?? []
+            return versions.contains {
+                $0.hasPrefix(framework.lastPathComponent + ".0.") &&
+                    manager.fileExists(atPath: parent.appending(path: $0 + "/" +
+                        parent.lastPathComponent + ".deps.json").path)
+            }
+        }
+        let windows = drive.appending(path: "windows")
+        let wow64 = windows.appending(path: "syswow64")
+        let system = architecture == .x32 && manager.fileExists(atPath: wow64.path)
+            ? wow64 : windows.appending(path: "system32")
+        func matches(_ folder: URL) -> Bool {
+            PEFile.dllArchitecture(at: folder.appending(component: file)) == architecture
+        }
+        if matches(directory) || matches(system) { return true }
+        if case .unreal(let payload) = GameLayout.detect(game), payload != game,
+           matches(payload.deletingLastPathComponent()) { return true }
+        guard verb == "vcrun2005" || verb == "vcrun2008" else { return false }
+        let sideBySide = windows.appending(path: "winsxs")
+        let arch = architecture == .x32 ? "x86" : "amd64"
+        let library = arch + (verb == "vcrun2005" ? "_microsoft.vc80." : "_microsoft.vc90.")
+        let assemblies = (try? manager.contentsOfDirectory(atPath: sideBySide.path)) ?? []
+        return assemblies.contains {
+            $0.lowercased().hasPrefix(library) && matches(sideBySide.appending(component: $0))
+        }
+    }
+}
+
+struct GameRequirements: Sendable {
+    let executable: URL
+    let architecture: Architecture
+    let dependencies: [GameDependency]
+
+    init(executable: URL, profile: PEImportProfile) {
+        self.executable = executable
+        let cpu = profile.architecture
+        architecture = cpu
+        let libraries = profile.importedDLLs.compactMap { GameDependency.library($0, architecture: cpu) }
+        dependencies = libraries + GameDependency.dotNet(for: executable)
+    }
+
+    func missing(in prefix: URL, excluding verbs: [String]) -> [GameDependency] {
+        let covered = Set(verbs)
+        return dependencies.filter {
+            !$0.covered(by: covered) && !$0.present(for: executable, prefix: prefix, architecture: architecture)
+        }
     }
 }

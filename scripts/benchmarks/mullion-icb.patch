@@ -325,7 +325,7 @@
 +          mb_retire(state->icb_pins, true);
          return STATUS_SUCCESS;
        }
-@@ -6768,8 +6901,15 @@
+@@ -6768,8 +6901,22 @@
        state->feedback.status = WMTCommandBufferStatusError;
        state->finished = true;
 +      if (state->icb_used)
@@ -336,7 +336,14 @@
      [options addFeedbackHandler:^(id<MTL4CommitFeedback> feedback) {
 +      if (state->icb_used)
 +        mb_retire(state->icb_pins, feedback.error != nil);
++#ifdef MB_P4
++      if (!mb_trace_gpu) {
++        if (mb_chunks && atomic_load_explicit(&mb_has_buffers, memory_order_relaxed))
++          mb_feedback(state->device, 0, 0, false, state->icb_used, true);
++      } else
++#else
 +      if (mb_trace_gpu || mb_chunks)
++#endif
 +        mb_feedback(state->device, feedback.GPUStartTime, feedback.GPUEndTime, feedback.error != nil,
 +                    state->icb_used, true);
        @synchronized(state) {

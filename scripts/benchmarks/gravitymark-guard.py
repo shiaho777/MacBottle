@@ -95,6 +95,17 @@ def preflight(check=guard):
 def stop(process, app, prefix, env):
     if process.poll() is None:
         try:
+            children = subprocess.run(["/usr/bin/pgrep", "-P", str(process.pid), "."],
+                                      capture_output=True, text=True, timeout=2, check=False)
+            for value in children.stdout.splitlines():
+                if not value.isdecimal() or process.poll() is not None:
+                    continue
+                child = int(value)
+                if child > 1 and os.getpgid(child) == child:
+                    os.kill(child, signal.SIGTERM)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        try:
             os.killpg(process.pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
@@ -122,7 +133,7 @@ def probe_guard(current, initial=None):
         raise RuntimeError("Probe stopped for swap or compressor growth")
 
 
-def capture(args, env, folder, app, trial, probe=False, light=False):
+def capture(args, env, folder, app, trial, probe=False, light=False, footprint_limit=None, inspect_output=None):
     check = light_guard if light else guard
     if probe:
         first = sample()
@@ -132,6 +143,8 @@ def capture(args, env, folder, app, trial, probe=False, light=False):
             current = sample()
             probe_guard(current)
             probe_guard(current, first)
+            if footprint_limit is not None and current["compressorMiB"] > first["compressorMiB"] + 384:
+                raise RuntimeError("Compressor growth before game launch")
     else:
         first = preflight(check)
     start = time.monotonic()
@@ -148,6 +161,8 @@ def capture(args, env, folder, app, trial, probe=False, light=False):
                 series.write(json.dumps(current) + "\n")
                 series.flush()
                 (probe_guard if probe else check)(current, first)
+                if footprint_limit is not None and shutil.disk_usage(folder).free < GIB:
+                    raise RuntimeError("Insufficient disk space during game replay")
                 if probe and current["compressorMiB"] > first["compressorMiB"] + 384:
                     growth_start = growth_start or time.monotonic()
                     if time.monotonic() - growth_start >= 3 or current["estimatedAvailableMiB"] < 4096:
@@ -155,6 +170,12 @@ def capture(args, env, folder, app, trial, probe=False, light=False):
                 else:
                     growth_start = None
                 pending = pending[-256:] + stream.read()
+                if inspect_output is not None:
+                    inspect_output(pending)
+                if footprint_limit is not None and (
+                        stream.tell() > 32 * (1 << 20)
+                        or any(int(n) > footprint_limit for n in re.findall(rb"(?:footprint|peakFootprint)=(\d+)", pending))):
+                    raise RuntimeError("Probe exceeded process footprint or log limit")
                 if light and any(int(n) > 5 * GIB for n in re.findall(rb"(?:footprint|peakFootprint)=(\d+)", pending)):
                     raise RuntimeError("20k scene exceeded 5 GiB process footprint")
                 if time.monotonic() - start > (100 if probe else 330) or any(msg in pending.lower() for msg in FAILURES):
@@ -220,9 +241,9 @@ def probes(cli, app, tests, root, resources=False):
         print(name, json.dumps(stats), flush=True)
 
 
-def runtime_evidence(trial, folder, text, backend, api):
+def runtime_evidence(trial, folder, text, backend, api, observed=None):
     route = json.loads((trial / "route.json").read_text())
-    observation = json.loads((trial / "observation.json").read_text())
+    observation = observed if observed is not None else json.loads((trial / "observation.json").read_text())
     expected = "DXMT" if backend == "mach9-dxmt" else "Mullion"
     required = {"d3d11.dll" if api == "d3d11" else "d3d12core.dll"}
     required.add("compatdb.so" if backend in ("mach9-dxmt", "mach9-mullion") else "winemetal.so")
@@ -234,8 +255,8 @@ def runtime_evidence(trial, folder, text, backend, api):
     hashes = re.findall(r"^MacBottle trial components=([a-f0-9]{64})$", text, re.M)
     if len(hashes) != 1:
         raise RuntimeError("Missing or ambiguous component fingerprint")
-    for filename in ("observation.json", "route.json"):
-        shutil.copyfile(trial / filename, folder / filename)
+    shutil.copyfile(trial / "route.json", folder / "route.json")
+    (folder / "observation.json").write_text(json.dumps(observation, indent=2))
     return dict(backend=expected, components=hashes[0], pid=observation["sampledPID"])
 
 

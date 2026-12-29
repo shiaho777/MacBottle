@@ -28,6 +28,33 @@ static _Atomic bool mb_has_buffers;
 static _Atomic int mb_pressure;
 static _Atomic uint64_t mb_next_check;
 
+#ifdef MB_P4
+static _Atomic uint64_t mb_candidates;
+
+static inline uint64_t mb_object_bit(id object) {
+  return 1ull << (((uintptr_t)object * 0x9e3779b97f4a7c15ull) >> 58);
+}
+#endif
+
+static void mb_publish_pool(void) {
+#ifdef MB_P4
+  uint64_t bits = 0;
+  for (size_t i = 0; i < MBSlotCount; ++i)
+    if (mb_icbs[i].buffer)
+      bits |= mb_object_bit(mb_icbs[i].buffer);
+  atomic_store_explicit(&mb_candidates, bits, memory_order_release);
+#endif
+  atomic_store_explicit(&mb_has_buffers, mb_live_bytes != 0, memory_order_release);
+}
+
+static inline bool mb_may_track(id object) {
+#ifdef MB_P4
+  return (atomic_load_explicit(&mb_candidates, memory_order_acquire) & mb_object_bit(object)) != 0;
+#else
+  return atomic_load_explicit(&mb_has_buffers, memory_order_acquire);
+#endif
+}
+
 __attribute__((constructor)) static void mb_enable_pool(void) {
   const char *flag = getenv("MACBOTTLE_MULLION_ICB_POOL");
   const char *icb = getenv("MACBOTTLE_MULLION_ICB");
@@ -106,7 +133,7 @@ static void API_AVAILABLE(macos(26.0)) mb_wait(id<MTL4CommandQueue> queue, MBPin
 }
 
 static MBPinResult mb_pin(id obj, id queue, MBPin *pins) {
-  if (!mb_chunks || !obj || !atomic_load_explicit(&mb_has_buffers, memory_order_acquire))
+  if (!mb_chunks || !obj || !mb_may_track(obj))
     return MBUnmanaged;
   MBPinResult result = MBUnmanaged;
   uint64_t peak = 0;
@@ -145,7 +172,7 @@ static MBPinResult mb_pin(id obj, id queue, MBPin *pins) {
 }
 
 static bool mb_reference(id obj, bool take) {
-  if (!mb_pool || !obj || !atomic_load_explicit(&mb_has_buffers, memory_order_acquire))
+  if (!mb_pool || !obj || !mb_may_track(obj))
     return false;
   bool kept = false;
   uint64_t peak = 0;
@@ -176,8 +203,7 @@ static bool mb_reference(id obj, bool take) {
       } else {
         mb_live_bytes -= slot->bytes;
         *slot = (MBICB){0};
-        if (!mb_live_bytes)
-          atomic_store(&mb_has_buffers, false);
+        mb_publish_pool();
       }
     }
     break;
@@ -248,8 +274,8 @@ static void mb_reclaim(uint64_t budget, uint64_t now, uint64_t deficit, bool nee
     dropped[count++] = oldest->buffer;
     *oldest = (MBICB){0};
   }
-  if (!mb_live_bytes)
-    atomic_store(&mb_has_buffers, false);
+  if (count)
+    mb_publish_pool();
   os_unfair_lock_unlock(&mb_lock);
   for (unsigned i = 0; i < count; i++)
     [dropped[i] release];
@@ -414,7 +440,7 @@ static id<MTLIndirectCommandBuffer> mb_acquire(MBICB key, MTLIndirectCommandBuff
               (!mb_chunks || key.bytes <= mb_chunk_room(mb_physical, mb_live_bytes))) {
             mb_icbs[i] = key;
             mb_live_bytes += key.bytes;
-            atomic_store(&mb_has_buffers, true);
+            mb_publish_pool();
             result = key.buffer;
             break;
           }

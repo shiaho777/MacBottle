@@ -100,6 +100,26 @@ public enum WineRegistryFile {
         return Int(String(body[valueRange]), radix: 16)
     }
 
+    public static func installGameFonts(bottle: Bottle, substitutions: [(String, String)]) throws {
+        guard !BottleForceStop.inUse(bottle) else { throw POSIXError(.EBUSY) }
+        _ = try mutate(bottle: bottle) { text in
+            let fonts = #"Software\\Wine\\Fonts"#
+            let fontName = "WenQuanYi Micro Hei"
+            var changed = upsert(in: &text, keyPath: fonts, name: fontName,
+                                 line: "\"\(fontName)\"=\"wqy-microhei.ttc\"")
+            for (windows, replacement) in substitutions {
+                let name = windows.utf16.map { code in
+                    code >= 128 ? String(format: "\\x%04x", code) : String(decoding: [code], as: UTF16.self)
+                }.joined()
+                let line = "\"\(name)\"=\"\(escapeString(replacement))\""
+                if upsert(in: &text, keyPath: fonts + #"\\Replacements"#, name: name, line: line) {
+                    changed = true
+                }
+            }
+            return changed
+        }
+    }
+
     private static func mutate(bottle: Bottle, _ body: (inout String) -> Bool) throws -> Bool {
         let url = userRegistryURL(for: bottle)
         var text = try String(contentsOf: url, encoding: .utf8)

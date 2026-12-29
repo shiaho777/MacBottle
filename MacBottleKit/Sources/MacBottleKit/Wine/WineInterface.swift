@@ -218,19 +218,24 @@ extension Wine {
         executableURL: URL? = nil,
         engine: (any WineEngine)? = nil,
         useBottleDXVK: Bool = true,
+        renderer: RecipeRenderer? = nil,
         moltenVK: MoltenVKConfiguration? = nil
     ) -> [String: String] {
         var result = baseHostEnvironment(engine: engine)
         result["WINEPREFIX"] = bottle.url.path
         result["WINEDEBUG"] = "-all"
         result["GST_DEBUG"] = "0"
-        let dxvkAvailable = useBottleDXVK && (engine?.supportsDXVK ?? true)
-        bottle.settingsSnapshot.environmentVariables(wineEnv: &result, dxvkAvailable: dxvkAvailable)
+        var settings = bottle.settingsSnapshot
+        let dxvkAvailable = renderer.map { $0 == .dxvk } ?? (useBottleDXVK && (engine?.supportsDXVK ?? true))
+        if renderer == .dxvk { settings.dxvk = true }
+        settings.environmentVariables(wineEnv: &result, dxvkAvailable: dxvkAvailable)
         let profile = RuntimeLaunchOptimizer.profile(forExecutableAt: executableURL)
         result = RuntimeLaunchOptimizer.environment(
             profile: profile,
-            bottleDXVKEnabled: bottle.settingsSnapshot.dxvk && dxvkAvailable,
-            base: result
+            bottleDXVKEnabled: settings.dxvk && dxvkAvailable,
+            base: result,
+            d3dMetalStatus: renderer == .d3dmetal ? engine.map { D3DMetalCapability.probe(libraryRoot: $0.libraryRoot) }
+                : nil, renderer: renderer
         )
         if !environment.isEmpty {
             result.merge(environment, uniquingKeysWith: { $1 })

@@ -1,8 +1,8 @@
 set -eu
 case "$#:${4:-}" in
-  3:|4:--chunks|4:--chunks-paced|4:--chunks-control|4:--chunks-buffers|4:--chunks-stages) ;;
+  3:|4:--chunks|4:--chunks-uploads|4:--chunks-tuned|4:--chunks-sync|4:--chunks-baseline|4:--chunks-paced|4:--chunks-control|4:--chunks-buffers|4:--chunks-stages) ;;
   *)
-    echo "Usage: bash $0 MetalSharp-Wine.app mullion-source new-output-directory [--chunks|--chunks-paced|--chunks-control|--chunks-buffers|--chunks-stages]" >&2
+    echo "Usage: bash $0 MetalSharp-Wine.app mullion-source new-output-directory [--chunks|--chunks-uploads|--chunks-tuned|--chunks-sync|--chunks-baseline|--chunks-paced|--chunks-control|--chunks-buffers|--chunks-stages]" >&2
     exit 2
     ;;
 esac
@@ -46,6 +46,42 @@ HASHES
     patch -s -F0 -p1 < "$here/mullion-pacing.patch"
   fi
   patch -s -F0 -p1 < "$here/mullion-chunks.patch"
+  if [ "$4" = --chunks ] || [ "$4" = --chunks-uploads ] || [ "$4" = --chunks-tuned ] || [ "$4" = --chunks-sync ]; then
+    shasum -a 256 -c <<'HASHES'
+32531800b14908a793b09e20a21689790616483545f93abe7336a2c4f2a83c64  src/d3d12/d3d12_pipeline_graphics.cpp
+HASHES
+    cp "$here/mullion-shader-cache.hpp" "$here/mullion-p4.hpp" src/d3d12/
+    patch -s -F0 -p1 < "$here/mullion-p4.patch"
+  fi
+  if [ "$4" = --chunks-uploads ] || [ "$4" = --chunks-tuned ] || [ "$4" = --chunks-sync ]; then
+    shasum -a 256 -c <<'HASHES'
+072459750636508f033387da1e5cd580318ec704730e9d8921e339d7213f699b  src/mullion/mullion_allocation.hpp
+f2e02e27333ddf13b3c79f5e7343380403ca8e54aae65cd9ff45b04d3c0acb2b  src/mullion/mullion_buffer.hpp
+5f9b27458efa121436d704823ab0a1b6891e31f184fe191ffaad7423bdf70e77  src/d3d12/d3d12_buffer.cpp
+64952cb93e48ff974230866f23cec758417ea8dc373bf06b1fd472c24b1fdf8d  src/d3d12/d3d12_device.hpp
+42ce6f648b4947771636781ff8fd43bc30e7ff758fe29f09edbcbd1e0b204d52  src/d3d12/d3d12_texture.cpp
+HASHES
+    cp "$here/mullion-upload-pool.hpp" src/d3d12/
+    patch -s -F0 -p1 < "$here/mullion-uploads.patch"
+    if [ "$4" = --chunks-tuned ] || [ "$4" = --chunks-sync ]; then
+      shasum -a 256 -c <<'HASHES'
+8b6e44ac1db6cefb86e51996e0ad119fff43f148163b542cc05b3e40c265bcef  src/d3d12/d3d12_device.cpp
+6421311a19e65dcdbe6b90aa1e0edaa5361ca3272f47284cd701d80b8130f52a  src/d3d12/d3d12_device.hpp
+97be69a646a76976bc7724f18c3bfe60596cfd7b0f47b90ab04689048de14020  src/d3d12/d3d12_pipeline_graphics.cpp
+4bccc711ac1714ec9f956aa1e26651cb32ce9b501522ce3a7d290904b2b1d29b  src/d3d12/d3d12_buffer.cpp
+cdcbdaa3865422576eb0d45e3524247f0bc433b63a372bf762abc7ef0437da65  src/d3d12/d3d12_texture.cpp
+HASHES
+      cp "$here/mullion-recent-shaders.hpp" src/d3d12/
+      patch -s -F0 -p1 < "$here/mullion-tuned.patch"
+      if [ "$4" = --chunks-sync ]; then
+        shasum -a 256 -c <<'HASHES'
+2255c6fa46c9f3336cf8ba7b2a5e8924b7fca56e36776299a68cf8a2afba4c2a  src/d3d12/d3d12_command_queue.cpp
+391ff34630c6f5247321cecf47afc7db6625ecbe5a7cbf3824bd1d3acd13d5c6  src/d3d12/d3d12_queue_watch.hpp
+HASHES
+        patch -s -F0 -p1 < "$here/mullion-sync.patch"
+      fi
+    fi
+  fi
   if [ "$4" = --chunks-stages ]; then
     patch -s -F0 -p1 < "$here/mullion-indices.patch"
   fi
@@ -64,6 +100,12 @@ llvm-readobj --file-headers d3d12core.dll | grep 'Format: COFF-ARM64X'
 shasum -a 256 d3d12core.dll > allocator.sha256
 if [ "$#" = 4 ]; then
   cp allocator.sha256 chunks-v8.sha256
+  if [ "$4" = --chunks ] || [ "$4" = --chunks-uploads ] || [ "$4" = --chunks-tuned ] || [ "$4" = --chunks-sync ]; then
+    cp allocator.sha256 p4.sha256
+    if [ "$4" = --chunks-uploads ] || [ "$4" = --chunks-tuned ] || [ "$4" = --chunks-sync ]; then cp allocator.sha256 uploads.sha256; fi
+    if [ "$4" = --chunks-tuned ] || [ "$4" = --chunks-sync ]; then cp allocator.sha256 tuned.sha256; fi
+    if [ "$4" = --chunks-sync ]; then cp allocator.sha256 sync.sha256; fi
+  fi
   if [ "$4" = --chunks-paced ]; then
     cp allocator.sha256 pacing.sha256
   fi

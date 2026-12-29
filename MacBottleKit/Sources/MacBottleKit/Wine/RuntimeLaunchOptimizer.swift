@@ -128,10 +128,11 @@ public enum RuntimeLaunchOptimizer {
         profile: RuntimeProfile,
         bottleDXVKEnabled: Bool,
         base: [String: String],
-        d3dMetalStatus: D3DMetalStatus? = nil
+        d3dMetalStatus: D3DMetalStatus? = nil,
+        renderer: RecipeRenderer? = nil
     ) -> [String: String] {
         var env = base
-        let useDXVK = effectiveDXVKEnabled(
+        let useDXVK = renderer.map { $0 == .dxvk } ?? effectiveDXVKEnabled(
             profile: profile,
             bottleDXVKEnabled: bottleDXVKEnabled
         )
@@ -139,13 +140,14 @@ public enum RuntimeLaunchOptimizer {
 
         switch profile {
         case .classic32:
-            applyClassic32(&env)
+            applyClassic32(&env, useDXVK: useDXVK)
         case .installer:
             applyInstaller(&env)
         case .generic, .modern64:
             break
         }
 
+        guard renderer == nil || renderer == .d3dmetal else { return env }
         let status = d3dMetalStatus ?? D3DMetalCapability.probe()
         let d3dm = D3DMetalCapability.environmentContributions(
             status: status,
@@ -162,7 +164,8 @@ public enum RuntimeLaunchOptimizer {
     public static func startArguments(
         profile: RuntimeProfile,
         executable: URL,
-        extraArgs: [String]
+        extraArgs: [String],
+        inheritConsole: Bool = false
     ) -> [String] {
         var args = ["start"]
         switch profile {
@@ -171,6 +174,7 @@ public enum RuntimeLaunchOptimizer {
         case .classic32, .installer:
             args.append("/wait")
         }
+        if inheritConsole { args.append("/b") }
         args.append(contentsOf: ["/unix", executable.path(percentEncoded: false)])
         args.append(contentsOf: extraArgs)
         return args
@@ -226,16 +230,17 @@ public enum RuntimeLaunchOptimizer {
             if !ProgramRunLogStore.verboseWineDebugEnabled {
                 env["MVK_CONFIG_LOG_LEVEL"] = env["MVK_CONFIG_LOG_LEVEL"] ?? "2"
             }
-            env["DXVK_LOG_LEVEL"] = env["DXVK_LOG_LEVEL"] ?? "none"
+            env["DXVK_LOG_LEVEL"] = env["DXVK_LOG_LEVEL"] ?? "error"
             env["DXVK_LOG_PATH"] = env["DXVK_LOG_PATH"] ?? "none"
             env["DXVK_STATE_CACHE"] = env["DXVK_STATE_CACHE"] ?? "1"
             env["DXVK_HUD"] = env["DXVK_HUD"] ?? ""
         }
     }
 
-    private static func applyClassic32(_ env: inout [String: String]) {
+    private static func applyClassic32(_ env: inout [String: String], useDXVK: Bool) {
         env.removeValue(forKey: "ROSETTA_ADVERTISE_AVX")
         env["WINE_DISABLE_KERNEL_WRITEWATCH"] = env["WINE_DISABLE_KERNEL_WRITEWATCH"] ?? "1"
+        guard !useDXVK else { return }
         env.removeValue(forKey: "DXVK_ASYNC")
         env.removeValue(forKey: "DXVK_LOG_LEVEL")
         env.removeValue(forKey: "DXVK_LOG_PATH")

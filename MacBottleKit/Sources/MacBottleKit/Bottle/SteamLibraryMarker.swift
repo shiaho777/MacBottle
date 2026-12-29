@@ -186,7 +186,7 @@ public struct SteamLaunch: Sendable {
             process.currentDirectoryURL = client.deletingLastPathComponent()
             var environment = Wine.constructWineEnvironment(
                 for: bottle, environment: context.resolvedEnvironment, executableURL: game,
-                engine: context.launchEngine, useBottleDXVK: context.runtime.renderer == .dxvk,
+                engine: context.launchEngine, useBottleDXVK: false, renderer: context.runtime.renderer,
                 moltenVK: context.moltenVK
             )
             let rule = try DXVKGameConf.scopeSteam(game: game, prefix: bottle.url, runtime: context.runtime,

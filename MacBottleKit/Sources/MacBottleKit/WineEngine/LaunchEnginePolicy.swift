@@ -55,16 +55,29 @@ public enum LaunchEnginePolicy {
     }
 
     static func graphicsAPI(profile: PEImportProfile?, recipe: Recipe?, arguments: [String]) -> DXVersion? {
-        if let profile, profile.graphicsAPIs.contains(.d3d11), profile.graphicsAPIs.contains(.d3d12) {
-            for argument in arguments.reversed() {
-                switch argument.lowercased() {
-                case "-dx11", "-d3d11", "-force-d3d11": return .d3d11
-                case "-dx12", "-d3d12", "-force-d3d12": return .d3d12
-                default: continue
-                }
+        for argument in arguments.reversed() {
+            switch argument.lowercased() {
+            case "-dx9", "-d3d9", "-force-d3d9": return .d3d9
+            case "-dx10", "-d3d10": return .d3d10
+            case "-dx11", "-d3d11", "-force-d3d11": return .d3d11
+            case "-dx12", "-d3d12", "-force-d3d12": return .d3d12
+            case "-vulkan", "-force-vulkan": return .vulkan
+            case "-opengl", "-force-glcore": return .opengl
+            default: continue
             }
         }
         return recipe?.dxVersion ?? profile?.requiredGraphicsAPI
+    }
+
+    static func preferredRenderer(api: DXVersion?, profile: PEImportProfile?) -> RecipeRenderer? {
+        switch api {
+        case .d3d11, .d3d12: return .d3dmetal
+        case .vulkan: return .moltenvk
+        case .d3d9: return profile?.architecture == .x32 ? .wined3d : .dxvk
+        case .d3d10: return .dxvk
+        case .opengl: return .wined3d
+        case nil: return profile?.preferredRenderer
+        }
     }
 
     public static func decide(
@@ -74,7 +87,7 @@ public enum LaunchEnginePolicy {
         bottleEngineID: String? = nil,
         arguments: [String] = []
     ) -> Decision {
-        let profile = PEImportScanner.scan(url: executable)
+        let profile = PEImportScanner.gameProfile(at: executable)
         let api = recipe?.api(for: executable, profile: profile, arguments: arguments)
             ?? graphicsAPI(profile: profile, recipe: nil, arguments: arguments)
         let generic = recipe?.entries(for: executable, cpu: profile?.architecture).first {
@@ -89,7 +102,7 @@ public enum LaunchEnginePolicy {
             return result(pinned, "bottle.engine=\(pinned)", pinned: true)
         }
         let modern = WineEngineCatalog.modernIdentifier
-        let renderer = requested ?? profile?.preferredRenderer
+        let renderer = requested ?? preferredRenderer(api: api, profile: profile)
         if recipe == nil, profile?.architecture == .x32 { return result(modern, "classic32") }
         if renderer == .d3dmetal, profile?.architecture.isARM != true, profile?.architecture != .x32,
            canUseD3DMetalEngine(api: api) || (recipe == nil && !WineEngineCatalog.d3dMetalEngine().isInstalled()
@@ -205,7 +218,7 @@ public enum LaunchEnginePolicy {
                 NSLocalizedDescriptionKey: String(format: String(localized: "runtime.changed %@"), replay.buildID)
             ])
         }
-        let profile = PEImportScanner.scan(url: program)
+        let profile = PEImportScanner.gameProfile(at: program)
         let api = replay?.snapshot?.route.api ?? recipe?.api(for: program, profile: profile, arguments: arguments)
             ?? graphicsAPI(profile: profile, recipe: nil, arguments: arguments)
         var decision = Decision(engineID: id, reason: "Program selection", importProfile: profile,
@@ -368,7 +381,13 @@ extension LaunchRuntime {
     ) -> RecipeRenderer? {
         guard architecture?.isARM != true else { return nil }
         let metal = architecture != .x32 && engine.supportsMetal(api)
-        var useDXVK: Bool { engine.supportsDXVK(for: architecture) }
+        var useDXVK: Bool {
+            guard engine.supportsDXVK(for: architecture) else { return false }
+            guard api == .d3d9 || api == .d3d10 else { return true }
+            let folder = architecture == .x32 ? "x32" : "x64"
+            let dll = api == .d3d9 ? "d3d9.dll" : "d3d10core.dll"
+            return RendererDeployment.validDLL(at: engine.dxvkFolder.appending(path: folder + "/" + dll), arch: folder)
+        }
         if api == .d3d12 {
             guard architecture != .x32 else { return nil }
             if requested == .vkd3d { return engine.supportsVKD3D ? .vkd3d : (metal ? .d3dmetal : nil) }
@@ -457,7 +476,9 @@ struct CompatibilityPlanner {
         for run in history.sorted(by: { $0.startedAt > $1.startedAt }) {
             guard run.status != .running, let runtime = run.runtime,
                   runtime.metalSharp == nil,
-                  let snapshot = runtime.snapshot, snapshot.route.api == decision.graphicsAPI,
+                  let snapshot = runtime.snapshot,
+                  snapshot.route.api == decision.graphicsAPI || (decision.graphicsAPI == nil
+                      && run.choiceSource != .manual && run.runtimeConfirmed == true),
                   let engine = engines.first(where: { $0.identifier == runtime.engineID }) else { continue }
             let eligible = learn && !snapshot.diagnostics && run.excludedFromLearning != true
                 && run.exitCode != nil && run.exitCode != 130 && run.exitCode != 137 && run.exitCode != 143
@@ -502,11 +523,18 @@ struct CompatibilityPlanner {
     private func stabilize(_ peers: inout [Pair: RuntimePerformance], verified: [Pair: Evidence]) {
         guard let best = peers.values.min(by: { $0.preferred(over: $1) == true }),
               let fastest = best.frames, let cost = fastest.comparisonCost else { return }
-        let close = peers.filter { _, performance in
+        var close = peers.filter { _, performance in
             guard let frames = performance.frames, let score = frames.comparisonCost else { return false }
             let margin = min(fastest.sessions, frames.sessions) < 3 ? 0.10 : 0.05
             let variation = max(fastest.variation ?? 0, frames.variation ?? 0)
             return score <= cost * (1 + min(0.20, max(margin, variation)))
+        }
+        let rates = close.compactMapValues { $0.frames?.recentHitchesPerMinute }
+        if best.goal != .throughput, rates.count == close.count, let lowest = rates.values.min() {
+            close = close.filter { key, _ in
+                guard let rate = rates[key] else { return true }
+                return rate < max(lowest * 2, lowest + 2)
+            }
         }
         let previous = close.keys.compactMap { key in
             verified[key]?.lastAutomatic.map { (key, $0) }
@@ -624,18 +652,21 @@ struct CompatibilityPlanner {
             }
             for engine in available { add(engine, recipe.renderer, .recipe) }
         }
-        if let profile, !profile.graphicsAPIs.isEmpty {
+        if let preferred = LaunchEnginePolicy.preferredRenderer(api: api, profile: profile),
+           api != nil || profile?.graphicsAPIs.isEmpty == false {
+            for engine in available { add(engine, preferred, .detected) }
             for engine in available {
-                let choice = LaunchRuntime.renderer(requested: profile.preferredRenderer, engine: engine,
-                                                    dxvkDefault: dxvk, detected: profile.preferredRenderer,
+                let choice = LaunchRuntime.renderer(requested: preferred, engine: engine,
+                                                    dxvkDefault: dxvk, detected: preferred,
                                                     api: api, architecture: arch)
                 if let choice { add(engine, choice, .detected) }
             }
         }
-        if let api, profile?.graphicsAPIs.isEmpty == false || recipe != nil {
+        let dynamicDX11 = profile?.graphicsAPIs == [.d3d11]
+        if let candidate = api ?? (dynamicDX11 ? DXVersion.d3d11 : nil) {
             for engine in available {
                 for renderer: RecipeRenderer in [.d3dmetal, .dxmt, .dxvk, .vkd3d, .moltenvk]
-                    where GraphicsBackend(renderer).supportedAPIs.contains(api) {
+                    where GraphicsBackend(renderer).supportedAPIs.contains(candidate) {
                     add(engine, renderer, .detected)
                 }
                 if api == .d3d12, engine.hasBuiltinD3D12(for: arch) { add(engine, nil, .detected) }
@@ -735,5 +766,37 @@ extension CompatibilityPlanner {
         let message = String(localized: "compat.unavailable",
                              defaultValue: "No compatible choice remains. Check installed engines and visual reports.")
         return NSError(domain: "MacBottle.Runtime", code: 5, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+}
+
+extension CompatibilityPlanner {
+    static func nextBackend(after current: CompatibilityOption, api: DXVersion?,
+                            options: [CompatibilityOption]) -> CompatibilityOption? {
+        guard current.source != .manual else { return nil }
+        let eligible = options.filter { option in
+            guard option.graphics != current.graphics, option.graphics != .engineDefault,
+                  option.graphics != .mullion, option.source != .manual else { return false }
+            if let api { return option.graphics.supportedAPIs.contains(api) }
+            return !option.graphics.supportedAPIs.isDisjoint(with: current.graphics.supportedAPIs)
+        }
+        if let first = eligible.first, [.verified, .measured, .recipe].contains(first.source) { return first }
+        return eligible.first { $0.engineID == current.engineID } ?? eligible.first
+    }
+
+    func fallback(from applied: LaunchEnginePolicy.AppliedLaunch,
+                  history: [ProgramRunRecord]) -> LaunchEnginePolicy.AppliedLaunch? {
+        guard !applied.decision.bottlePinned, let current = applied.decision.option else { return nil }
+        let available = engines
+        let options = ranked(engines: available, history: history)
+        guard let option = Self.nextBackend(after: current, api: decision.graphicsAPI, options: options),
+              let engine = available.first(where: {
+                  $0.identifier == option.engineID && Wine.buildID(for: $0) == option.build
+              }) else { return nil }
+        var next = LaunchEnginePolicy.Decision(engineID: option.engineID, reason: "recovery",
+                                               importProfile: decision.importProfile,
+                                               recipeRenderer: rule(engine)?.renderer ?? recipe?.renderer,
+                                               bottlePinned: false, graphicsAPI: decision.graphicsAPI)
+        next.option = option
+        return LaunchEnginePolicy.AppliedLaunch(decision: next, engine: engine)
     }
 }

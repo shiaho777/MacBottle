@@ -68,7 +68,7 @@ struct BottleView: View {
     @State private var showWinetricksSheet = false
     @State private var showWorkspaceImport = false
     @State private var showForceStopConfirm = false
-    @State private var programLoading = false
+    @Environment(GameOpener.self) private var opener
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let gridLayout = [
@@ -143,8 +143,8 @@ struct BottleView: View {
                 if selectedProgramURL == nil {
                     selectedProgramURL = bottle.pinnedPrograms.first?.program.url
                 }
-                Task(priority: .utility) {
-                    await Wine.ensureBottleReady(bottle)
+                if !LaunchEnginePolicy.autoSelectEnabled, bottle.isAvailable, !bottle.inFlight {
+                    Task(priority: .utility) { await Wine.ensureBottleReady(bottle) }
                 }
             }
             .onChange(of: bottle.pinnedPrograms.map(\.program.url)) { _, urls in
@@ -315,7 +315,7 @@ struct BottleView: View {
                         Label(primaryActionTitle, systemImage: "play.fill")
                     }
                     .appPrimaryButton()
-                    .disabled(programLoading || !bottle.isAvailable)
+                    .disabled(!bottle.isAvailable)
                     .keyboardShortcut("r", modifiers: .command)
                 }
             }
@@ -375,88 +375,27 @@ struct BottleView: View {
 
     private func runExternalProgram() {
         let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
+        panel.canChooseDirectories = true
         panel.canChooseFiles = true
         panel.allowedContentTypes = [
-            UTType(filenameExtension: "exe") ?? .data,
-            UTType(filenameExtension: "msi") ?? .data,
+            .folder, .exe, UTType(filenameExtension: "msi") ?? .data,
             UTType(filenameExtension: "jar") ?? .archive
-        ].compactMap { $0 }
+        ]
         panel.allowsOtherFileTypes = true
         panel.directoryURL = bottle.url.appending(path: "drive_c")
-        panel.message = String(localized: "bottle.run.panel.message")
+        panel.message = String(localized: "open.pick.message")
         panel.prompt = String(localized: "bottle.run.panel.prompt")
-
         panel.begin { result in
             guard result == .OK, let selected = panel.url else { return }
-            programLoading = true
-            Task(priority: .userInitiated) {
-                defer {
-                    Task { @MainActor in programLoading = false }
-                }
-                do {
-                    let fileType = selected.pathExtension.lowercased()
-                    if !["bat", "cmd"].contains(fileType) {
-                        if try ProgramSettings.saved(for: selected, bottle: bottle.url) != nil {
-                            Program(url: selected, bottle: bottle).run()
-                            return
-                        }
-                        if fileType == "jar" {
-                            path.append(Program(url: selected, bottle: bottle))
-                            return
-                        }
-                    }
-                    let launchURL = try prepareLaunchURL(selected)
-                    if launchURL.pathExtension.lowercased() == "bat"
-                        || launchURL.pathExtension.lowercased() == "cmd" {
-                        try await Wine.runBatchFile(url: launchURL, bottle: bottle)
-                    } else if try ProgramSettings.saved(for: launchURL, bottle: bottle.url) != nil {
-                        Program(url: launchURL, bottle: bottle).run()
-                    } else {
-                        try await Wine.runProgram(
-                            at: launchURL,
-                            bottle: bottle,
-                            wait: false,
-                            applyDXVK: false
-                        )
-                    }
-                } catch {
-                    await MainActor.run {
-                        let alert = NSAlert()
-                        alert.messageText = String(localized: "bottle.run.info.failed.title")
-                        alert.informativeText = error.localizedDescription
-                        alert.alertStyle = .warning
-                        alert.runModal()
-                    }
-                }
+            let ext = selected.pathExtension.lowercased()
+            if selected.hasDirectoryPath || ["exe", "msi", "bat", "cmd"].contains(ext) {
+                opener.open(selected, in: bottle.url)
+            } else if ext == "jar", (try? ProgramSettings.saved(for: selected, bottle: bottle.url)) == nil {
+                path.append(Program(url: selected, bottle: bottle))
+            } else {
+                Program(url: selected, bottle: bottle).run()
             }
         }
-    }
-
-    private func prepareLaunchURL(_ url: URL) throws -> URL {
-        let bottlePath = bottle.url.path
-        if url.path.hasPrefix(bottlePath) {
-            return url
-        }
-
-        let imports = bottle.url
-            .appending(path: "drive_c")
-            .appending(path: "MacBottleImports")
-        try FileManager.default.createDirectory(at: imports, withIntermediateDirectories: true)
-
-        var destName = url.lastPathComponent
-        if destName.unicodeScalars.contains(where: { !$0.isASCII }) {
-            let ext = url.pathExtension
-            destName = "import_\(Int(Date().timeIntervalSince1970))"
-            if !ext.isEmpty { destName += ".\(ext)" }
-        }
-        let destination = imports.appending(path: destName)
-        if FileManager.default.fileExists(atPath: destination.path) {
-            try FileManager.default.removeItem(at: destination)
-        }
-        try FileManager.default.copyItem(at: url, to: destination)
-        return destination
     }
 
     // MARK: - Launch status banner

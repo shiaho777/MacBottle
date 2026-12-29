@@ -23,7 +23,6 @@ import MacBottleKit
 
 struct GameDetailSheet: View {
     let recipe: Recipe
-    private let isLocalInstaller: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(BottleVM.self) private var bottleVM
 
@@ -36,10 +35,9 @@ struct GameDetailSheet: View {
     @State private var steamGuardCode: String = ""
     @State private var useAnonymousSteam: Bool = false
 
-    init(recipe: Recipe, installerURL: URL? = nil) {
+    init(recipe: Recipe) {
         self.recipe = recipe
-        isLocalInstaller = installerURL != nil
-        _installer = State(initialValue: GameInstaller(recipe: recipe, installerURL: installerURL))
+        _installer = State(initialValue: GameInstaller(recipe: recipe))
     }
 
     var body: some View {
@@ -49,10 +47,8 @@ struct GameDetailSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     phaseSection
-                    if !isLocalInstaller {
-                        metadataGrid
-                        RecipeVariantRows(recipe: recipe, program: nil)
-                    }
+                    metadataGrid
+                    RecipeVariantRows(recipe: recipe, program: nil)
                     if let notes = recipe.notes, !notes.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("game.detail.notes")
@@ -115,16 +111,14 @@ struct GameDetailSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: recipe.title)
                     .font(.title2.weight(.semibold))
-                if !isLocalInstaller {
-                    HStack {
-                        CompatibilityBadge(tier: recipe.compatibility)
-                        RendererBadge(renderer: recipe.renderer)
-                    }
-                    Text(verbatim: recipe.id)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
+                HStack {
+                    CompatibilityBadge(tier: recipe.compatibility)
+                    RendererBadge(renderer: recipe.renderer)
                 }
+                Text(verbatim: recipe.id)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
             }
             Spacer()
         }
@@ -135,9 +129,9 @@ struct GameDetailSheet: View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
             GridRow {
                 Text("runtime.evidence").foregroundStyle(.secondary)
-                if let game = installedGame, let path = game.mainExe,
+                if let game = installedGame, let exe = game.executableURL,
                    let bottle = bottleVM.bottles.first(where: { $0.url == game.bottleURL }),
-                   let exe = resolveMacURL(forWinPath: path, bottle: bottle) {
+                   FileManager.default.fileExists(atPath: exe.path) {
                     RuntimeVerificationView(url: exe, bottle: bottle, recipe: recipe)
                 } else {
                     Text("runtime.unverified").foregroundStyle(.secondary)
@@ -425,7 +419,7 @@ struct GameDetailSheet: View {
             installer.phase = .failed(message: String(localized: "game.detail.error.backingBottleMissing"))
             return
         }
-        if let winPath = installed.mainExe, let exeURL = resolveMacURL(forWinPath: winPath, bottle: bottle) {
+        if let exeURL = installed.executableURL, FileManager.default.fileExists(atPath: exeURL.path) {
             guard !isRunning else { return }
             isRunning = true
             let recipe = self.recipe
@@ -483,22 +477,6 @@ struct GameDetailSheet: View {
             installer.registerMainExecutable(url, bottle: bottle)
             refreshInstalled()
         }
-    }
-
-    private func resolveMacURL(forWinPath winPath: String, bottle: Bottle) -> URL? {
-        var path = winPath
-        if path.hasPrefix("C:\\") || path.hasPrefix("C:/") {
-            path = String(path.dropFirst(3))
-            let url = bottle.url
-                .appending(path: "drive_c")
-                .appending(path: path.replacingOccurrences(of: "\\", with: "/"))
-            return FileManager.default.fileExists(atPath: url.path) ? url : nil
-        }
-        // wineStylePath stores executables outside drive_c as backslashed
-        // absolute macOS paths; unmangle them before checking.
-        let unmangled = path.replacingOccurrences(of: "\\", with: "/")
-        let url = URL(fileURLWithPath: unmangled.hasPrefix("/") ? unmangled : "/" + unmangled)
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
     private var steamCredentialsSection: some View {

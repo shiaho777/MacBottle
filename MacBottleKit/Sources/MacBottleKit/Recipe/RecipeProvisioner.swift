@@ -227,7 +227,7 @@ public actor RecipeProvisioner {
     public typealias RegistryRunner = @Sendable (RegistryEntry, Bottle) async throws -> Void
 
     private let store: RecipeProvisioningStore
-    private let runVerb: VerbRunner
+    private let customVerbRunner: VerbRunner?
     private let runRegistry: RegistryRunner
 
     public init(
@@ -236,7 +236,7 @@ public actor RecipeProvisioner {
         runRegistry: RegistryRunner? = nil
     ) {
         self.store = store
-        self.runVerb = runVerb ?? Self.defaultVerbRunner
+        self.customVerbRunner = runVerb
         self.runRegistry = runRegistry ?? Self.defaultRegistryRunner
     }
 
@@ -277,7 +277,7 @@ public actor RecipeProvisioner {
         var didWork = false
         for verb in plan.verbs where !record.completedVerbs.contains(verb) {
             progress?("winetricks \(verb)")
-            try await runVerb(verb, bottle)
+            try await runVerb(verb, bottle, automatic: GameLaunchAttempt.current != nil)
             record.completedVerbs.append(verb)
             try store.save(record, bottleKey: bottleKey)
             didWork = true
@@ -309,9 +309,11 @@ public actor RecipeProvisioner {
 
     // MARK: - Default runners
 
-    private static let defaultVerbRunner: VerbRunner = { verb, bottle in
-        let engine = engine(for: bottle)
-        let winetricks = engine.libraryRoot.appending(path: "winetricks")
+    private func runVerb(_ verb: String, _ bottle: Bottle, automatic: Bool) async throws {
+        if let customVerbRunner { return try await customVerbRunner(verb, bottle) }
+        let engine = Self.engine(for: bottle)
+        let candidates = [engine.libraryRoot, EngineInstaller.libraryFolder].map { $0.appending(path: "winetricks") }
+        let winetricks = candidates.first { FileManager.default.isExecutableFile(atPath: $0.path) } ?? candidates[0]
         guard FileManager.default.isExecutableFile(atPath: winetricks.path) else {
             throw RecipeProvisioningError.winetricksUnavailable(winetricks)
         }
@@ -319,14 +321,19 @@ public actor RecipeProvisioner {
         var environment = ProcessInfo.processInfo.environment
         environment["WINEPREFIX"] = bottle.url.path(percentEncoded: false)
         environment["WINE"] = engine.wineBinary.path(percentEncoded: false)
+        environment["WINESERVER"] = engine.wineserverBinary.path
         environment["WINEDEBUG"] = "-all"
+        if automatic { environment["WINETRICKS_LATEST_VERSION_CHECK"] = "disabled" }
         let bin = engine.wineBinary.deletingLastPathComponent().path(percentEncoded: false)
-        environment["PATH"] = "\(bin):/usr/bin:/bin:/usr/sbin:/sbin"
+        let resources = Bundle.main.url(forResource: "cabextract", withExtension: nil)?.deletingLastPathComponent()
+        environment["PATH"] = [bin, resources?.path, "/usr/bin:/bin:/usr/sbin:/sbin"].compactMap { $0 }
+            .joined(separator: ":")
 
         let result = try await ProcessRunner.run(
             executable: winetricks,
-            arguments: [verb],
-            environment: environment
+            arguments: automatic ? ["-q", verb] : [verb],
+            environment: environment,
+            timeout: automatic ? .seconds(900) : nil
         )
         guard result.isSuccess else {
             throw RecipeProvisioningError.verbFailed(
@@ -398,6 +405,26 @@ public actor BottleRecovery {
                        label: String = "") throws -> BottleRestorePoint {
         let session = try acquire(bottle)
         defer { try? session.close() }
+        return try capture(bottle, reason: reason, label: label)
+    }
+
+    private func waitForIdle(_ bottle: Bottle) async throws {
+        for _ in 0..<60 {
+            try Task.checkCancellation()
+            if !BottleForceStop.inUse(bottle) { return }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+    }
+
+    func beginInstalling(_ verbs: [String], into bottle: Bottle) async throws -> FileHandle {
+        try await waitForIdle(bottle)
+        let session = try acquire(bottle)
+        _ = try capture(bottle, reason: .dependencies, label: verbs.joined(separator: ", "))
+        return session
+    }
+
+    private func capture(_ bottle: Bottle, reason: BottleRestorePoint.Reason,
+                         label: String) throws -> BottleRestorePoint {
         let archive = try Archive(bottle)
         let point = try archive.capture(reason: reason, label: label)
         if reason == .engine || reason == .dependencies {
@@ -431,12 +458,13 @@ public actor BottleRecovery {
         }
     }
 
-    public func beforeProvisioning(_ recipe: Recipe, bottle: Bottle) throws {
+    public func beforeProvisioning(_ recipe: Recipe, bottle: Bottle) async throws {
         let plan = RecipeProvisioningPlan(recipe: recipe)
         guard !plan.isEmpty else { return }
         let key = ProgramRunLogStore.bottleKey(for: bottle)
         if let previous = RecipeProvisioningStore.shared.record(bottleKey: key, recipeID: recipe.id),
            previous.isComplete, previous.fingerprint == plan.fingerprint { return }
+        if GameLaunchAttempt.current != nil { try await waitForIdle(bottle) }
         try create(for: bottle, reason: .dependencies, label: recipe.title)
     }
 
@@ -649,5 +677,45 @@ private extension BottleRecovery {
             }
             try RecipeProvisioningStore.shared.replace(state.records, bottleKey: key)
         }
+    }
+}
+
+extension RecipeProvisioner {
+    @discardableResult
+    func install(_ dependencies: [GameDependency], for game: GameRequirements, bottle: Bottle,
+                 progress: @Sendable (String) async -> Void) async throws -> [String] {
+        let groups = Dictionary(grouping: dependencies, by: \.verb)
+        let verbs = groups.keys.sorted()
+        guard !verbs.isEmpty else { return [] }
+        let key = ProgramRunLogStore.bottleKey(for: bottle)
+        let lease = store === RecipeProvisioningStore.shared
+            ? try await BottleRecovery.shared.beginInstalling(verbs, into: bottle) : nil
+        defer { try? lease?.close() }
+        var installed = [String]()
+        for verb in verbs {
+            try Task.checkCancellation()
+            let required = groups[verb] ?? []
+            let absent = required.filter {
+                !$0.present(for: game.executable, prefix: bottle.url, architecture: game.architecture)
+            }
+            guard !absent.isEmpty else { continue }
+            let id = "automatic." + game.architecture.rawValue + "." + verb
+            await progress(verb)
+            PrefixReadinessOracle.invalidate(bottleKey: key)
+            try await runVerb(verb, bottle, automatic: true)
+            try Task.checkCancellation()
+            if let missing = absent.first(where: {
+                !$0.present(for: game.executable, prefix: bottle.url, architecture: game.architecture)
+            }) {
+                let message = String(localized: "compat.verify %@",
+                                     defaultValue: "The installer finished but %@ is still missing.")
+                throw RecipeProvisioningError.verbFailed(verb: verb, output: String(format: message, missing.file))
+            }
+            let record = RecipeProvisioningRecord(recipeID: id, fingerprint: verb, completedVerbs: [verb],
+                                                  appliedAt: Date())
+            try store.save(record, bottleKey: key)
+            installed.append(verb)
+        }
+        return installed
     }
 }

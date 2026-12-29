@@ -258,3 +258,293 @@ extension RecipeProvisionerTests {
         for item in try await manager.points(for: bottle) { try await manager.delete(item, from: bottle) }
     }
 }
+
+extension RecipeProvisionerTests {
+    private func requirements(for file: URL, imports: [String], cpu: Architecture = .x64) -> GameRequirements {
+        let profile = PEImportProfile(architecture: cpu, importedDLLs: imports,
+                                      delayLoadedDLLs: ["d3dcompiler_43.dll"], graphicsAPIs: [], origins: [:])
+        return GameRequirements(executable: file, profile: profile)
+    }
+
+    func testOnlyKnownHardImportsBecomeRuntimeDependencies() throws {
+        let program = workDir.appending(path: "Game.exe")
+        let imports = ["D3DX9_43.dll", "msvcp140.dll", "vcruntime140_1.dll", "d3dx9_23.dll",
+                       "xinput1_3.dll", "steam_api64.dll", "VCRUNTIME140D.dll", "../msvcp140.dll", "bad;cmd.dll"]
+        let game = requirements(for: program, imports: imports)
+        XCTAssertEqual(game.dependencies.map(\.verb), ["d3dx9_43", "vcrun2022", "vcrun2022", "xinput"])
+        let missing = game.missing(in: workDir, excluding: ["d3dx9", "vcrun2019"])
+        XCTAssertEqual(missing.map(\.verb), ["xinput"])
+        XCTAssertNil(GameDependency.library("xaudio2_7.dll", architecture: .x64))
+        XCTAssertEqual(GameDependency.library("xaudio2_7.dll", architecture: .x32)?.verb, "xact")
+    }
+
+    func testAppLocalAndPrefixChecksRespectArchitecture() throws {
+        let program = workDir.appending(path: "Game.exe")
+        let name = "msvcp120.dll"
+        let game = requirements(for: program, imports: [name], cpu: .x32)
+        let folder = workDir.appending(path: "drive_c/windows/syswow64")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: 0x20b, to: workDir.appending(path: name),
+                                                   dll: true)
+        XCTAssertEqual(game.missing(in: workDir, excluding: []).count, 1)
+        try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: 0x10b, to: folder.appending(path: name),
+                                                   dll: true)
+        XCTAssertTrue(game.missing(in: workDir, excluding: []).isEmpty)
+        let modern = requirements(for: program, imports: [name])
+        XCTAssertTrue(modern.missing(in: workDir, excluding: []).isEmpty)
+    }
+
+    func testDesktopRuntimeConfigAndAppLocalRuntime() throws {
+        let url = workDir.appending(path: "Game.exe")
+        let config = workDir.appending(path: "Game.runtimeconfig.json")
+        let data = """
+        {"runtimeOptions":{"frameworks":[{"name":"Microsoft.NETCore.App","version":"8.0.0"},
+        {"name":"Microsoft.WindowsDesktop.App","version":"8.0.1"},
+        {"name":"Microsoft.NETCore.App","version":"100.0.0"}]}}
+        """
+        try Data(data.utf8).write(to: config)
+        let game = requirements(for: url, imports: [])
+        XCTAssertEqual(game.dependencies.map(\.verb), ["dotnetdesktop8"])
+        try Data().write(to: workDir.appending(path: "coreclr.dll"))
+        XCTAssertFalse(game.missing(in: workDir, excluding: []).isEmpty)
+        try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: 0x20b,
+                                                   to: workDir.appending(path: "coreclr.dll"), dll: true)
+        XCTAssertTrue(game.missing(in: workDir, excluding: []).isEmpty)
+    }
+
+    func testLegacyVisualCPlusPlusRecognizesSideBySideAssembly() throws {
+        let folder = workDir.appending(path: "drive_c/windows/winsxs/x86_Microsoft.VC90.CRT_9.0.30729.6161")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: 0x10b,
+                                                   to: folder.appending(path: "msvcp90.dll"), dll: true)
+        let game = workDir.appending(path: "Game.exe")
+        let classic = requirements(for: game, imports: ["msvcp90.dll", "mfc90.dll"], cpu: .x32)
+        let modern = requirements(for: game, imports: ["msvcp90.dll"])
+        XCTAssertEqual(classic.missing(in: workDir, excluding: []).map(\.file), ["mfc90.dll"])
+        XCTAssertEqual(modern.missing(in: workDir, excluding: []).map(\.verb), ["vcrun2008"])
+    }
+
+    @MainActor
+    func testAutoProvisionChecksInstalledFilesAndReplacesStaleReceipt() async throws {
+        let prefix = prepareBottle()
+        let game = requirements(for: workDir.appending(path: "Game.exe"),
+                                imports: ["msvcp140.dll", "vcruntime140.dll"])
+        let calls = CallLog()
+        let provisioner = RecipeProvisioner(store: store, runVerb: { verb, bottle in
+            await calls.append(verb)
+            let system = bottle.url.appending(path: "drive_c/windows/system32")
+            try FileManager.default.createDirectory(at: system, withIntermediateDirectories: true)
+            for file in game.dependencies {
+                try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: 0x20b,
+                                                           to: system.appending(path: file.file), dll: true)
+            }
+        })
+        func apply() async throws -> [String] {
+            try await provisioner.install(game.dependencies, for: game, bottle: prefix) { _ in }
+        }
+        let first = try await apply()
+        let second = try await apply()
+        XCTAssertEqual(first, ["vcrun2022"])
+        XCTAssertTrue(second.isEmpty)
+        try FileManager.default.removeItem(at: prefix.url.appending(path: "drive_c/windows/system32/msvcp140.dll"))
+        let third = try await apply()
+        XCTAssertEqual(third, ["vcrun2022"])
+        let installed = await calls.snapshot()
+        XCTAssertEqual(installed, ["vcrun2022", "vcrun2022"])
+    }
+
+    @MainActor
+    func testMissingFileAfterZeroExitDoesNotWriteReceipt() async throws {
+        let prefix = prepareBottle()
+        let game = requirements(for: workDir.appending(path: "Game.exe"), imports: ["openal32.dll"])
+        let provisioner = RecipeProvisioner(store: store, runVerb: { _, _ in })
+        do {
+            try await provisioner.install(game.dependencies, for: game, bottle: prefix) { _ in }
+            XCTFail("Expected missing component")
+        } catch RecipeProvisioningError.verbFailed(let verb, _) {
+            XCTAssertEqual(verb, "openal")
+        }
+        XCTAssertTrue(store.records(bottleKey: ProgramRunLogStore.bottleKey(for: prefix)).isEmpty)
+    }
+}
+
+extension RuntimeRecoveryTests {
+    @MainActor
+    func testAutomaticGraphicsRetryRunsOnDifferentBackendExactlyOnce() async throws {
+        let testEngine = LocalPathEngine(identifier: WineEngineCatalog.modernIdentifier, displayName: "Test",
+                                         libraryRoot: engine.libraryRoot)
+        let version = testEngine.libraryRoot.appending(path: "WhiskyWineVersion.plist")
+        try PropertyListEncoder().encode(EngineVersionInfo()).write(to: version)
+        try files.createDirectory(at: testEngine.wineBinary.deletingLastPathComponent(),
+                                  withIntermediateDirectories: true)
+        for dll in ["d3d11.dll", "dxgi.dll"] {
+            try writeDLL(dll, at: engine.dxvkFolder.appending(path: "x64/" + dll))
+        }
+        let script = """
+        #!/bin/sh
+        if [ "$1" = winecfg ]; then
+            mkdir -p "$WINEPREFIX/drive_c/windows"
+            touch "$WINEPREFIX/.update-timestamp" "$WINEPREFIX/initializing"
+        fi
+        if [ "$1" = -w ]; then
+            rm -f "$WINEPREFIX/initializing"
+        fi
+        if [ "$1" = start ]; then
+            if [ -f "$WINEPREFIX/initializing" ]; then exit 34; fi
+            case "$WINEDLLOVERRIDES" in *winemac.drv=d*) exit 33 ;; esac
+            echo "$*" >> "$WINEPREFIX/attempts"
+            if [ -f "$WINEPREFIX/drive_c/windows/system32/d3d11.dll" ]; then
+                echo 'graphics initialized'
+                exit 0
+            fi
+            echo 'Failed to create D3D11 device' >&2
+            exit 25
+        fi
+        exit 0
+        """
+        for executable in [testEngine.wineBinary, testEngine.wineserverBinary] {
+            try Data(script.utf8).write(to: executable)
+            try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
+        }
+        let previous = WineEngineRegistry.shared.current
+        WineEngineRegistry.shared.setCurrent(testEngine, persist: false)
+        defer { WineEngineRegistry.shared.setCurrent(previous, persist: false) }
+        let bottle = Bottle(bottleUrl: prefix, inFlight: true)
+        let url = prefix.appending(path: "AutoTest.exe")
+        try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: 0x20b, to: url)
+        let program = Program(url: url, bottle: bottle)
+        let recipe = Recipe(id: "test.auto", title: "Test", dxVersion: .d3d11, minMacOS: "14.0",
+                            renderer: .wined3d, compatibility: .gold)
+        let store = ProgramRunLogStore.shared
+        defer { store.clearBottle(bottle) }
+        let result = try await program.launchWithProgress(recipe: recipe)
+        XCTAssertEqual(result, 0)
+        let runs = store.allRuns(for: bottle)
+        XCTAssertEqual(runs.count, 2)
+        XCTAssertEqual(Set(runs.compactMap(\.exitCode)), [0, 25])
+        XCTAssertEqual(Set(runs.compactMap { $0.runtime?.renderer }), [.dxvk, .wined3d])
+        let success = try XCTUnwrap(runs.first { $0.exitCode == 0 })
+        XCTAssertNotEqual(success.choiceSource, .manual)
+        XCTAssertEqual(success.verificationScope, .unverified)
+        XCTAssertEqual(ProgramLaunchCoordinator.shared.phase, .idle)
+        XCTAssertTrue(store.readLogText(for: success).contains("WineD3D → DXVK"))
+        XCTAssertNil(program.settings.engineID)
+        XCTAssertNil(program.settings.recipeID)
+        XCTAssertFalse(ProgramLaunchCoordinator.shared.isLaunching(programURL: url))
+        let another = prefix.appending(path: "Manual.exe")
+        try files.copyItem(at: url, to: another)
+        let manual = Program(url: another, bottle: bottle)
+        manual.settings.automaticCompatibility = false
+        let disabled = try await manual.launchAndWait(recipe: recipe)
+        XCTAssertEqual(store.allRuns(for: bottle).count, 3)
+        XCTAssertEqual(disabled, 25)
+        let attempts = try String(contentsOf: prefix.appending(path: "attempts"), encoding: .utf8)
+        XCTAssertEqual(attempts.split(separator: "\n").map { $0.contains(" /b /unix ") }, [true, true, false])
+    }
+}
+
+extension RuntimeRecoveryTests {
+    @MainActor
+    func testDX12FailureRecoversOnlyForAutomaticDualModeGames() throws {
+        let attempt = GameLaunchAttempt(actions: [])
+        attempt.finish(output: "DirectX 12 is not supported on your system. Try running without the -dx12 argument.",
+                       code: 1, seconds: 4, signal: nil, presentationFailed: false)
+        XCTAssertEqual(attempt.failure?.graphicsAPI, .d3d12)
+        XCTAssertEqual(attempt.failure?.hint, .graphics)
+        let url = prefix.appending(path: "Title.exe")
+        try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: 0x20b, to: url)
+        try files.createDirectory(at: prefix.appending(path: "Title_Data"), withIntermediateDirectories: true)
+        try writeDLL("d3d12.dll d3d11.dll", at: prefix.appending(path: "UnityPlayer.dll"))
+        let profile = try XCTUnwrap(PEImportScanner.gameProfile(at: url))
+        let bottle = Bottle(bottleUrl: prefix, inFlight: true)
+        let options = ProgramSettings()
+        let program = AutomaticGameLaunch(requirements: GameRequirements(executable: url, profile: profile),
+                                          bottle: bottle, settings: options, recipe: nil, arguments: [])
+        func selection(_ pinned: Bool) -> LaunchEnginePolicy.AppliedLaunch {
+            let choice = LaunchEnginePolicy.Decision(engineID: engine.identifier, reason: "", importProfile: profile,
+                                                      recipeRenderer: nil, bottlePinned: pinned)
+            return .init(decision: choice, engine: engine)
+        }
+        XCTAssertNil(program.dx11Argument(selection(true)))
+        let flag = try XCTUnwrap(program.dx11Argument(selection(false)))
+        let route = RuntimeRoute.resolve(engine: engine, decision: nil, renderer: .dxvk, api: .d3d11)
+        let snapshot = RuntimeSnapshot(url: url, engine: engine, recipe: nil, route: route, settings: options,
+                                       bottle: bottle.settingsSnapshot, args: [flag], frameLimit: nil, frameQueue: nil)
+        func recovered(_ options: ProgramSettings) -> [String] {
+            snapshot.recoveredArguments(for: url, settings: options, bottle: bottle.settingsSnapshot)
+        }
+        XCTAssertEqual(recovered(options), ["-force-d3d11"])
+        var custom = options
+        custom.arguments = "-force-d3d12"
+        XCTAssertEqual(recovered(custom), [])
+        custom = options
+        custom.automaticCompatibility = false
+        XCTAssertEqual(recovered(custom), [])
+        try writeDLL("d3d12.dll", at: prefix.appending(path: "UnityPlayer.dll"))
+        XCTAssertEqual(recovered(options), [])
+    }
+}
+
+extension RuntimeRecoveryTests {
+    @MainActor
+    func testDynamicDX11ImportExposesAcceleratedFallbackWithoutForcingMixedAPIs() throws {
+        let version = engine.libraryRoot.appending(path: "WhiskyWineVersion.plist")
+        try PropertyListEncoder().encode(EngineVersionInfo()).write(to: version)
+        try files.createDirectory(at: engine.wineBinary.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("wine".utf8).write(to: engine.wineBinary)
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: engine.wineBinary.path)
+        for name in ["d3d11.dll", "dxgi.dll"] {
+            try writeDLL(name, at: engine.dxvkFolder.appending(path: "x64/" + name))
+        }
+        let bottle = Bottle(bottleUrl: prefix, inFlight: true)
+        let url = prefix.appending(path: "Game.exe")
+        try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: 0x20b, to: url)
+        let settings = ProgramSettings()
+        func choices(_ apis: Set<GraphicsAPI>) -> [CompatibilityOption] {
+            let profile = PEImportProfile(architecture: .x64, importedDLLs: [], delayLoadedDLLs: [],
+                                          graphicsAPIs: apis, origins: ["d3d11.dll": .stringFallback])
+            XCTAssertNil(profile.requiredGraphicsAPI)
+            let decision = LaunchEnginePolicy.Decision(engineID: engine.identifier, reason: "test",
+                                                      importProfile: profile, recipeRenderer: nil, bottlePinned: false)
+            let planner = CompatibilityPlanner(url: url, bottle: bottle.settings, settings: settings,
+                                               recipe: nil, arguments: [], decision: decision)
+            return planner.ranked(engines: [engine], history: [])
+        }
+        XCTAssertEqual(choices([.d3d11]).first?.renderer, .dxvk)
+        XCTAssertFalse(choices([.d3d11, .d3d12]).contains { $0.renderer == .dxvk })
+        let route = RuntimeRoute.resolve(engine: engine, decision: nil, renderer: .d3dmetal, api: nil)
+        let snapshot = RuntimeSnapshot(url: url, engine: engine, recipe: nil, route: route, settings: settings,
+                                       bottle: bottle.settings, args: [], frameLimit: nil, frameQueue: nil)
+        let runtime = LaunchRuntime(engine: engine, renderer: .d3dmetal, recipe: nil, snapshot: snapshot)
+        let capture = try ProgramRunLogStore.prepareRunCapture(programURL: url, bottle: bottle, runtime: runtime)
+        try capture.fileHandle.close()
+        defer { ProgramRunLogStore.shared.clearBottle(bottle) }
+        var record = capture.record
+        record.status = .finished
+        record.exitCode = 0
+        record.choiceSource = .detected
+        record.runtimeConfirmed = true
+        record.observation = RuntimeObservation()
+        record.observation?.stableGameWindow = true
+        XCTAssertFalse(record.hasComparableBackend)
+        XCTAssertEqual(record.verificationScope, .unverified)
+        record.observation?.graphics = .d3dmetal
+        XCTAssertTrue(record.hasComparableBackend)
+        XCTAssertEqual(record.verificationScope, .launched)
+        record.status = .failed
+        record.runtimeConfirmed = false
+        record.observation = RuntimeObservation("LogD3D12RHI: Error: Present failed DXGI_ERROR_DEVICE_REMOVED")
+        record.observation?.graphics = .d3dmetal
+        XCTAssertFalse(record.requiresDX11Recovery)
+        record.observation?.stableGameWindow = true
+        XCTAssertTrue(record.requiresDX11Recovery)
+        record.choiceSource = .manual
+        XCTAssertFalse(record.requiresDX11Recovery)
+        record.choiceSource = .detected
+        record.observation?.mappedBackends = [.dxvk, .d3dmetal]
+        XCTAssertFalse(record.requiresDX11Recovery)
+        record.observation?.mappedBackends = [.d3dmetal]
+        record.exitCode = 137
+        XCTAssertFalse(record.requiresDX11Recovery)
+    }
+}

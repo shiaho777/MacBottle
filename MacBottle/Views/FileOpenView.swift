@@ -18,81 +18,446 @@
 
 import SwiftUI
 import MacBottleKit
+import UniformTypeIdentifiers
+
+@MainActor
+@Observable
+final class GameOpener {
+    static let shared = GameOpener()
+
+    struct Request: Identifiable {
+        let id = UUID()
+        let url: URL
+        let bottle: URL?
+        let review: Bool
+        let installed: InstalledGame?
+
+        var isBatch: Bool {
+            !url.hasDirectoryPath && ["bat", "cmd"].contains(url.pathExtension.lowercased())
+        }
+    }
+
+    var pending: Request?
+    var presented: Request?
+    var error: String?
+
+    func acceptDrop(_ items: [NSItemProvider]) -> Bool {
+        guard items.count == 1, let item = items.first,
+              item.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) else { return false }
+        let review = NSEvent.modifierFlags.contains(.option)
+        _ = item.loadObject(ofClass: URL.self) { url, _ in
+            Task { @MainActor in
+                guard let url, url.isFileURL else {
+                    self.error = String(localized: "open.invalid")
+                    return
+                }
+                self.open(url, review: review)
+            }
+        }
+        return true
+    }
+
+    func open(_ url: URL, in bottle: URL? = nil, review: Bool = false, installed: InstalledGame? = nil) {
+        guard url.isFileURL else { return }
+        guard presented == nil, pending == nil else {
+            if (presented ?? pending)?.url != url { error = String(localized: "open.busy") }
+            return
+        }
+        pending = Request(url: url, bottle: bottle, review: review, installed: installed)
+    }
+
+    func pick(in bottle: URL? = nil, review: Bool = false) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.folder, .exe, UTType(filenameExtension: "msi") ?? .data]
+        panel.message = String(localized: "open.pick.message")
+        panel.prompt = String(localized: "open.pick.action")
+        panel.begin { result in
+            if result == .OK, let url = panel.url { self.open(url, in: bottle, review: review) }
+        }
+    }
+}
 
 struct FileOpenView: View {
-    var fileURL: URL
-    var currentBottle: URL?
-    var bottles: [Bottle]
+    let request: GameOpener.Request
+    let currentBottle: URL?
 
-    private var availableBottles: [Bottle] {
-        bottles.filter { $0.isAvailable && !$0.inFlight }
+    @Environment(BottleVM.self) private var bottleVM
+    @Environment(\.dismiss) private var dismiss
+    @State private var entries: [GameEntry] = []
+    @State private var selected: GameEntry?
+    @State private var selectedBottle: URL?
+    @State private var installing = false
+    @State private var autoRepair: Bool?
+    @State private var advanced = false
+    @State private var working = false
+    @State private var preparation: String?
+    @State private var error: String?
+    @State private var pendingInstall: InstalledGame?
+    @State private var detectedProgram: Program?
+    @State private var waitingForInstaller = false
+    @State private var records: [InstalledGame] = []
+    @State private var folder: URL?
+
+    private var bottles: [Bottle] {
+        bottleVM.bottles.filter { $0.isAvailable && !$0.inFlight }
     }
 
-    @State private var selection: URL?
-    @Environment(\.dismiss) private var dismiss
+    private var automatic: [Bottle] {
+        guard let selected else { return [] }
+        return selected.matchingBottles(in: bottleVM.bottles, records: records)
+    }
+
+    private var title: LocalizedStringKey {
+        if pendingInstall != nil { return "open.finish" }
+        if request.isBatch { return "button.run" }
+        return installing ? "open.install" : "open.run"
+    }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if availableBottles.isEmpty {
-                    Label("run.noBottle", systemImage: "shippingbox")
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Picker("run.bottle", selection: $selection) {
-                        ForEach(availableBottles) { bottle in
-                            Text(bottle.settings.name).tag(Optional(bottle.url))
-                        }
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 14) {
+                AppIconTile(systemImage: installing ? "shippingbox" : "gamecontroller.fill", size: 48)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: detectedProgram?.name ?? request.url.lastPathComponent)
+                        .font(.title2.bold()).lineLimit(1)
+                    if selected != nil || request.isBatch || pendingInstall != nil {
+                        Text(subtitle).font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
-            .frame(maxHeight: .infinity)
-            .appGroupedForm()
-            .navigationTitle(String(format: String(localized: "run.title"), fileURL.lastPathComponent))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("create.cancel") {
+            if working || (entries.isEmpty && !request.isBatch && error == nil && pendingInstall == nil) {
+                ProgressView {
+                    if let preparation {
+                        Text(verbatim: preparation)
+                    } else {
+                        Text(working ? "open.preparing" : "open.scanning")
+                    }
+                }.controlSize(.small)
+            } else if waitingForInstaller {
+                ProgressView("open.waitForInstaller").controlSize(.small)
+            } else if let detectedProgram {
+                Text(verbatim: detectedProgram.url.path).lineLimit(2).truncationMode(.middle)
+                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            } else if pendingInstall == nil {
+                options
+            }
+            if let error {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Divider()
+            HStack {
+                Button(pendingInstall == nil ? "create.cancel" : "game.detail.close") { dismiss() }
+                    .keyboardShortcut(.cancelAction).disabled(working)
+                Spacer()
+                if let pendingInstall, let detectedProgram {
+                    Button("open.locate") { locate(in: pendingInstall) }
+                    Button("open.run") {
+                        detectedProgram.run()
                         dismiss()
                     }
-                    .keyboardShortcut(.cancelAction)
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button("button.run") {
-                        run()
-                    }
-                    .appPrimaryButton()
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(selection == nil)
+                    .appPrimaryButton().keyboardShortcut(.defaultAction)
+                } else if let pendingInstall, waitingForInstaller {
+                    Button("open.locate") { locate(in: pendingInstall) }
+                } else if let pendingInstall {
+                    Button("open.locate") { locate(in: pendingInstall) }.disabled(working)
+                        .appPrimaryButton().keyboardShortcut(.defaultAction)
+                } else if selected != nil || request.isBatch {
+                    Button(title) { Task { await launch() } }
+                        .appPrimaryButton().keyboardShortcut(.defaultAction)
+                        .disabled(working || (request.isBatch && selectedBottle == nil)
+                                  || (selectedBottle == nil && automatic.count > 1))
                 }
             }
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(width: ViewWidth.small)
-        .onChange(of: availableBottles.map(\.url), initial: true) { _, urls in
-            if let selection, urls.contains(selection) { return }
-            selection = urls.first(where: { $0 == currentBottle }) ?? urls.first
-            if urls.count == 1 { run() }
+        .padding(24)
+        .frame(width: 520)
+        .interactiveDismissDisabled(working)
+        .task { await inspect() }
+    }
+
+    private var subtitle: LocalizedStringKey {
+        if waitingForInstaller { return "open.autoLocate" }
+        if detectedProgram != nil { return "open.detectedGame" }
+        if pendingInstall != nil { return "open.finish" }
+        if request.isBatch { return bottles.isEmpty ? "run.noBottle" : "run.bottle" }
+        if entries.count > 1 { return "open.choose" }
+        if selected?.kind == .utility { return "open.utility" }
+        if installing { return "open.install.hint" }
+        return "open.hint"
+    }
+
+    @ViewBuilder private var options: some View {
+        if let selected {
+            if entries.count > 1 {
+                Picker("open.entry", selection: Binding(get: { selected }, set: { choose($0) })) {
+                    ForEach(entries) { entry in
+                        Text(verbatim: relativePath(entry.url)).tag(entry)
+                    }
+                }
+            }
+            Text(verbatim: selected.url.path).lineLimit(2).truncationMode(.middle)
+                .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            DisclosureGroup("open.advanced", isExpanded: $advanced) {
+                VStack(alignment: .leading, spacing: 12) {
+                    if selected.url.pathExtension.lowercased() != "msi" {
+                        Toggle("open.asInstaller", isOn: $installing)
+                    }
+                    if !installing && selected.kind != .utility {
+                        Toggle("compat.autoRepair", isOn: Binding(
+                            get: { autoRepair ?? savedAutoRepair(for: selected) },
+                            set: { autoRepair = $0 }
+                        ))
+                        .help(Text("compat.autoRepair.help"))
+                    }
+                    bottlePicker
+                }.padding(.top, 8)
+            }
+        } else if request.isBatch {
+            bottlePicker
         }
     }
 
-    func run() {
-        if let bottle = availableBottles.first(where: { $0.url == selection }) {
-            Task.detached(priority: .userInitiated) {
-                do {
-                    if ["bat", "cmd"].contains(fileURL.pathExtension.lowercased()) {
-                        try await Wine.runBatchFile(url: fileURL,
-                                                    bottle: bottle)
-                    } else {
-                        await MainActor.run { Program(url: fileURL, bottle: bottle).run() }
-                    }
-                } catch {
-                    await MainActor.run {
-                        let alert = NSAlert(error: error)
-                        alert.runModal()
-                    }
+    private func savedAutoRepair(for entry: GameEntry) -> Bool {
+        guard let prefix = selectedBottle ?? automatic.first?.url else { return true }
+        return (try? ProgramSettings.saved(for: entry.url, bottle: prefix))?.automaticCompatibility ?? true
+    }
+
+    private func relativePath(_ url: URL) -> String {
+        guard let folder, url.path.hasPrefix(folder.path + "/") else { return url.lastPathComponent }
+        return String(url.path.dropFirst(folder.path.count + 1))
+    }
+
+    private var bottlePicker: some View {
+        Picker("run.bottle", selection: $selectedBottle) {
+            if !request.isBatch {
+                if automatic.count > 1 {
+                    Text("open.chooseBottle").tag(URL?.none)
+                } else if let match = automatic.first {
+                    Text(verbatim: match.settings.name).tag(URL?.none)
+                } else {
+                    Text("open.new").tag(URL?.none)
                 }
             }
-            dismiss()
+            ForEach(bottles) { bottle in
+                Text(verbatim: bottle.settings.name).tag(Optional(bottle.url))
+            }
+        }
+    }
+
+    private func choose(_ entry: GameEntry) {
+        selected = entry
+        autoRepair = nil
+        let previous = associated.first { $0.matches(entry.url) }
+        installing = previous.map { $0.installerURL?.path == entry.url.path } ?? (entry.kind == .installer)
+        advanced = advanced || request.review || automatic.count > 1 || entry.kind == .utility
+        error = nil
+    }
+
+    private var associated: [InstalledGame] {
+        records.filter { selectedBottle == nil || selectedBottle == $0.bottleURL }
+    }
+
+    private func inspect() async {
+        selectedBottle = request.bottle
+        if request.isBatch {
+            selectedBottle = request.bottle ?? bottles.first(where: { $0.url == currentBottle })?.url
+                ?? bottles.first?.url
+            if !request.review && (request.bottle != nil || bottles.count == 1) { await launch() }
+            return
+        }
+        if let installed = request.installed, installed.mainExe == nil {
+            pendingInstall = installed
+            return
+        }
+        let url = request.url
+        do {
+            records = InstalledGameRegistry.shared.all()
+            folder = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+                ? url.resolvingSymlinksInPath() : nil
+            let task = Task.detached(priority: .userInitiated) { [folder, associated] in
+                let items = try GameEntry.discover(url)
+                return (items, GameEntry.preferred(in: items, folder: folder, records: associated))
+            }
+            let (items, preferred) = try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: { task.cancel() }
+            try Task.checkCancellation()
+            entries = items
+            guard let entry = preferred ?? entries.first else { throw GameEntry.DiscoveryError.noGame }
+            choose(entry)
+            guard !request.review, entry.kind != .utility, automatic.count <= 1 || request.bottle != nil,
+                  preferred != nil else { return }
+            if installing {
+                pendingInstall = associated.first { $0.installerURL?.path == entry.url.path && $0.mainExe == nil }
+            } else {
+                await launch()
+            }
+        } catch is CancellationError {
+            return
+        } catch GameEntry.DiscoveryError.tooLarge {
+            error = String(localized: "open.tooLarge")
+        } catch GameEntry.DiscoveryError.noGame {
+            error = String(localized: "open.empty")
+        } catch {
+            self.error = String(localized: "open.invalid")
+        }
+    }
+
+    private func launch() async {
+        guard !working else { return }
+        working = true
+        error = nil
+        defer {
+            working = false
+            preparation = nil
+        }
+        do {
+            if request.isBatch, let bottle = bottles.first(where: { $0.url == selectedBottle }) {
+                try await Wine.runBatchFile(url: request.url, bottle: bottle)
+                dismiss()
+                return
+            }
+            guard let entry = selected else { return }
+            guard bottleVM.preparingGames.insert(entry.url.path).inserted else {
+                error = String(localized: "open.busy")
+                return
+            }
+            defer { bottleVM.preparingGames.remove(entry.url.path) }
+            let recipe = await Task.detached {
+                entry.suggestedRecipe(in: Array(RecipeStore.shared.loadAll().values))
+            }.value
+            records = InstalledGameRegistry.shared.all()
+            if selectedBottle == nil && automatic.count > 1 {
+                advanced = true
+                return
+            }
+            let bottle = try await resolveBottle(entry, recipe: recipe)
+            guard FileManager.default.isReadableFile(atPath: entry.url.path) else {
+                error = String(localized: "open.invalid")
+                return
+            }
+            if entry.kind == .utility && !installing {
+                Program(url: entry.url, bottle: bottle).run()
+                dismiss()
+                return
+            }
+            let existing = records.first {
+                guard $0.bottleURL == bottle.url else { return false }
+                let url = installing ? $0.installerURL : $0.executableURL
+                return url?.resolvingSymlinksInPath().path == entry.url.path
+            }
+            let game = existing ?? InstalledGame.local(entry: entry, bottle: bottle.url,
+                                                        folder: folder, installing: installing)
+            if let existing, let folder, existing.sourceFolder?.path != folder.path {
+                try save(existing.remembering(folder))
+            }
+            if installing {
+                if existing == nil { try save(game) }
+                pendingInstall = game
+                runInstaller(entry.url, in: bottle, game: game)
+            } else {
+                try play(entry.url, in: bottle, game: game, recipe: recipe, register: existing == nil)
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func resolveBottle(_ entry: GameEntry, recipe: Recipe?) async throws -> Bottle {
+        if let url = selectedBottle ?? automatic.first?.url {
+            guard let match = bottles.first(where: { $0.url == url }) else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+            return match
+        }
+        if recipe?.installer == .steam, let shared = bottleVM.steamLibraryBottle() { return shared }
+        let name = ["game", "setup", "install", "launcher", "start"].contains(entry.name.lowercased())
+            ? entry.url.deletingLastPathComponent().lastPathComponent : entry.name
+        var progress: (@MainActor @Sendable (String) -> Void)?
+        if autoRepair != false && !installing && entry.kind == .game && recipe?.installer != .steam {
+            progress = { message in preparation = message }
+        }
+        let bottle = try await bottleVM.createBottle(named: recipe?.title ?? name, game: entry.url,
+                                                     recipe: recipe, preparation: progress)
+        selectedBottle = bottle.url
+        return bottle
+    }
+
+    private func save(_ game: InstalledGame) throws {
+        try InstalledGameRegistry.shared.record(game)
+        NotificationCenter.default.post(name: .macbottleInstalledGamesChanged, object: nil)
+    }
+
+    private func play(_ url: URL, in bottle: Bottle, game: InstalledGame,
+                      recipe: Recipe?, register: Bool) throws {
+        let program = try prepareProgram(url, in: bottle, game: game, recipe: recipe, register: register)
+        program.run()
+        dismiss()
+    }
+
+    private func prepareProgram(_ url: URL, in bottle: Bottle, game: InstalledGame,
+                                recipe: Recipe?, register: Bool) throws -> Program {
+        let applyRecipe = register && recipe != nil && (try? ProgramSettings.saved(for: url, bottle: bottle.url)) == nil
+        let program = bottle.programs.first { $0.url == url } ?? Program(url: url, bottle: bottle)
+        if register { try save(game) }
+        if let autoRepair, !installing { program.settings.automaticCompatibility = autoRepair }
+        if applyRecipe && program.settings.recipeID == nil, let recipe { program.settings.recipeID = recipe.id }
+        if !bottle.programs.contains(program) { bottle.programs.append(program) }
+        if register && !program.pinned { program.pinned = true }
+        return program
+    }
+
+    private func runInstaller(_ url: URL, in bottle: Bottle, game: InstalledGame) {
+        let installer = Program(url: url, bottle: bottle)
+        guard game.mainExe == nil, !NSEvent.modifierFlags.contains(.shift) else {
+            installer.run()
+            return
+        }
+        installer.markLaunched()
+        let prefix = bottle.url
+        waitingForInstaller = true
+        Task {
+            defer { waitingForInstaller = false }
+            let previous = await Task.detached { try? GameEntry.installedPrograms(in: prefix) }.value
+            do {
+                let status = try await installer.launchWithProgress()
+                guard status == 0, let previous else { return }
+                let scan = Task.detached { try? GameEntry.installedGame(in: prefix, since: previous) }
+                guard let entry = await scan.value,
+                      let pending = InstalledGameRegistry.shared.game(forRecipe: game.id),
+                      pending.bottleURL == prefix, pending.mainExe == nil, pending.installerURL == game.installerURL,
+                      bottle.isAvailable else { return }
+                let recipe = entry.suggestedRecipe(in: Array(RecipeStore.shared.loadAll().values))
+                detectedProgram = try prepareProgram(entry.url, in: bottle, game: pending.selecting(entry.url),
+                                                     recipe: recipe, register: true)
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    private func locate(in game: InstalledGame) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.exe]
+        panel.directoryURL = game.bottleURL.appending(path: "drive_c")
+        panel.prompt = String(localized: "open.run")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            guard let bottle = bottles.first(where: { $0.url == game.bottleURL }),
+                  let entry = try GameEntry.discover(url).first, entry.kind != .utility,
+                  entry.kind != .installer, entry.url != game.installerURL else {
+                error = String(localized: "open.invalid")
+                return
+            }
+            let recipe = entry.suggestedRecipe(in: Array(RecipeStore.shared.loadAll().values))
+            try play(entry.url, in: bottle, game: game.selecting(entry.url), recipe: recipe, register: true)
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 }

@@ -1,0 +1,86 @@
+--- a/src/d3d12/d3d12_device.hpp
++++ b/src/d3d12/d3d12_device.hpp
+@@ -23,0 +24 @@
++#include "mullion-recent-shaders.hpp"
+@@ -950,0 +952,5 @@
++  MBRecentShaders<SharedFunction, mullion::mutex> recent;
++  struct {
++    std::atomic<uint64_t> shaderRequests{0}, shaderBuilds{0}, translations{0};
++    std::atomic<uint64_t> eligible{0}, reused{0}, retained{0}, busy{0}, pressured{0};
++  } metrics;
+@@ -1226,2 +1232,8 @@
+-    if (uploads.first())
+-      trimUploads(memory::Governing() ? 0 : UploadPool::lifetime);
++    if (uploads.first() || recent.active()) {
++      if (memory::Governing()) {
++        recent.clear();
++        trimUploads(0);
++      } else if (uploads.first()) {
++        trimUploads(UploadPool::lifetime);
++      }
++    }
+--- a/src/d3d12/d3d12_device.cpp
++++ b/src/d3d12/d3d12_device.cpp
+@@ -459,0 +460,6 @@
++    if (env::getEnvVar("MACBOTTLE_MULLION_GPU_TRACE") == "1") {
++      WARN("MacBottle D3D12 shaders=", metrics.shaderRequests.load(), " builds=", metrics.shaderBuilds.load(),
++           " translations=", metrics.translations.load(), " eligible=", metrics.eligible.load(),
++           " reused=", metrics.reused.load(), " retained=", metrics.retained.load(),
++           " busy=", metrics.busy.load(), " pressure=", metrics.pressured.load());
++    }
+--- a/src/d3d12/d3d12_pipeline_graphics.cpp
++++ b/src/d3d12/d3d12_pipeline_graphics.cpp
+@@ -633,0 +634,6 @@
++  static const bool trace = env::getEnvVar("MACBOTTLE_MULLION_GPU_TRACE") == "1";
++  static const bool retain = env::getEnvVar("MACBOTTLE_MULLION_SHADER_RETAIN") != "0" &&
++                             env::getEnvVar("MTL_CAPTURE_ENABLED") != "1";
++  if (trace)
++    device->metrics.shaderRequests.fetch_add(1, std::memory_order_relaxed);
++  bool built = false;
+@@ -634,0 +641,3 @@
++    built = true;
++    if (trace)
++      device->metrics.shaderBuilds.fetch_add(1, std::memory_order_relaxed);
+@@ -669,0 +679,2 @@
++    if (trace)
++      device->metrics.translations.fetch_add(1, std::memory_order_relaxed);
+@@ -688,0 +700,2 @@
++  if (enabled && retain && built && result && !memory::Governing())
++    device->recent.retain(result, result->data.getBytes(nullptr, 0));
+--- a/src/d3d12/d3d12_texture.cpp
++++ b/src/d3d12/d3d12_texture.cpp
+@@ -2273,0 +2274,2 @@
++  if (!age)
++    recent.clear();
+--- a/src/d3d12/d3d12_buffer.cpp
++++ b/src/d3d12/d3d12_buffer.cpp
+@@ -127,0 +128,4 @@
++        static const bool trace = env::getEnvVar("MACBOTTLE_MULLION_GPU_TRACE") == "1";
++        if (trace)
++          device_->metrics.eligible.fetch_add(1, std::memory_order_relaxed);
++        device_->trimUploads(MTLD3D12Device::UploadPool::lifetime);
+@@ -130,0 +135,2 @@
++        if (trace && buffer->current())
++          device_->metrics.reused.fetch_add(1, std::memory_order_relaxed);
+@@ -177,3 +183,7 @@
+-      if (pool && buffer->canRecycleUpload() && !memory::Short(device->GetMTLDevice())) {
+-        device->uploads.put(buffer->rename({}), buffer->length(), GetTickCount64(),
+-                            [device](int64_t delta) { device->PooledMemory(delta); });
++      if (!pool)
++        return;
++      static const bool trace = env::getEnvVar("MACBOTTLE_MULLION_GPU_TRACE") == "1";
++      if (!buffer->canRecycleUpload()) {
++        if (trace)
++          device->metrics.busy.fetch_add(1, std::memory_order_relaxed);
++        return;
+@@ -180,0 +191,10 @@
++      if (memory::Governing()) {
++        if (trace)
++          device->metrics.pressured.fetch_add(1, std::memory_order_relaxed);
++        device->trimUploads(0);
++        return;
++      }
++      bool kept = device->uploads.put(buffer->rename({}), buffer->length(), GetTickCount64(),
++                                      [device](int64_t delta) { device->PooledMemory(delta); });
++      if (trace && kept)
++        device->metrics.retained.fetch_add(1, std::memory_order_relaxed);

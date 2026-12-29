@@ -46,13 +46,7 @@ struct RecipeLibraryView: View {
     @State private var suggestions: [GameIdentity] = []
     @State private var filter: LibraryFilter = .all
     @State private var selectedRecipe: Recipe?
-    @State private var installRequest: InstallRequest?
-
-    private struct InstallRequest: Identifiable {
-        let id = UUID()
-        let recipe: Recipe
-        let installerURL: URL
-    }
+    @Environment(GameOpener.self) private var opener
 
     private enum LibraryFilter: Hashable {
         case all
@@ -113,12 +107,6 @@ struct RecipeLibraryView: View {
             }
         }
         .background(AppBackground())
-        .dropDestination(for: URL.self) { items, _ in
-            guard items.count == 1, let file = items.first, file.isFileURL,
-                  file.pathExtension.lowercased() == "exe" else { return false }
-            identify(file)
-            return true
-        }
         .defaultScrollAnchor(.top)
         .id(resetToken)
         .navigationTitle("library.title")
@@ -126,12 +114,16 @@ struct RecipeLibraryView: View {
         .searchable(text: $query, placement: .toolbar, prompt: "library.search")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button {
-                    pickInstaller()
+                Menu {
+                    Button("open.add") { opener.pick() }
+                    Button("open.advanced") { opener.pick(review: true) }
                 } label: {
-                    Label("library.installExe", systemImage: "plus.app")
+                    Label("open.add", systemImage: "plus.app")
+                } primaryAction: {
+                    opener.pick()
                 }
-                .help("library.installExe")
+                .accessibilityLabel("open.add")
+                .help("open.pick.message")
             }
             ToolbarItem {
                 Button {
@@ -156,14 +148,12 @@ struct RecipeLibraryView: View {
         .sheet(item: $selectedRecipe) { recipe in
             GameDetailSheet(recipe: recipe)
         }
-        .sheet(item: $installRequest) { request in
-            GameDetailSheet(recipe: request.recipe, installerURL: request.installerURL)
-        }
     }
 
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: MacBottleTheme.sectionSpacing) {
+                launchStatus
                 if let dropped {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
@@ -191,6 +181,40 @@ struct RecipeLibraryView: View {
             .padding(.horizontal, MacBottleTheme.pagePadding)
             .padding(.top, MacBottleTheme.pagePadding)
             .padding(.bottom, AppSpacing.doubleExtraLarge)
+        }
+    }
+
+    @ViewBuilder private var launchStatus: some View {
+        let coordinator = ProgramLaunchCoordinator.shared
+        switch coordinator.phase {
+        case .launching(let name, _):
+            HStack {
+                ProgressView().controlSize(.small)
+                Text("bottle.launch.launching")
+                Text(verbatim: name).foregroundStyle(.secondary)
+            }
+        case .provisioning(let name, let detail):
+            HStack {
+                ProgressView().controlSize(.small)
+                Text(verbatim: name)
+                Text(verbatim: detail).foregroundStyle(.secondary)
+            }
+        case .failed(let name, let message):
+            HStack {
+                Image(systemName: "exclamationmark.triangle.fill")
+                VStack(alignment: .leading) {
+                    Text(verbatim: name).font(.headline)
+                    Text(verbatim: message).foregroundStyle(.secondary).textSelection(.enabled)
+                }
+                Spacer()
+                if let bottle = coordinator.activeBottleURL {
+                    Button("library.openBottle") { openBottle(bottle) }
+                }
+                Button("bottle.launch.close") { coordinator.dismiss() }
+            }
+            .padding().appCard()
+        default:
+            EmptyView()
         }
     }
 
@@ -262,6 +286,7 @@ struct RecipeLibraryView: View {
 
     private func installationName(_ game: InstalledGame) -> String {
         guard let path = game.mainExe, let name = path.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last else {
+            if game.installerURL != nil { return String(localized: "open.locate") }
             return bottleName(for: game.bottleURL)
         }
         return String(name)
@@ -307,8 +332,11 @@ struct RecipeLibraryView: View {
 
             Spacer(minLength: 8)
 
-            Button("library.installExe") {
-                pickInstaller()
+            Button("open.add") {
+                opener.pick()
+            }
+            .contextMenu {
+                Button("open.advanced") { opener.pick(review: true) }
             }
             .appPrimaryButton()
             .controlSize(.large)
@@ -322,11 +350,13 @@ struct RecipeLibraryView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("library.recentInstallations")
                     .font(.headline)
-                Spacer()
                 Text(verbatim: "\(continueGames.count)")
                     .font(.caption.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
+                Spacer()
+                Button("open.add") { opener.pick() }
+                    .appPrimaryButton()
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -347,12 +377,36 @@ struct RecipeLibraryView: View {
             title: recipe?.title ?? installationName(game),
             iconURL: recipe?.iconURL,
             tier: recipe?.compatibility,
+            playsDirectly: recipe == nil && game.mainExe != nil,
             bottleName: bottleName(for: game.bottleURL)
         ) {
             if let recipe {
                 selectedRecipe = recipe
+            } else if let file = game.executableURL ?? game.installerURL {
+                opener.open(file, in: game.bottleURL, installed: game)
             } else {
                 openBottle(game.bottleURL)
+            }
+        }
+        .contextMenu {
+            Button("library.openBottle", systemImage: "shippingbox") { openBottle(game.bottleURL) }
+            if let url = game.executableURL, recipe == nil {
+                Button("open.advanced", systemImage: "slider.horizontal.3") {
+                    opener.open(url, in: game.bottleURL, review: true, installed: game)
+                }
+            }
+            if let url = game.installerURL {
+                Button("open.reinstall") { opener.open(url, in: game.bottleURL, review: true) }
+            }
+            if recipe == nil {
+                Button("open.remove", role: .destructive) {
+                    do {
+                        try InstalledGameRegistry.shared.remove(recipeID: game.recipeID)
+                        NotificationCenter.default.post(name: .macbottleInstalledGamesChanged, object: nil)
+                    } catch {
+                        opener.error = error.localizedDescription
+                    }
+                }
             }
         }
     }
@@ -415,9 +469,9 @@ struct RecipeLibraryView: View {
             systemImage: "gamecontroller.fill",
             title: "library.empty.title",
             message: "library.empty.message",
-            actionTitle: "library.installExe"
+            actionTitle: "open.add"
         ) {
-            pickInstaller()
+            opener.pick()
         }
         .background(AppBackground())
     }
@@ -449,34 +503,6 @@ struct RecipeLibraryView: View {
         }
     }
 
-    private func pickInstaller() {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        panel.allowedContentTypes = [
-            UTType(filenameExtension: "exe") ?? .data,
-            UTType(filenameExtension: "msi") ?? .data
-        ].compactMap { $0 }
-        panel.allowsOtherFileTypes = true
-        panel.message = String(localized: "library.installExe.panel")
-        panel.prompt = String(localized: "library.installExe.prompt")
-        panel.begin { result in
-            guard result == .OK, let url = panel.url else { return }
-            let title = url.deletingPathExtension().lastPathComponent
-            let recipe = Recipe(
-                id: "generic.\(UUID().uuidString.lowercased())",
-                title: title,
-                dxVersion: .d3d11,
-                minMacOS: "14.0",
-                renderer: .d3dmetal,
-                installer: .custom,
-                compatibility: .silver
-            )
-            installRequest = InstallRequest(recipe: recipe, installerURL: url)
-        }
-    }
-
     private func reload() {
         let all = RecipeStore.shared.loadAll()
         recipes = all.values.sorted { $0.title.lowercased() < $1.title.lowercased() }
@@ -492,6 +518,7 @@ private struct ContinuePlayingCard: View {
     let title: String
     let iconURL: URL?
     let tier: CompatibilityTier?
+    let playsDirectly: Bool
     let bottleName: String
     let action: () -> Void
 
@@ -538,7 +565,7 @@ private struct ContinuePlayingCard: View {
 
                 Spacer(minLength: 6)
 
-                Image(systemName: "chevron.forward")
+                Image(systemName: playsDirectly ? "play.fill" : "chevron.forward")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(AppColor.symbol)
                     .frame(width: 30, height: 30)
@@ -552,7 +579,7 @@ private struct ContinuePlayingCard: View {
         .onHover { hovering = $0 }
         .animation(AppMotion.standard(reduceMotion: reduceMotion), value: hovering)
         .accessibilityLabel(Text(title))
-        .accessibilityHint(Text("library.recentInstallations"))
+        .accessibilityHint(playsDirectly ? Text("game.detail.play") : Text("library.recentInstallations"))
     }
 }
 

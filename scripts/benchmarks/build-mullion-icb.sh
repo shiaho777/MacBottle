@@ -48,6 +48,10 @@ struct WMTMemoryKeeper;
 @end
 HEADER
 flags=()
+if [ -f "$(dirname "$core")/p4.sha256" ]; then
+  cmp "$(dirname "$core")/p4.sha256" "$(dirname "$core")/allocator.sha256"
+  flags+=("-DMB_P4=1")
+fi
 if [ -f "$(dirname "$core")/resource-control.sha256" ]; then
   cmp "$(dirname "$core")/resource-control.sha256" "$(dirname "$core")/allocator.sha256"
   flags+=("-DMB_LAYOUT_CONTROL=1")
@@ -91,4 +95,7 @@ done
 if [ -f "$(dirname "$core")/pacing.sha256" ]; then
   cmp "$(dirname "$core")/pacing.sha256" "$(dirname "$core")/allocator.sha256"
   cp "$m/macbottle-icb-v3.sha256" "$m/macbottle-pacing.sha256"
+fi
+if [ -f "$(dirname "$core")/p4.sha256" ]; then
+  cp "$m/macbottle-icb-v3.sha256" "$m/macbottle-p4.sha256"
 fi

@@ -1,0 +1,99 @@
+--- a/src/mullion/mullion_allocation.hpp
++++ b/src/mullion/mullion_allocation.hpp
+@@ -29,2 +29,3 @@
+   void decRef();
++  bool exclusive() const { return refcount_.load(std::memory_order_acquire) == 1; }
+
+--- a/src/mullion/mullion_buffer.hpp
++++ b/src/mullion/mullion_buffer.hpp
+@@ -29,2 +29,3 @@
+ #include <memory>
++#include <cstring>
+
+@@ -206,2 +207,19 @@
+
++  bool canRecycleUpload() const {
++    return refcount_.load(std::memory_order_acquire) == 1 && current_ && current_->exclusive() &&
++           current_->mappedMemory_ && !current_->memory_ && !current_->placed_buffer &&
++           current_->cached_view_.empty() && current_->info_.length == length_ &&
++           current_->info_.options == WMTResourceHazardTrackingModeUntracked;
++  }
++
++  Rc<BufferAllocation> reissueUpload(Rc<BufferAllocation> old) {
++    if (!old || !old->exclusive() || old->info_.length != length_)
++      return {};
++    auto fresh = new BufferAllocation(std::move(old->obj_), old->info_, {});
++    fresh->kept_ = old->kept_;
++    old->kept_ = false;
++    std::memset(fresh->mappedMemory_, 0, length_);
++    return fresh;
++  }
++
+   BufferViewKey createView(BufferViewDescriptor const &);
+--- a/src/d3d12/d3d12_device.hpp
++++ b/src/d3d12/d3d12_device.hpp
+@@ -22,2 +22,3 @@
+ #include "mullion-p4.hpp"
++#include "mullion-upload-pool.hpp"
+ #include "d3d12.h"
+@@ -1210,2 +1211,9 @@
+   virtual void PooledMemory(int64_t delta) = 0;
++  using UploadPool = MBUploadPool<Rc<BufferAllocation>, mullion::mutex>;
++  UploadPool uploads;
++
++  void trimUploads(uint64_t age) {
++    if (uploads.first())
++      uploads.trim(GetTickCount64(), age, [this](int64_t delta) { PooledMemory(delta); });
++  }
+   // false where the pool does not take it, which the caller then frees
+@@ -1217,2 +1225,4 @@
+   AgeTexturePool() {
++    if (uploads.first())
++      trimUploads(memory::Governing() ? 0 : UploadPool::lifetime);
+     uint64_t oldest = texture_pool_oldest_.load(std::memory_order_relaxed);
+--- a/src/d3d12/d3d12_texture.cpp
++++ b/src/d3d12/d3d12_texture.cpp
+@@ -2273,2 +2273,3 @@
+ MTLD3D12Device::AgeTexturePool(uint64_t age) {
++  trimUploads(std::min(age, UploadPool::lifetime));
+   std::vector<Rc<TextureAllocation>> freed;
+--- a/src/d3d12/d3d12_buffer.cpp
++++ b/src/d3d12/d3d12_buffer.cpp
+@@ -39,2 +39,3 @@
+   bool reserved_ = false;
++  BufferAllocation *upload_ = nullptr;
+   uint32_t trace_key_ = 0;
+@@ -119,4 +120,18 @@
+       buffer->rename(buffer->place(pHeap->heap, Offset));
+-    else
+-      buffer->rename(buffer->allocate(flags));
++    else {
++      static const bool enabled = env::getEnvVar("MACBOTTLE_MULLION_ICB_CHUNKS") == "1" &&
++          env::getEnvVar("MACBOTTLE_MULLION_UPLOAD_POOL") != "0" && env::getEnvVar("MTL_CAPTURE_ENABLED") != "1";
++      bool eligible = enabled && heap_props_.Type == D3D12_HEAP_TYPE_UPLOAD &&
++          HeapFlags == D3D12_HEAP_FLAG_NONE && desc_.Flags == D3D12_RESOURCE_FLAG_NONE &&
++          MTLD3D12Device::UploadPool::eligible(length) && !upload_check::Enabled();
++      if (eligible) {
++        auto pooled = device_->uploads.take(length, [this](int64_t delta) { device_->PooledMemory(delta); });
++        if (pooled)
++          buffer->rename(buffer->reissueUpload(std::move(pooled)));
++      }
++      if (!buffer->current())
++        buffer->rename(buffer->allocate(flags));
++      if (eligible)
++        upload_ = buffer->current();
++    }
+     if (!buffer->current()->buffer())
+@@ -155,3 +170,4 @@
+     device_->UnregisterVA(buffer->current());
+-    EndAfterWorkInFlight(device_, [device = device_, buffer = std::move(buffer), key = trace_key_] {
++    bool pool = upload_ == buffer->current();
++    EndAfterWorkInFlight(device_, [device = device_, buffer = std::move(buffer), key = trace_key_, pool] {
+       if (key)
+@@ -160,2 +176,6 @@
+         device->UnregisterResidency(buffer->current()->buffer());
++      if (pool && buffer->canRecycleUpload() && !memory::Short(device->GetMTLDevice())) {
++        device->uploads.put(buffer->rename({}), buffer->length(), GetTickCount64(),
++                            [device](int64_t delta) { device->PooledMemory(delta); });
++      }
+     });

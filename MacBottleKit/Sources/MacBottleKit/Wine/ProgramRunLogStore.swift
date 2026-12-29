@@ -210,7 +210,7 @@ public final class ProgramRunLogStore {
     /// Default channels. Errors and SEH warnings only: enough to diagnose
     /// a failed launch without paying for the per-call `fixme` stream.
     nonisolated public static let performanceWineDebugChannels =
-        "err+all,warn+seh"
+        "-all,err+all,warn+seh"
 
     nonisolated public static var verboseWineDebugEnabled: Bool {
         get { UserDefaults.standard.bool(forKey: verboseWineDebugDefaultsKey) }
@@ -360,27 +360,21 @@ public final class ProgramRunLogStore {
         bump()
     }
     public func attachHostProcess(runID: UUID, processID: Int32) {
-        func updateIndex(record: ProgramRunRecord) {
-            try? Self.mutateIndex(
-                bottleKey: record.bottleKey, programKey: record.programKey
-            ) { index in
-                guard let idx = index.runs.firstIndex(where: { $0.id == runID }) else { return false }
-                index.runs[idx] = record
-                return true
-            }
-        }
-        if let session = sessions[runID] {
-            var record = session.record
+        updateRunning(runID) { record in
             record.hostProcessID = processID
             if record.spawnSeconds == nil { record.spawnSeconds = max(0, Date().timeIntervalSince(record.startedAt)) }
-            session.update(record: record)
-            updateIndex(record: record)
-            bump()
-            return
         }
-        guard var record = findRecordInIndexes(runID: runID) else { return }
-        record.hostProcessID = processID
-        updateIndex(record: record)
+    }
+    func updateRunning(_ id: UUID, change: (inout ProgramRunRecord) -> Void) {
+        guard var record = sessions[id]?.record ?? findRecordInIndexes(runID: id),
+              record.status == .running else { return }
+        change(&record)
+        sessions[id]?.update(record: record)
+        try? Self.mutateIndex(bottleKey: record.bottleKey, programKey: record.programKey) { index in
+            guard let idx = index.runs.firstIndex(where: { $0.id == id && $0.status == .running }) else { return false }
+            index.runs[idx] = record
+            return true
+        }
         bump()
     }
 

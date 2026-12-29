@@ -41,6 +41,24 @@ public enum FrameTimeParser {
         public internal(set) var measuredSeconds: Double?
         public internal(set) var targetFPS: Int?
         public internal(set) var overBudgetCount: Int?
+        public internal(set) var hitchCount: Int?
+        public internal(set) var steadyHitchCount: Int?
+        public internal(set) var steadySeconds: Double?
+
+        var steadyHitchesPerMinute: Double? {
+            guard let steadySeconds, steadySeconds.isFinite, steadySeconds >= 30, let measuredSeconds,
+                  steadySeconds <= measuredSeconds, let steadyHitchCount, let hitchCount,
+                  (0...sampleCount).contains(hitchCount), (0...hitchCount).contains(steadyHitchCount) else {
+                return nil
+            }
+            return Double(steadyHitchCount) * 60 / steadySeconds
+        }
+
+        public var hitchesPerMinute: Double? {
+            guard let measuredSeconds, measuredSeconds.isFinite, measuredSeconds > 0,
+                  let hitchCount, (0...sampleCount).contains(hitchCount) else { return nil }
+            return Double(hitchCount) * 60 / measuredSeconds
+        }
 
         public var longFramesPerMinute: Double? {
             guard let measuredSeconds, measuredSeconds > 0, let overBudgetCount else { return nil }
@@ -65,7 +83,7 @@ public enum FrameTimeParser {
 
     public static func parse(_ text: String) -> [Double] {
         var samples: [Double] = []
-        for line in text.split(separator: "\n") {
+        for line in text.split(whereSeparator: \.isNewline) {
             let text = String(line)
             if let duration = sample(in: text) {
                 samples.append(duration)
@@ -76,6 +94,7 @@ public enum FrameTimeParser {
     }
 
     static func sample(in text: String) -> Double? {
+        if let duration = plainDuration(text) { return duration }
         guard text.range(of: "frame", options: .caseInsensitive) != nil else { return nil }
         let range = NSRange(text.startIndex..<text.endIndex, in: text)
         guard aggregateRegex?.firstMatch(in: text, range: range) == nil,
@@ -83,6 +102,22 @@ public enum FrameTimeParser {
             return nil
         }
         return duration
+    }
+
+    private static func plainDuration(_ text: String) -> Double? {
+        let bytes = text.utf8
+        let prefix = bytes.starts(with: "frametime=".utf8) ? "frametime=" : "frame time: "
+        guard bytes.starts(with: prefix.utf8) else { return nil }
+        let body = bytes.dropFirst(prefix.utf8.count).dropLast(bytes.last == UInt8(ascii: "\r") ? 1 : 0)
+        guard body.suffix(3).elementsEqual(" ms".utf8) else { return nil }
+        let number = body.dropLast(3)
+        let point = UInt8(ascii: ".")
+        let digits = UInt8(ascii: "0")...UInt8(ascii: "9")
+        guard number.first != point, number.last != point,
+              number.allSatisfy({ $0 == point || digits.contains($0) }),
+              let decimal = String(bytes: number, encoding: .utf8),
+              let value = Double(decimal), value.isFinite, value > 0 else { return nil }
+        return value
     }
 
     public static func stats(_ samples: [Double]) -> Stats? {
@@ -103,7 +138,9 @@ public enum FrameTimeParser {
             p50Milliseconds: p50,
             p95Milliseconds: p95,
             onePercentLowFPS: slowAverage > 0 ? 1_000 / slowAverage : 0,
-            p99Milliseconds: percentile(sorted, 0.99)
+            p99Milliseconds: percentile(sorted, 0.99),
+            measuredSeconds: average * Double(sorted.count) / 1_000,
+            hitchCount: samples.lazy.filter { $0 > 100 }.count
         )
     }
 
@@ -143,6 +180,9 @@ public final class FrameTimeRecorder: Sendable {
         var slowCount = 0
         var targetFPS = 60
         var overBudgetCount = 0
+        var hitchCount = 0
+        var steadyStart: Double?
+        var steadyHitches = 0
         var windowSeconds = 30
         var windows: [Int: FrameTimeParser.Window] = [:]
 
@@ -178,9 +218,14 @@ public final class FrameTimeRecorder: Sendable {
             buckets[key, default: Bucket()].total += duration
             updateWindow(duration: duration, offset: offset)
             count += 1
+            if total >= 5_000 {
+                if steadyStart == nil { steadyStart = total }
+                if duration > 100 { steadyHitches += 1 }
+            }
             total += duration
             if duration > 33.3 { slowCount += 1 }
             if duration > 2_000 / Double(targetFPS) { overBudgetCount += 1 }
+            if duration > 100 { hitchCount += 1 }
             if duration > maximum {
                 maximum = duration
                 worstOffset = offset
@@ -213,7 +258,9 @@ public final class FrameTimeRecorder: Sendable {
                          onePercentLowFPS: 1_000 * Double(slowest) / tail, p99Milliseconds: percentile(0.99),
                          maximumMilliseconds: maximum, slowFrameCount: slowCount,
                          worstFrameOffsetSeconds: worstOffset, source: source, measuredSeconds: total / 1_000,
-                         targetFPS: targetFPS, overBudgetCount: overBudgetCount, windowSeconds: windowSeconds,
+                         targetFPS: targetFPS, overBudgetCount: overBudgetCount, hitchCount: hitchCount,
+                         steadyHitchCount: steadyHitches, steadySeconds: steadyStart.map { (total - $0) / 1_000 },
+                         windowSeconds: windowSeconds,
                          windows: windows.values.sorted { $0.startSeconds < $1.startSeconds })
         }
     }
@@ -255,6 +302,7 @@ public final class FrameTimeRecorder: Sendable {
         var output = Lines()
         var error = Lines()
         var game = Distribution()
+        var firstSample: Double?
         var javaGC: JavaGCPauseRecorder?
     }
 
@@ -290,6 +338,7 @@ public final class FrameTimeRecorder: Sendable {
                 }
                 guard Self.containsFrame(data) else { return }
                 if let text = String(bytes: data, encoding: .utf8), let duration = FrameTimeParser.sample(in: text) {
+                    if state.firstSample == nil { state.firstSample = offset }
                     state.game.add(duration, offset: offset)
                     state.javaGC?.recordFrame(text, duration: duration)
                 }
@@ -300,6 +349,10 @@ public final class FrameTimeRecorder: Sendable {
                 state.output.consume(data, line: consume)
             }
         }
+    }
+
+    var startupSamples: (count: Int, first: Double?) {
+        state.withLock { ($0.game.count, $0.firstSample) }
     }
 
     func finish() -> FrameTimeParser.Stats? {
@@ -582,6 +635,7 @@ public struct RuntimePerformance: Codable, Sendable, Hashable {
 
         public let recentCostMilliseconds: Double?
         public var medianAverageMilliseconds: Double?
+        public var recentHitchesPerMinute: Double?
         public var comparisonCost: Double?
         public var variation: Double?
         public var cachePhase: CachePhase?
@@ -736,6 +790,11 @@ struct PerformanceHistory {
             let recent = samples.count > 3 ? aggregate(samples.prefix(3)).medianCostMilliseconds : nil
             var frames = aggregate(samples[...], recent: recent)
             frames.medianAverageMilliseconds = median(samples.map(\.averageMilliseconds))
+            let recentSamples = samples.prefix(3)
+            let rates = recentSamples.compactMap(\.steadyHitchesPerMinute)
+            if rates.count == recentSamples.count, rates.count >= 2 {
+                frames.recentHitchesPerMinute = rates.sorted(by: >)[1]
+            }
             frames.targetFPS = key.target
             frames.limit = key.limit
             frames.cachePhase = key.phase

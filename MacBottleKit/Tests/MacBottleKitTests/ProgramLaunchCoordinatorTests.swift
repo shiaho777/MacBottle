@@ -225,3 +225,27 @@ final class ProgramLaunchCoordinatorTests: XCTestCase {
         ))
     }
 }
+
+extension ProgramLaunchCoordinatorTests {
+    func testWindowCheckKeepsDuplicateLaunchBlockedUntilProcessExits() {
+        let coordinator = ProgramLaunchCoordinator.shared
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let bottle = Bottle(bottleUrl: root, inFlight: true)
+        let url = root.appending(path: "Title.exe")
+        coordinator.dismiss()
+        defer { coordinator.dismiss() }
+        XCTAssertTrue(coordinator.beginLaunch(programURL: url, programName: "Title", bottle: bottle,
+                                              waitForProcess: true))
+        coordinator.showGameLaunch(url: url, bottle: bottle, detail: "Starting")
+        coordinator.updateGameStage(url: url, detail: "Checking")
+        XCTAssertEqual(coordinator.phase, .launching(programName: "Title.exe · Checking",
+                                                     bottleName: bottle.settings.name))
+        coordinator.observedProcess(programURL: url)
+        coordinator.updateGameStage(url: url, detail: "Late event")
+        XCTAssertEqual(coordinator.phase, .launched(programName: "Title.exe"))
+        XCTAssertFalse(coordinator.canStart(programURL: url))
+        coordinator.completeLaunch(programURL: url, programName: "Title", exitCode: 0)
+        XCTAssertTrue(coordinator.canStart(programURL: url))
+        XCTAssertEqual(coordinator.phase, .idle)
+    }
+}

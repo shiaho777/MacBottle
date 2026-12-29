@@ -97,7 +97,7 @@ final class RuntimeLaunchOptimizerTests: XCTestCase {
             ]
         )
         XCTAssertEqual(env["DXVK_HUD"], "fps")
-        XCTAssertEqual(env["DXVK_LOG_LEVEL"], "none")
+        XCTAssertEqual(env["DXVK_LOG_LEVEL"], "error")
         XCTAssertEqual(env["DXVK_STATE_CACHE"], "1")
     }
 
@@ -153,7 +153,8 @@ final class RuntimeLaunchOptimizerTests: XCTestCase {
                 "default channels must not enable \(expensive); it costs CPU per call"
             )
         }
-        XCTAssertTrue(channels.contains("err"))
+        XCTAssertTrue(channels.hasPrefix("-all,"))
+        XCTAssertTrue(channels.contains("err+all"))
     }
 
     func testVerboseChannelsRemainAvailableAsOptIn() {
@@ -173,5 +174,28 @@ final class RuntimeLaunchOptimizerTests: XCTestCase {
             UpdateCheckThrottle.shouldCheck(last: now.addingTimeInterval(3600), now: now),
             "a backwards clock must not lock the check out forever"
         )
+    }
+}
+
+extension RuntimeLaunchOptimizerTests {
+    func testResolvedRendererDrivesRuntimeDefaultsWithoutCrossLoadingMetal() {
+        let status = D3DMetalStatus(available: true, frameworkURL: URL(filePath: "/fixture/D3DMetal.framework"),
+                                    sharedLibraryURL: nil, linkedUnixModules: true, sourceDescription: "fixture")
+        for profile: RuntimeProfile in [.modern64, .classic32] {
+            let dxvk = RuntimeLaunchOptimizer.environment(profile: profile, bottleDXVKEnabled: false,
+                                                           base: ["DXVK_HUD": "fps"], d3dMetalStatus: status,
+                                                           renderer: .dxvk)
+            XCTAssertEqual(dxvk["DXVK_HUD"], "fps")
+            XCTAssertEqual(dxvk["DXVK_STATE_CACHE"], "1")
+            XCTAssertEqual(dxvk["DXVK_LOG_PATH"], "none")
+            XCTAssertNil(dxvk["WINEDLLPATH"])
+            XCTAssertNil(dxvk["D3DMETAL_FORCE_METAL"])
+        }
+        for backend: RecipeRenderer in [.dxmt, .vkd3d, .wined3d, .moltenvk, .d3dmetal] {
+            let env = RuntimeLaunchOptimizer.environment(profile: .modern64, bottleDXVKEnabled: true,
+                                                          base: [:], d3dMetalStatus: status, renderer: backend)
+            XCTAssertNil(env["DXVK_STATE_CACHE"])
+            XCTAssertEqual(env["WINEDLLPATH"], backend == .d3dmetal ? "/fixture" : nil)
+        }
     }
 }

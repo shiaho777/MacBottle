@@ -40,6 +40,15 @@ final class FrameTimeParserTests: XCTestCase {
         XCTAssertEqual(FrameTimeParser.parse("frame 8.0 ms"), [8.0])
     }
 
+    func testWindowsFrameLinesKeepTheSameNumericAndAggregateRules() {
+        let log = "frame time: 8.125 ms\r\nframetime=12 ms\r\nframe time: 30 ms p99\r\nFRAME time: 6 ms"
+        XCTAssertEqual(FrameTimeParser.parse(log), [8.125, 12, 6])
+        XCTAssertEqual(FrameTimeParser.sample(in: "frametime=111.25 ms\r"), 111.25)
+        for invalid in ["", "+8", "1e3", ".5", "3.", "0", "0.0", "2.3.4", "nan", "inf"] {
+            XCTAssertNil(FrameTimeParser.sample(in: "frame time: \(invalid) ms"))
+        }
+    }
+
     func testIgnoresImplausibleValues() {
         XCTAssertTrue(FrameTimeParser.parse("FPS: 0\nframetime 0 ms\n").isEmpty)
     }
@@ -217,5 +226,53 @@ final class FrameTimeParserTests: XCTestCase {
 
     func testEmptyStats() {
         XCTAssertNil(FrameTimeParser.stats([]))
+    }
+}
+
+extension RuntimeRecoveryTests {
+    @MainActor
+    func testRepeatedHitchesBreakTiesOnlyForLongMatchedSessions() throws {
+        try installFixture()
+        let url = prefix.appending(path: "game.exe")
+        try LaunchEnginePolicyTests.writePEFixture(optionalHeaderMagic: 0x20b, to: url)
+        let bottle = Bottle(bottleUrl: prefix, inFlight: true)
+        defer { ProgramRunLogStore.shared.clearBottle(bottle) }
+        var smooth = try measuredRun(bottle: bottle, url: url, renderer: .dxvk, milliseconds: 24)
+        var previous = try measuredRun(bottle: bottle, url: url, renderer: .wined3d, milliseconds: 24)
+        previous.choiceSource = .verified
+        let recorder = FrameTimeRecorder()
+        recorder.append(Data(String(repeating: "frame 24 ms\n", count: 2_348).utf8), standardError: false)
+        recorder.append(Data("frame 101 ms\nframe 102 ms\n".utf8), standardError: false)
+        let hitches = try XCTUnwrap(recorder.finish())
+        XCTAssertEqual(hitches.hitchCount, 2)
+        XCTAssertEqual(try XCTUnwrap(hitches.hitchesPerMinute), 120 / 56.555, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(hitches.steadyHitchesPerMinute), 120 / 51.539, accuracy: 0.001)
+        let loading = FrameTimeRecorder()
+        loading.append(Data("frame 200 ms\nframe 201 ms\n".utf8), standardError: false)
+        loading.append(Data(String(repeating: "frame 24 ms\n", count: 2_348).utf8), standardError: false)
+        XCTAssertEqual(loading.finish()?.hitchCount, 2)
+        XCTAssertEqual(loading.finish()?.steadyHitchesPerMinute, 0)
+        func pick(_ other: ProgramRunRecord, _ goal: LearningGoal) -> RecipeRenderer? {
+            var history = [smooth, previous, smooth, other]
+            for index in history.indices {
+                history[index].id = UUID()
+                history[index].startedAt = Date(timeIntervalSince1970: Double(index + 1))
+            }
+            var settings = ProgramSettings()
+            settings.learningGoal = goal
+            let planner = CompatibilityPlanner.make(url: url, bottle: bottle.settings, settings: settings,
+                                                     recipe: nil, arguments: [])
+            return planner.ranked(engines: [engine], history: history).first?.renderer
+        }
+        var intermittent = previous
+        previous.frameStats = hitches
+        XCTAssertEqual(pick(intermittent, .balanced), .wined3d)
+        XCTAssertEqual(pick(previous, .throughput), .wined3d)
+        XCTAssertEqual(pick(previous, .balanced), .dxvk)
+        intermittent.frameStats = hitches
+        intermittent.frameStats?.hitchCount = nil
+        XCTAssertEqual(pick(intermittent, .balanced), .wined3d)
+        smooth.frameStats?.measuredSeconds = 10
+        XCTAssertEqual(pick(previous, .balanced), .wined3d)
     }
 }

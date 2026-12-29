@@ -104,7 +104,7 @@ public extension Process {
         let stopReading: @Sendable () -> Void = { cleanup.finish() }
         // Both stdout and stderr handlers write to the same log file;
         // FileWriteBox serializes them and enforces the capture cap.
-        let writeBox = fileHandle.map { FileWriteBox(handle: $0, maxBytes: 12 * 1024 * 1024) }
+        let writeBox = fileHandle.map { FileWriteBox(handle: $0) }
         let outLines = LineAccumulator()
         let errLines = LineAccumulator()
 
@@ -187,7 +187,7 @@ public extension Process {
 
             continuation.yield(.started(self))
 
-            let box = FileWriteBox(handle: fileHandle, maxBytes: 12 * 1024 * 1024)
+            let box = FileWriteBox(handle: fileHandle)
             cleanup.start(output: { data in
                 frames?.append(data, standardError: false)
                 box.write(data)
@@ -268,6 +268,7 @@ public extension Process {
 private final class PipeReaderCleanup: @unchecked Sendable {
     private let readers: [FileHandle]
     private let queue = DispatchQueue(label: "MacBottle.process.output")
+    private var buffer = [UInt8](repeating: 0, count: 16_384)
     private var sources: [DispatchSourceRead] = []
     private var consumers: [@Sendable (Data) -> Void] = []
 
@@ -292,11 +293,10 @@ private final class PipeReaderCleanup: @unchecked Sendable {
 
     private func drain(index: Int) {
         guard consumers.indices.contains(index), !sources[index].isCancelled else { return }
-        var buffer = [UInt8](repeating: 0, count: 16_384)
         for _ in 0..<64 {
             let count = Darwin.read(readers[index].fileDescriptor, &buffer, buffer.count)
             if count > 0 {
-                consumers[index](Data(buffer.prefix(count)))
+                buffer.withUnsafeBytes { consumers[index](Data($0.prefix(count))) }
             } else if count == 0 {
                 sources[index].cancel()
                 return
@@ -321,36 +321,45 @@ private final class PipeReaderCleanup: @unchecked Sendable {
 private final class FileWriteBox: @unchecked Sendable {
     private let lock = NSLock()
     private var handle: FileHandle?
-    private let maxBytes: UInt64
-    private var written: UInt64 = 0
-    private var truncated = false
+    private static let tailBytes = 240 * 1024
+    private var remaining = 12 * 1024 * 1024 - tailBytes - 128
+    private var tail = Data()
+    private var cursor = 0
+    private var wrapped = false
 
-    init(handle: FileHandle, maxBytes: UInt64 = 12 * 1024 * 1024) {
+    init(handle: FileHandle) {
         self.handle = handle
-        self.maxBytes = maxBytes
     }
 
     func write(_ data: Data) {
         guard !data.isEmpty else { return }
         lock.lock()
         defer { lock.unlock() }
-        guard let handle, !truncated else { return }
-        let remaining = maxBytes > written ? maxBytes - written : 0
-        if remaining == 0 {
-            markTruncatedLocked(handle: handle)
-            return
+        guard let handle else { return }
+        let count = min(remaining, data.count)
+        if count > 0 {
+            try? handle.write(contentsOf: data.prefix(count))
+            remaining -= count
         }
-        if UInt64(data.count) <= remaining {
-            handle.write(data)
-            written += UInt64(data.count)
-            return
+        guard count < data.count else { return }
+        let bytes = data.dropFirst(count)
+        let capacity = Self.tailBytes
+        if bytes.count >= capacity {
+            wrapped = wrapped || !tail.isEmpty || bytes.count > capacity
+            tail = Data(bytes.suffix(capacity))
+            cursor = 0
+        } else if bytes.count + tail.count <= capacity {
+            tail.append(bytes)
+        } else {
+            wrapped = true
+            if tail.count < capacity { cursor = tail.count }
+            let first = min(bytes.count, capacity - cursor)
+            tail.replaceSubrange(cursor..<min(cursor + first, tail.count), with: bytes.prefix(first))
+            if first < bytes.count {
+                tail.replaceSubrange(0..<(bytes.count - first), with: bytes.dropFirst(first))
+            }
+            cursor = (cursor + bytes.count) % capacity
         }
-        let prefix = data.prefix(Int(remaining))
-        if !prefix.isEmpty {
-            handle.write(Data(prefix))
-            written += UInt64(prefix.count)
-        }
-        markTruncatedLocked(handle: handle)
     }
 
     func write(line: String) {
@@ -358,21 +367,18 @@ private final class FileWriteBox: @unchecked Sendable {
         write(data)
     }
 
-    private func markTruncatedLocked(handle: FileHandle) {
-        guard !truncated else { return }
-        truncated = true
-        let notice = "\n---- log truncated at \(maxBytes) bytes (capture size limit) ----\n"
-        if let noticeData = notice.data(using: .utf8) {
-            handle.write(noticeData)
-            written += UInt64(noticeData.count)
-        }
-    }
-
     func close() {
         lock.lock()
+        defer { lock.unlock() }
+        if wrapped {
+            try? handle?.write(contentsOf: Data("\n---- log truncated (capture size limit), final output ----\n".utf8))
+        }
+        if !tail.isEmpty {
+            try? handle?.write(contentsOf: tail.dropFirst(cursor))
+            if cursor > 0 { try? handle?.write(contentsOf: tail.prefix(cursor)) }
+        }
         try? handle?.close()
         handle = nil
-        lock.unlock()
     }
 }
 

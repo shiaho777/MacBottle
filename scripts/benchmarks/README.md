@@ -372,6 +372,10 @@ The ARM64 probe records aggregate directory sizes for the isolated workspace. An
 
 Use strings such as `1920x1080`, `off`, `uncapped` and the exact upscaling algorithm and percentage. Include any extra quality settings as additional profile fields. Check the API in the game log. Configuration, cache phase and visual checks are operator observations. The tool compares recorded versions, components, machine, route and settings within groups. It cannot detect an undeclared in-game change. Compare `cachePhase`, `cacheDisabled`, `dxvkAsync` or `frameQueue` separately. Use `program` for explicit game frame times or `metalTrace` for an imported Instruments layer. Unknown Steam exits require a matching PID and manual completion evidence, and stay labeled unknown. Reject incomplete, crashed or visually invalid scenes for frame comparisons and retain them in the original logs for reliability analysis.
 
+Set `variable` to `runtime` to compare Wine builds or renderers. Use the same nonempty scene label in MacBottle, a single cache phase and identical game settings. Include failed runs so their completion and crash counts remain visible. Only confirmed, visually checked completions contribute to timing summaries. The report distinguishes process spawn from the first matched game window. The latter may be a splash screen.
+
+For a game with its own instrumentation, set `source` to `scene` and add `frameIntervalsMS` to each completed run alongside `profile`. Supply at least 100 positive intervals in milliseconds from the same measurement point. These intervals measure game callbacks. Keep them separate from display timing. See the [fixed Powder Toy scenario](powder-scene.lua) and [validation notes](../../docs/RUNTIME_VALIDATION.md).
+
 ### ARM64 first launch and RpcSs
 
 Use a fresh output directory and one graphics backend. The startup probe skips the CPU test so that the first graphics launch includes initialization. Mullion, D3DMetal and VKD3D use D3D12. DXVK uses D3D11.
@@ -473,7 +477,7 @@ clang++ -std=c++20 -O1 -Wall -Wextra -Werror scripts/benchmarks/check-mullion-ch
 .build/check-icb-chunks
 ```
 
-For an experimental engine build, append `--chunks` to the allocator build command above, use a fresh output directory for both stages, and pass the new allocator directory to the bridge build. The path also requires pool mode and `MACBOTTLE_MULLION_ICB_CHUNKS=1` in the Windows program environment. Look for `MacBottle ICB chunked slots=` on first use. The v3 bridge banner alone does not confirm a split. This patch changes the generated render resolver and its private parameter layout, even when the per-program switch is off. Keep this engine separate until tested.
+For an experimental engine build, append `--chunks-baseline` to the allocator build command above, use a fresh output directory for both stages, and pass the new allocator directory to the bridge build. The path also requires pool mode and `MACBOTTLE_MULLION_ICB_CHUNKS=1` in the Windows program environment. Look for `MacBottle ICB chunked slots=` on first use. The v3 bridge banner alone does not confirm a split. This patch changes the generated render resolver and its private parameter layout, even when the per-program switch is off. Keep this engine separate until tested.
 
 The v8 chunk build keeps the v6 private parameter size of 336 bytes and 32-byte stream records. The allocator build emits `chunks-v8.sha256`. The bridge installer checks it and copies the paired hashes into `macbottle-icb-chunks-v8.sha256`. The base pool receipt stays at v3. Older v2 through v7 chunk builds keep separate managed shader caches. Streaming requires v3 or later. Keep any custom shader cache path distinct for each build. MacBottle checks this receipt before accepting any of these program flags and isolates the experimental shader cache and verification history. The flags require the pool mode and the chunk build. No flags are enabled by default.
 
@@ -628,7 +632,7 @@ MACBOTTLE_MULLION_ICB=1 MACBOTTLE_MULLION_ICB_POOL=1 MACBOTTLE_MULLION_ICB_CHUNK
 
 #### Tracing GPU allocations and scene transitions
 
-Rebuild both the allocator with `--chunks` and the Wine bridge. The v8 allocator
+Rebuild both the allocator with `--chunks-baseline` and the Wine bridge. The v8 allocator
 keeps up to 128 MiB of eligible idle textures. Before a standalone buffer or heap
 request of at least 64 MiB it retires textures idle for over 250 ms. Reuse still
 requires the original format, size, usage, GPU completion and initialization
@@ -721,7 +725,7 @@ frame logs, and keep stopped runs separate.
 For a matching control build, pass `--chunks-control` to
 `build-mullion-allocator.sh` in a new directory and build the bridge with
 that directory. The bridge verifies the control receipt and bypasses layout
-caching. Use `--chunks` for the normal v8 build with the smaller texture pool
+caching. Use `--chunks-baseline` for the original v8 build with the smaller texture pool
 and layout cache. Use `--chunks-buffers` to additionally test private GPU
 buffers and write-combined uploads. All three keep the same buffer trace and
 ordered ICB reuse fix, and require v8 at launch.
@@ -804,3 +808,183 @@ python3 scripts/benchmarks/gravitymark-guard.py --compare pacing --run "$cli" "$
 
 Compare frame-time tails, drawable wait times, peak memory and screenshots
 together. These experiments do not update game recommendations.
+
+### Mullion v8 P4 and the Windows Quake II replay
+
+Use the same pinned MetalSharp app, source and LLVM-MinGW toolchain as above.
+Build each pair in new directories. `--chunks-baseline` preserves the original
+v8 behavior. `--chunks` includes P4 and generates an extra receipt binding the
+core to the bridge. Other experimental flags keep their existing behavior.
+
+```sh
+b=scripts/benchmarks
+bash "$b/build-mullion-allocator.sh" "$metalsharp" "$src" "$out/old-core" --chunks-baseline
+bash "$b/build-mullion-icb.sh" "$metalsharp" "$src" "$out/old" "$out/old-core"
+bash "$b/build-mullion-allocator.sh" "$metalsharp" "$src" "$out/new-core" --chunks
+bash "$b/build-mullion-icb.sh" "$metalsharp" "$src" "$out/new" "$out/new-core"
+```
+
+For the per-program picker, keep the new bundle at
+`~/Library/Application Support/app.macbottle.MacBottle/ARM64Engines/mullion-v8-p4/MetalSharp-Wine.app`.
+The original v8 location and prefix remain separate. Neither build is an automatic recommendation.
+
+Run the native checks on an Apple Silicon Mac. The layout workload deliberately
+alternates descriptors mapping to the same cache slot. Its CPU time only measures
+layout queries. The command pool test uses simulated resources and includes
+expected budget denials.
+
+```sh
+xcrun clang++ -std=c++20 -O2 "$b/check-mullion-p4.cpp" -o "$out/core-check"
+"$out/core-check"
+xcrun clang -O2 -fblocks -DMB_P4=1 -I"$src/src/winemetal" "$b/check-mullion-icb.m" -framework Foundation -framework Metal -o "$out/icb-check"
+"$out/icb-check"
+for mode in A B; do
+  flags=()
+  if test "$mode" = B; then flags+=("-DMB_P4=1"); fi
+  xcrun clang -O2 -fblocks "${flags[@]}" -I"$src/src/winemetal" "$b/check-mullion-layout.m" -framework Metal -framework Foundation -o "$out/layout$mode"
+done
+for mode in A B B A B A A B; do printf '%s ' "$mode"; "$out/layout$mode"; done
+```
+
+The replay uses [MrQuake2](https://github.com/glampert/mr-quake2/tree/3fa1615edea11bfb04358c3375e381bc5c3c4d64)
+and the [Quake II demo data](https://github.com/yquake2/yquake2remaster/blob/master/doc/020_installation.md).
+Use the demo's `Install/Data/baseq2/pak0.pak` and a local x64
+`d3dcompiler_47.dll`. The build script verifies the demo hash and fetches the
+pinned engine source with `gh`. It builds in a new folder with LLVM-MinGW,
+disables Optick and PIX, records the game's timedemo clock and QPC intervals,
+and optionally reads back the 250th rendered view. Keep third-party binaries
+and game files outside version control.
+
+```sh
+python3 "$b/build-mrquake2.py" "$pak" "$compiler" "$out/mrq2"
+python3 "$b/quake2.py" "$cli" "$out/old/MetalSharp-Wine.app" "$out/new/MetalSharp-Wine.app" "$out/mrq2/bin" "$out/quake2-results" --wait 120
+```
+
+The runner isolates each engine's home and Wine prefix, reuses the same game
+path and resets the game files for each run. It checks both images before the
+timed A/B/B/A runs. Each timed run uses the same demo at 1280×720 with GPU
+telemetry, sound off and no readback. The runner checks FEX, mapped modules,
+GPU samples, completion, frame counts and both clocks. It keeps the small
+probe memory limits and stops on a reported footprint above 1536 MiB.
+`--wait` limits the time to wait for headroom before each launch. A failed run
+leaves its logs in place. Only complete comparisons write `comparison.json`.
+A short timedemo measures game-loop throughput and frame pacing, not display
+refresh rate or long-session stability.
+
+For Quake II, `preflight.jsonl` records free disk space and memory samples for
+each stage, even if a launch is blocked. The runner requires at least 2 GiB
+free before a launch and stops if available space drops below 1 GiB during the
+run. The `monitoring` section of a completed report counts intervals and
+stalls longer than 100 ms across both timed runs per engine and retains the
+worst interval. The image checks are excluded. An interrupted or rejected run
+does not count as a completed test or as a game crash.
+
+### Testing D3D12 upload buffer reuse
+
+`--chunks-uploads` builds a separate P4 candidate. Keep it outside the engine
+picker during evaluation. It reuses idle, exclusively owned, committed upload
+buffers on the same device after queued work retires. Matching requires the
+same size, in 64 KiB steps from 64 KiB to 2 MiB. The pool holds at most eight
+buffers and 8 MiB. It clears bytes before reuse, ages entries at 250 ms on
+maintenance calls, and drains on pressure. Set `MACBOTTLE_MULLION_UPLOAD_POOL=0`
+in the engine environment to disable reuse in this build.
+
+```sh
+b=scripts/benchmarks
+bash "$b/build-mullion-allocator.sh" "$metalsharp" "$src" "$out/upload-core" --chunks-uploads
+bash "$b/build-mullion-icb.sh" "$metalsharp" "$src" "$out/uploads" "$out/upload-core"
+xcrun clang++ -std=c++20 -O2 -Wall -Wextra -Werror "$b/check-mullion-uploads.cpp" -o "$out/check-pool"
+"$out/check-pool"
+x86_64-w64-mingw32-clang -O2 "$b/check-mullion-upload.c" -o "$out/check-upload.exe" -ld3d12 -ldxguid
+python3 "$b/quake2.py" "$cli" "$out/old/MetalSharp-Wine.app" "$out/new/MetalSharp-Wine.app" "$out/mrq2/bin" "$out/three-way" --third "$out/uploads/MetalSharp-Wine.app" --upload-probe "$out/check-upload.exe" --cycles 3 --wait 180
+```
+
+The optional Windows probe runs on the last two engines before collecting
+timings. It checks the initial contents and live GPU addresses,
+then verifies every byte after each of 64 GPU copies and fence signals.
+Compare actual 1 MiB Metal allocation counts in the traces as well.
+
+With three engines the first cycle runs A B C C B A. Each subsequent cycle
+rotates the starting engine and reverses the second pass. Three cycles put
+each engine in each position twice. The first image run per engine checks
+the back buffer separately. A short wait **after** the timedemo lets the
+runner verify the core, bridge and FEX mappings of the actual Metal process.
+The report counts physical 1 MiB buffers across the process, including
+startup. The count measures allocator activity. It cannot establish a memory
+or frame-rate improvement on its own. Compare timing distributions, peak
+footprint, sampled Metal memory, slow frames and failed launches together.
+
+### Second-round shader and frame-time diagnostics
+
+To test the second candidate, build the third engine with `--chunks-tuned`
+in fresh output directories. Use the same original v8 and P4 builds for A
+and B. Rebuild MrQuake2 once for all three engines with the current build
+script. The image run warms each engine's own caches. Keep its measurements
+separate from the six timing runs per engine.
+
+The third build combines upload reuse with a per-device ring holding the
+last 16 newly loaded shader functions. Each retained payload is at most
+256 KiB. The 4 MiB payload limit excludes driver allocations and references
+still owned by active pipelines. The engine drops these extra references
+under memory pressure. It honors disabled shader caching and Metal capture.
+`MACBOTTLE_MULLION_SHADER_RETAIN=0` disables retention. No draw is skipped.
+
+With GPU tracing, the device emits counters when it shuts down. `shaders`
+counts requests, `builds` includes loading stored functions and `translations`
+counts compiler calls. `eligible`, `retained` and `reused` refer to upload
+buffers. `busy` indicates a failed ownership or backing check, and `pressure`
+counts releases excluded by the memory governor. An absent record means the
+counters are unknown.
+
+The instrumented renderer collects QPC ticks in memory. After timing ends,
+`phases.csv` records elapsed ticks and call counts as `ticks/calls`. Row 0
+covers startup. Row 37 covers the interval between the 37th and 38th
+timestamps. The last row has no subsequent timestamp and is excluded from
+the totals. The QPC frequency is in the third field of `frames.csv`'s
+header. Allocation time can overlap upload time. Fence waits usually fall
+inside frame advance. A screenshot also forces a separate wait. Closing
+the command list may wait on deferred pipeline
+work. A long API call alone cannot identify the thread or GPU event it
+waited for.
+
+`focus.txt` stores one window state per timestamp. F means foreground,
+B means background and M means minimized. Inspect `comparableFocus` before
+interpreting the medians. If it is false, compare only complete groups
+with the same stable foreground or background state across all engines.
+`pairedTimings` groups complete passes by window state and lists each
+included run. It reports medians of per-run measurements, CPU phase totals
+and the number of passes where the last engine beat each other engine on
+FPS or 1% low. Mixed or minimized passes and image checks are excluded.
+
+### Third-round D3D12 queue synchronization
+
+Build the third engine in a new directory with `--chunks-sync`. This
+includes the second-round caches. Direct queue submission and encoding
+workers request rendering QoS when the engine's QoS policy allows it.
+The completion thread skips the feedback-count query when its pending
+list is empty and no blocking check is requested.
+
+During an ordinary GPU warning timer, a change of sequence updates the
+current buffer and start time under the same lock. The monitor rechecks
+both at its deadline. Explicit device timeouts and GPU debug tracing keep
+the per-transition notifications. Shutdown always wakes the monitor.
+The order of GPU completion, CPU callbacks and fence signaling is unchanged.
+`MACBOTTLE_MULLION_QUEUE_SYNC=0` or Metal capture disables these optimizations.
+
+Run both the original timeout tests and delayed wakeup checks against
+the patched source in the allocator output directory.
+
+```sh
+for test in "$core/source/tests/host/queue_watch.cpp" "$b/check-mullion-sync.cpp"; do
+  xcrun clang++ -std=c++20 -Wall -Wextra -Werror -O2 -I"$core/source/src/d3d12" "$test" -o "$core/check-watch"
+  "$core/check-watch"
+done
+```
+
+When GPU tracing is on, `queues` contains per-type totals for the process
+in nanoseconds. The `execute` stage measures queue-side encoding and
+submission. The `present` stage includes `acquire` for drawable acquisition.
+The `gpu` stage measures the time the completion thread spends in the
+Metal wait path. These stages can overlap. `watchNotifies` counts calls to
+notify the diagnostic thread, which can already be awake. Use the renderer's
+per-interval `wait` field for the time the game spends waiting on its fence.

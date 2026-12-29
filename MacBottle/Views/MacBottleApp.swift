@@ -47,8 +47,7 @@ struct MacBottleApp: App {
                 }
         }
         .defaultSize(width: 1180, height: 720)
-        // Don't ask me how this works, it just does
-        .handlesExternalEvents(matching: ["{same path of URL?}"])
+        .handlesExternalEvents(matching: ["*"])
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("check.updates") {

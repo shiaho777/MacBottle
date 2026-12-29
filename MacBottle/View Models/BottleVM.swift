@@ -30,6 +30,7 @@ final class BottleVM {
 
     var bottlesList = BottleData()
     var bottles: [Bottle] = []
+    @ObservationIgnored var preparingGames = Set<String>()
 
     func loadBottles() {
         bottles = bottlesList.loadBottles()
@@ -48,54 +49,59 @@ final class BottleVM {
     }
 
     func createNewBottle(bottleName: String, winVersion: WinVersion, bottleURL: URL) -> URL {
-        let newBottleDir = bottleURL.appending(path: UUID().uuidString)
-
-        Task.detached {
-            var bottleId: Bottle?
+        let url = bottleURL.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        Task {
             do {
-                guard EngineInstaller.isEngineInstalled() else {
-                    throw BottleCreationError.wineNotInstalled
-                }
-                guard FileManager.default.fileExists(atPath: Wine.wineBinary.path(percentEncoded: false)) else {
-                    throw BottleCreationError.wineBinaryMissing(Wine.wineBinary.path(percentEncoded: false))
-                }
-
-                try FileManager.default.createDirectory(atPath: newBottleDir.path(percentEncoded: false),
-                                                        withIntermediateDirectories: true)
-                let bottle = await MainActor.run {
-                    Bottle(bottleUrl: newBottleDir, inFlight: true)
-                }
-                bottleId = bottle
-
-                await MainActor.run {
-                    bottle.settings.windowsVersion = winVersion
-                    bottle.settings.name = bottleName
-                    self.bottles.append(bottle)
-                }
-
-                try await Wine.changeWinVersion(bottle: bottle, win: winVersion)
-                let wineVer = try await Wine.wineVersion()
-                await MainActor.run {
-                    bottle.settings.wineVersion = SemanticVersion(wineVer) ?? SemanticVersion(0, 0, 0)
-                    self.bottlesList.paths.append(newBottleDir)
-                    self.loadBottles()
-                }
+                _ = try await createBottle(named: bottleName, version: winVersion, at: url)
             } catch {
-                Logger.app.error("Failed to create new bottle: \(error.localizedDescription)")
-                try? FileManager.default.removeItem(at: newBottleDir)
-                if let bottle = bottleId {
-                    await MainActor.run {
-                        if let index = self.bottles.firstIndex(of: bottle) {
-                            self.bottles.remove(at: index)
-                        }
-                    }
-                }
-                await MainActor.run {
-                    Self.presentCreationError(error)
-                }
+                Self.presentCreationError(error)
             }
         }
-        return newBottleDir
+        return url
+    }
+
+    func createBottle(named name: String, version: WinVersion = .win10,
+                      at location: URL? = nil, game: URL? = nil, recipe: Recipe? = nil,
+                      preparation: (@MainActor @Sendable (String) -> Void)? = nil) async throws -> Bottle {
+        guard EngineInstaller.isEngineInstalled() else { throw BottleCreationError.wineNotInstalled }
+        guard FileManager.default.isExecutableFile(atPath: Wine.wineBinary.path) else {
+            throw BottleCreationError.wineBinaryMissing(Wine.wineBinary.path)
+        }
+        let parent = UserDefaults.standard.url(forKey: "defaultBottleLocation") ?? BottleData.defaultBottleDir
+        let url = location ?? parent.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let files = FileManager.default
+        try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try files.createDirectory(at: url, withIntermediateDirectories: false)
+        let bottle = Bottle(bottleUrl: url, inFlight: true)
+        bottle.settings.windowsVersion = version
+        bottle.settings.name = name
+        bottles.append(bottle)
+        do {
+            try await Wine.withInitialGameEngine(for: game, bottle: bottle, recipe: recipe) {
+                var cloned = false
+                if let preparation {
+                    cloned = try await Wine.prepareGamePrefix(bottle, version: version, progress: preparation)
+                } else {
+                    try await Wine.initializePrefix(bottle, version: version)
+                }
+                preparation?(String(localized: "open.prefix.fonts"))
+                let wineVersion = try await Wine.wineVersion()
+                bottle.settings.wineVersion = SemanticVersion(wineVersion) ?? SemanticVersion(0, 0, 0)
+                if game != nil { await GameInstaller.installCJKFontSubstitutions(bottle: bottle, offline: cloned) }
+            }
+            guard files.fileExists(atPath: url.appending(path: "Metadata.plist").path) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            try bottlesList.register(url)
+            bottle.inFlight = false
+            bottle.isAvailable = true
+            if !bottles.contains(where: { $0.url == url }) { bottles.append(bottle) }
+            return bottle
+        } catch {
+            bottles.removeAll { $0.url == url }
+            try? files.removeItem(at: url)
+            throw error
+        }
     }
 
     @MainActor

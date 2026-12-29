@@ -110,6 +110,8 @@ struct ProgramView: View {
                     }
                     .help(Text("runtime.mvkMode.help"))
                     if program.url.pathExtension.lowercased() == "exe" {
+                        Toggle("compat.autoRepair", isOn: $program.settings.automaticCompatibility)
+                            .help(Text("compat.autoRepair.help"))
                         Toggle("runtime.allowEngineDefault", isOn: $program.settings.allowEngineDefault)
                         Toggle("runtime.captureWindowsOutput", isOn: $program.settings.captureWindowsOutput)
                             .help(Text("runtime.captureWindowsOutput.help"))
@@ -438,7 +440,10 @@ private struct ProgramEnginePicker: View {
 
     private var engineBinding: Binding<String> {
         Binding(
-            get: { selected ? "trial:v8" : "wine:" + (program.settings.engineID ?? "") },
+            get: {
+                if selected { return isP4 ? "trial:p4" : "trial:v8" }
+                return "wine:" + (program.settings.engineID ?? "")
+            },
             set: { value in choose(value) }
         )
     }
@@ -448,9 +453,11 @@ private struct ProgramEnginePicker: View {
             && program.settings.metalSharp?.mullionMode == .version8
     }
 
-    private var eligible: Bool {
+    private var isP4: Bool { program.settings.metalSharp?.isMullionP4 == true }
+
+    private func eligible(useP4: Bool) -> Bool {
         program.settings.launchMode == .file && !program.settings.useNativeJava
-            && MullionV8.available && program.peFile?.architecture == .x64
+            && program.peFile?.architecture == .x64 && MullionV8.isAvailable(useP4: useP4)
             && !SteamLibraryMarker.isMarked(program.bottle)
     }
 
@@ -463,9 +470,12 @@ private struct ProgramEnginePicker: View {
             if let id = program.settings.engineID, installed[id] == nil {
                 Text(String(format: String(localized: "runtime.missing %@"), id)).tag("wine:" + id)
             }
-            if selected || eligible {
-                Divider()
+            if selected || eligible(useP4: false) || eligible(useP4: true) { Divider() }
+            if (selected && !isP4) || eligible(useP4: false) {
                 Text("runtime.v8Title").tag("trial:v8")
+            }
+            if (selected && isP4) || eligible(useP4: true) {
+                Text("runtime.p4Title").tag("trial:p4")
             }
         }
         .disabled(resolving || ProgramLaunchCoordinator.shared.isLaunching(programURL: program.url)
@@ -479,18 +489,19 @@ private struct ProgramEnginePicker: View {
     }
 
     private func choose(_ choice: String) {
-        guard !resolving, choice.hasPrefix("wine:") || (choice == "trial:v8" && eligible) else { return }
+        let useP4 = choice == "trial:p4"
+        let trial = choice == "trial:v8" || useP4
+        guard !resolving, choice.hasPrefix("wine:") || (trial && eligible(useP4: useP4)) else { return }
         failure = nil
         resolving = true
         Task {
             defer { resolving = false }
             do {
-                let trial = choice == "trial:v8"
-                let selection = trial ? try await MullionV8.selection() : nil
+                let selection = trial ? try await MullionV8.selection(useP4: useP4) : nil
                 try await BottleRecovery.shared.create(for: program.bottle, reason: .engine, label: program.name)
                 guard !ProgramLaunchCoordinator.shared.isLaunching(programURL: program.url) else { return }
                 if let selection {
-                    if eligible { program.settings.metalSharp = selection }
+                    if eligible(useP4: useP4) { program.settings.metalSharp = selection }
                 } else {
                     let identifier = String(choice.dropFirst(5))
                     var settings = program.settings
@@ -505,17 +516,6 @@ private struct ProgramEnginePicker: View {
     }
 }
 
-extension MullionMode {
-    var title: String {
-        switch self {
-        case .standard: return String(localized: "runtime.icbStandard")
-        case .compat: return String(localized: "runtime.icbCompat")
-        case .pool: return String(localized: "runtime.icbPool")
-        case .version8: return String(localized: "runtime.v8Title")
-        }
-    }
-}
-
 struct ARMRuntimeDetails: View {
     let selection: MetalSharpSelection
     let run: ProgramRunRecord
@@ -525,7 +525,8 @@ struct ARMRuntimeDetails: View {
             LabeledContent("runtime.armFingerprint", value: String(fingerprint.prefix(12)))
         }
         if let mode = selection.mullionMode, mode != .standard {
-            LabeledContent("runtime.icbRequested", value: mode.title)
+            let requested = selection.isMullionP4 ? String(localized: "runtime.p4Title") : mode.title
+            LabeledContent("runtime.icbRequested", value: requested)
             LabeledContent("runtime.icbLoaded", value: run.observation?.mullionMode?.title ?? "—")
             if let count = run.observation?.recoveredPipelines {
                 LabeledContent("runtime.icbRecovered", value: "≥ \(count)")
@@ -769,6 +770,9 @@ struct PerformanceSummary: View {
                             if frames.readAhead == true { Text("cache.readAhead") }
                         }
                     }
+                    if let rate = frames.recentHitchesPerMinute {
+                        Text(String(format: String(localized: "runtime.hitchRate %.1f"), rate))
+                    }
                     if metrics.compared && (metrics.comparisonCount ?? 2) > 1 {
                         HStack {
                             let key = (metrics.goal ?? .balanced) == .balanced
@@ -798,10 +802,51 @@ struct FrameComparison: View {
         if runs.count == 2 {
             let program = runs[0].comparableFrames(with: runs[1], display: false)
             let display = runs[0].comparableFrames(with: runs[1], display: true)
+            let cross = runs[0].differentRuntime(from: runs[1])
             VStack(alignment: .leading, spacing: 12) {
                 Text("runtime.compare").font(.headline)
+                if runs.contains(where: \.isBenchmark) {
+                    Label("compatibility.benchmark", systemImage: "gauge.with.dots.needle.50percent")
+                }
+                if let scene = runs[0].runtime?.snapshot?.workload, scene == runs[1].runtime?.snapshot?.workload {
+                    LabeledContent("learning.workload", value: scene)
+                }
+                Grid(alignment: .trailing, horizontalSpacing: 18, verticalSpacing: 6) {
+                    GridRow {
+                        Text("runtime.engineBuild").gridColumnAlignment(.leading)
+                        ForEach(runs) { run in Text(verbatim: run.runtime?.buildID ?? "—").lineLimit(2) }
+                    }
+                    GridRow {
+                        Text("runtime.backendUsed")
+                        ForEach(runs) { run in Text(verbatim: run.observation?.graphics?.rawValue ?? "—") }
+                    }
+                    GridRow {
+                        Text("runtime.result")
+                        ForEach(runs) { run in
+                            if run.crashDetected == true {
+                                Text("compat.crash").foregroundStyle(.red)
+                            } else {
+                                Text(verbatim: run.statusLabel)
+                            }
+                        }
+                    }
+                    GridRow {
+                        Text("runtime.hostStart")
+                        ForEach(runs) { run in
+                            Text(verbatim: run.spawnSeconds.map { String(format: "%.0f ms", $0 * 1000) } ?? "—")
+                        }
+                    }
+                    GridRow {
+                        Text("runtime.firstWindow")
+                        ForEach(runs) { run in
+                            let duration = run.observation?.firstWindowSeconds
+                            Text(verbatim: duration.map { String(format: "%.2f s", $0) } ?? "—")
+                        }
+                    }
+                }
                 if program == nil && display == nil {
-                    Text("runtime.compareUnavailable")
+                    Text(cross ? "runtime.crossHint" : "runtime.compareUnavailable")
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 } else {
                     Grid(alignment: .trailing, horizontalSpacing: 18, verticalSpacing: 6) {
                         GridRow {
@@ -891,6 +936,12 @@ struct FrameComparison: View {
             }
         }
         GridRow {
+            Text("1% Low (FPS)")
+            ForEach(stats.indices, id: \.self) { index in
+                Text(String(format: "%.1f", stats[index].onePercentLowFPS))
+            }
+        }
+        GridRow {
             Text("runtime.longFramesPerMinute")
             ForEach(stats.indices, id: \.self) { index in
                 Text(String(format: "%.1f", stats[index].longFramesPerMinute ?? 0))
@@ -924,6 +975,24 @@ struct ProcessEvidenceView: View {
                 Text(verbatim: differences.joined(separator: ", ")).font(.caption.monospaced())
             }
             if unknownExit { Text("runtime.exitUnknown").foregroundStyle(.secondary) }
+        }
+    }
+}
+
+struct GameStartupDetails: View {
+    let run: ProgramRunRecord
+
+    var body: some View {
+        if let observation = run.observation {
+            if let seconds = observation.firstWindowSeconds {
+                LabeledContent("runtime.firstWindow", value: String(format: "%.2f s", seconds))
+            }
+            if let seconds = observation.firstFrameSampleSeconds {
+                LabeledContent("runtime.firstSample", value: String(format: "%.2f s", seconds))
+            }
+            if observation.stableGameWindow == false && run.status != .running {
+                Text("runtime.unconfirmedWindow").foregroundStyle(.secondary)
+            }
         }
     }
 }

@@ -16,6 +16,8 @@
 //  If not, see https://www.gnu.org/licenses/.
 //
 
+import Foundation
+
 extension Wine {
     private enum RegistryKey: String {
         case currentVersion = #"HKLM\Software\Microsoft\Windows NT\CurrentVersion"#
@@ -122,6 +124,27 @@ extension Wine {
     @discardableResult
     public static func cfg(bottle: Bottle) async throws -> String {
         return try await Wine.runWine(["winecfg"], bottle: bottle)
+    }
+
+    @MainActor
+    public static func withInitialGameEngine(for url: URL?, bottle: Bottle, recipe: Recipe?,
+                                             prepare: @MainActor () async throws -> Void) async throws {
+        guard let url, url.pathExtension.lowercased() == "exe" else { return try await prepare() }
+        let selected = try await Task.detached(priority: .userInitiated) {
+            try LaunchEnginePolicy.resolve(program: url, bottle: bottle, recipe: recipe, engineID: nil, replay: nil)
+        }.value
+        try Task.checkCancellation()
+        try await $selection.withValue(selected) { try await prepare() }
+    }
+
+    public static func initializePrefix(_ bottle: Bottle, version: WinVersion) async throws {
+        let result = try await runWineCommand(["winecfg", "-v", version.rawValue], bottle: bottle, environment: [:])
+        guard result.status == 0, FileManager.default.fileExists(
+            atPath: bottle.url.appending(path: "drive_c/windows").path
+        ) else {
+            throw NSError(domain: "MacBottle.Prefix", code: Int(result.status),
+                          userInfo: [NSLocalizedDescriptionKey: String(localized: "alert.createBottle.failed")])
+        }
     }
 
     @discardableResult

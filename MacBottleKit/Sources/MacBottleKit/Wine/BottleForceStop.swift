@@ -18,6 +18,7 @@
 
 import Foundation
 import Darwin
+import CoreGraphics
 import os.log
 
 public final class BottleProcessRegistry: @unchecked Sendable {
@@ -171,6 +172,19 @@ public enum BottleForceStop {
         !hostPIDs(matchingPrefix: prefix.standardizedFileURL.path).isEmpty
     }
 
+    static func hasRunningGame(_ url: URL, in prefix: URL) -> Bool {
+        var targets = [url]
+        if case .unreal(let game) = GameLayout.detect(url) { targets.append(game) }
+        let names = Set(targets.map { $0.lastPathComponent.lowercased() })
+        return hostPIDs(matchingPrefix: prefix.standardizedFileURL.path).contains { pid in
+            guard let info = processInfo(pid: pid) else { return false }
+            return info.arguments.contains { arg in
+                let path = arg.replacingOccurrences(of: "\\", with: "/")
+                return path.split(separator: "/").last.map { names.contains($0.lowercased()) } ?? false
+            }
+        }
+    }
+
     private static func hostPIDs(matchingPrefix prefix: String) -> [Int32] {
         candidatePIDs().filter { pid in
             guard let info = processInfo(pid: pid) else { return false }
@@ -260,7 +274,7 @@ public enum BottleForceStop {
         kill(pid, 0) == 0
     }
 
-    private static func processPath(pid: Int32) -> String? {
+    fileprivate static func processPath(pid: Int32) -> String? {
         var nameBytes = [UInt8](repeating: 0, count: Int(MAXPATHLEN))
         let pathLen = proc_pidpath(pid, &nameBytes, UInt32(nameBytes.count))
         guard pathLen > 0 else { return nil }
@@ -333,17 +347,165 @@ extension RuntimeObservation {
         return nil
     }
 
-    static func observeWine(_ process: Process, snapshot: RuntimeSnapshot, root: URL, prefix: URL) async -> Self? {
-        let pid = process.processIdentifier
-        var evidence = Self(processID: pid, differences: nil, scope: nil)
+    static func observeWine(_ process: Process, snapshot: RuntimeSnapshot, root: URL, prefix: URL,
+                            game: GameWindowTracker? = nil) async -> Self? {
+        let window = await game?.observe(process, prefix: prefix)
+        guard game == nil || window != nil else { return nil }
+        let pid = window?.sampledPID ?? process.processIdentifier
+        var evidence = window ?? Self(processID: pid, differences: nil, scope: nil)
         for delay in [1, 3, 8, 18, 35] {
             do { try await Task.sleep(for: .seconds(delay)) } catch { break }
             guard process.isRunning else { break }
             let paths = await mappedPaths(pid)
             guard process.isRunning else { break }
             evidence.inspect(paths, snapshot: snapshot, root: root, prefix: prefix)
+            if let game, evidence.graphics != nil || evidence.ambiguousMapping {
+                let result = evidence
+                await ProgramRunLogStore.shared.updateRunning(game.id) { $0.observation = result }
+            }
             if evidence.graphics != nil || evidence.ambiguousMapping { break }
         }
-        return evidence.modules.isEmpty ? nil : evidence
+        return evidence.modules.isEmpty && window == nil ? nil : evidence
+    }
+}
+
+struct GameWindowTracker: Sendable {
+    let id: UUID
+    let url: URL
+    let started: Date
+    let existing: Set<Int32>
+    let targets: Set<String>
+
+    init(_ record: ProgramRunRecord) {
+        id = record.id
+        url = URL(filePath: record.programPath)
+        started = record.startedAt
+        existing = Self.owners()
+        if case .unreal(let game) = GameLayout.detect(url) {
+            targets = [game.resolvingSymlinksInPath().path]
+        } else {
+            targets = [url.resolvingSymlinksInPath().path]
+        }
+    }
+
+    private static func owners() -> Set<Int32> {
+        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                                      kCGNullWindowID) as? [[String: Any]] else { return [] }
+        return Set(windows.compactMap { info in
+            guard info[kCGWindowLayer as String] as? Int == 0,
+                  let bounds = info[kCGWindowBounds as String] as? [String: Any],
+                  let width = bounds["Width"] as? Double, let height = bounds["Height"] as? Double,
+                  width >= 128, height >= 96, (info[kCGWindowAlpha as String] as? Double ?? 1) > 0 else {
+                return nil
+            }
+            return info[kCGWindowOwnerPID as String] as? Int32
+        })
+    }
+
+    func matches(_ paths: [URL], prefix: URL) -> Bool {
+        let drive = prefix.resolvingSymlinksInPath().path + "/drive_c/"
+        let paths = paths.map(\.path)
+        return paths.contains(where: targets.contains) && paths.contains(where: { $0.hasPrefix(drive) })
+    }
+
+    private func stage(_ detail: String) async {
+        await ProgramLaunchCoordinator.shared.updateGameStage(url: url, detail: detail)
+    }
+
+    @MainActor
+    private func report(_ value: RuntimeObservation) {
+        ProgramRunLogStore.shared.updateRunning(id) { $0.observation = value }
+        if value.stableGameWindow == true {
+            ProgramLaunchCoordinator.shared.observedProcess(programURL: url)
+        } else {
+            ProgramLaunchCoordinator.shared.updateGameStage(url: url, detail: String(localized: "open.window.check"))
+        }
+    }
+
+    func observe(_ process: Process, prefix: URL) async -> RuntimeObservation? {
+        var candidates = WindowCandidates(excluding: existing)
+        var pending: RuntimeObservation?
+        var last: RuntimeObservation?
+        let began = ProcessInfo.processInfo.systemUptime
+        var tick = 0
+        var delayed = false
+        var slow = false
+        while ProcessInfo.processInfo.systemUptime - began < Double(GameStartupEvidence.timeout) {
+            tick += 1
+            let interval = tick <= 40 || pending != nil ? 300 : 1000
+            do { try await Task.sleep(for: .milliseconds(interval)) } catch { return last }
+            guard process.isRunning else { return last }
+            let visible = Self.owners()
+            let elapsed = max(0, Date().timeIntervalSince(started))
+            if var window = pending, let pid = window.sampledPID, let first = window.firstWindowSeconds {
+                if visible.contains(pid) {
+                    guard elapsed - first >= 1.5 else { continue }
+                    window.stableGameWindow = true
+                    await report(window)
+                    return window
+                }
+                pending = nil
+                await stage(String(localized: "open.window.wait"))
+            }
+            if elapsed >= 60, !slow {
+                slow = true
+                await stage(String(localized: "open.window.slow"))
+            } else if elapsed >= 10, !delayed {
+                delayed = true
+                await stage(String(localized: "open.window.wait"))
+            }
+            for pid in candidates.pending(visible, tick: tick) {
+                guard let path = BottleForceStop.processPath(pid: pid),
+                      URL(filePath: path).lastPathComponent.lowercased().hasPrefix("wine") else { continue }
+                let paths = await RuntimeObservation.mappedPaths(pid)
+                guard matches(paths, prefix: prefix), process.isRunning, !Task.isCancelled else { continue }
+                var window = RuntimeObservation(processID: pid, differences: nil, scope: nil)
+                window.firstWindowSeconds = elapsed
+                window.stableGameWindow = false
+                pending = window
+                last = window
+                await report(window)
+                break
+            }
+        }
+        await stage(String(localized: "open.window.unconfirmed"))
+        return last
+    }
+}
+
+struct GameStartupEvidence: Sendable {
+    static let timeout = 120
+    let observation: RuntimeObservation?
+    let samples: Int
+
+    var noWindow: Bool { observation?.firstWindowSeconds == nil && samples == 0 }
+
+    func canRetry(after duration: TimeInterval, hint: LaunchFailureHint) -> Bool {
+        guard (0...Double(Self.timeout)).contains(duration), samples < 3 else { return false }
+        if observation?.deviceFailure != nil, observation?.stableGameWindow == true { return false }
+        guard let window = observation?.firstWindowSeconds else {
+            return duration <= 30 || (noWindow && [.dependency, .graphics, .serverMismatch].contains(hint))
+        }
+        return (0...6).contains(duration - window)
+    }
+}
+
+struct WindowCandidates {
+    private var attempts: [Int32: Int] = [:]
+    private var nextCheck: [Int32: Int] = [:]
+    private let existing: Set<Int32>
+
+    init(excluding existing: Set<Int32>) {
+        self.existing = existing
+    }
+
+    mutating func pending(_ visible: Set<Int32>, tick: Int) -> [Int32] {
+        let pending = visible.subtracting(existing).filter { tick >= nextCheck[$0, default: 0] }
+        for pid in pending {
+            let count = attempts[pid, default: 0]
+            attempts[pid] = count + 1
+            nextCheck[pid] = count < 3 ? tick + (1 << count) : Int.max
+        }
+        return pending.sorted()
     }
 }

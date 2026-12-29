@@ -1,6 +1,1216 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "open.window.wait": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for the game window…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在等待游戏窗口…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在等候遊戲視窗…"
+          }
+        }
+      }
+    },
+    "open.window.check": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the game window…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在确认游戏窗口…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在確認遊戲視窗…"
+          }
+        }
+      }
+    },
+    "open.window.slow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still starting. No need to launch again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏仍在启动，请勿重复打开。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遊戲仍在啟動，請勿重複開啟。"
+          }
+        }
+      }
+    },
+    "open.window.unconfirmed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The process is running. No game window confirmed yet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进程仍在运行，暂未确认游戏窗口。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "程序仍在執行，暫未確認遊戲視窗。"
+          }
+        }
+      }
+    },
+    "runtime.firstSample": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First frame timing reported by the game"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏首次报告帧时间"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遊戲首次回報影格時間"
+          }
+        }
+      }
+    },
+    "runtime.unconfirmedWindow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sustained game window was confirmed. This run cannot become a preferred configuration."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未确认持续显示的游戏窗口，本次运行不会成为优选配置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未確認持續顯示的遊戲視窗，本次執行不會成為優選設定。"
+          }
+        }
+      }
+    },
+    "open.prefix.build": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing Windows for the first time…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在首次准备 Windows 环境，完成后可供其他游戏复用…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在首次準備 Windows 環境，完成後可供其他遊戲重用…"
+          }
+        }
+      }
+    },
+    "open.prefix.clone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creating an independent game environment…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在为游戏创建独立环境…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在為遊戲建立獨立環境…"
+          }
+        }
+      }
+    },
+    "open.prefix.initialize": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Initializing Windows for this game…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在为这款游戏初始化 Windows…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在為這款遊戲初始化 Windows…"
+          }
+        }
+      }
+    },
+    "open.prefix.fonts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing fonts and language support…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在准备字体和语言支持…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在準備字型和語言支援…"
+          }
+        }
+      }
+    },
+    "compat.serverMismatch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another Wine version is still using this bottle. Close its applications and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一版本的 Wine 仍在使用这个容器。请关闭该容器中运行的程序后再试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一版本的 Wine 仍在使用此容器。請關閉此容器中執行的程式後再試。"
+          }
+        }
+      }
+    },
+    "compat.waitingForServer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for the previous Wine session to end…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在等待上一套 Wine 引擎退出…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在等候上一套 Wine 引擎結束…"
+          }
+        }
+      }
+    },
+    "runtime.engineBuild": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wine build"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎版本"
+          }
+        }
+      }
+    },
+    "runtime.backendUsed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Observed graphics"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实测图形后端"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "實測圖形後端"
+          }
+        }
+      }
+    },
+    "runtime.result": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Process status"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进程状态"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "處理程序狀態"
+          }
+        }
+      }
+    },
+    "runtime.hostStart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host process"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "宿主进程启动"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主機程序啟動"
+          }
+        }
+      }
+    },
+    "runtime.firstWindow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First game window"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏窗口出现"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遊戲視窗出現"
+          }
+        }
+      }
+    },
+    "runtime.crossHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To compare frames across runtimes, use the same game build, scene label, API and settings. Both runs need matching frame sources, at least 100 samples each and confirmed results."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨引擎比较帧时间时，请先为两次运行填写相同的游戏场景，保持游戏版本、图形 API 和设置一致。两次均需验证成功，且同一来源各有至少 100 帧。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨引擎比較畫格時間時，請為兩次執行填寫相同的遊戲場景，保持遊戲版本、圖形 API 和設定一致。兩次均需驗證成功且同一來源各有至少 100 幀。"
+          }
+        }
+      }
+    },
+    "open.waitForInstaller": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for the installer to finish…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在等待安装完成…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在等待安裝完成…"
+          }
+        }
+      }
+    },
+    "open.autoLocate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish the installation in the Windows window. MacBottle will look for the game and add it to your library, even if you close this panel."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在 Windows 安装窗口中完成安装。MacBottle 会自动查找游戏主程序并加入游戏库，你可以先关闭此面板。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在 Windows 安裝視窗中完成安裝。MacBottle 會自動尋找遊戲主程式並加入遊戲庫，你可以先關閉此面板。"
+          }
+        }
+      }
+    },
+    "open.detectedGame": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found the game and added it to your library. You can also choose another executable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已找到游戏主程序并添加到游戏库。你也可以手动选择其他程序。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已找到遊戲主程式並加入遊戲庫。你也可以手動選擇其他程式。"
+          }
+        }
+      }
+    },
+    "compat.toolMissing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Winetricks is missing. Repair the Wine installation and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少运行库安装工具 Winetricks。请修复 Wine 安装后再试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少執行階段安裝工具 Winetricks。請修復 Wine 安裝後再試。"
+          }
+        }
+      }
+    },
+    "compat.installFailed %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t install or verify %@. Check your connection and launch again. Details are in the program log."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能安装或验证 %@。请检查网络后重新启动游戏，具体原因可在程序日志中查看。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法安裝或驗證 %@。請檢查網路後重新啟動遊戲，詳細原因可在程式記錄中查看。"
+          }
+        }
+      }
+    },
+    "compat.autoRepair": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically install missing runtimes and repair startup failures"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动补齐运行库并修复启动问题"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動補齊執行階段並修復啟動問題"
+          }
+        }
+      }
+    },
+    "compat.autoRepair.help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check for missing libraries before launch. If the game fails to start, try a targeted fix or another compatible graphics backend. This may download components."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动前检查缺失的运行库，可能需要下载组件。启动失败时，根据日志补库或尝试其他兼容的图形后端。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟動前檢查缺少的執行階段，可能需要下載元件。啟動失敗時，依記錄補齊元件或嘗試其他相容的圖形後端。"
+          }
+        }
+      }
+    },
+    "compat.verify %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The installer finished but %@ is still missing."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装程序已结束，仍然缺少 %@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安裝程式已結束，仍然缺少 %@。"
+          }
+        }
+      }
+    },
+    "compat.preparing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing a restore point…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在创建还原点…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在建立還原點…"
+          }
+        }
+      }
+    },
+    "compat.installing %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installing %@…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在安装 %@…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在安裝 %@…"
+          }
+        }
+      }
+    },
+    "compat.starting %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Using %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 %@"
+          }
+        }
+      }
+    },
+    "compat.retrying %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retrying with %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在使用 %@ 重试"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在使用 %@ 重試"
+          }
+        }
+      }
+    },
+    "open.add": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Game…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加游戏…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入遊戲…"
+          }
+        }
+      }
+    },
+    "open.pick.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a game folder, EXE or MSI. Games run from their original folder."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择游戏文件夹、EXE 或 MSI。游戏会从原目录运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇遊戲資料夾、EXE 或 MSI。遊戲會從原始資料夾執行。"
+          }
+        }
+      }
+    },
+    "open.pick.action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打開"
+          }
+        }
+      }
+    },
+    "open.advanced": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Launch options"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动选项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟動選項"
+          }
+        }
+      }
+    },
+    "open.asInstaller": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run as an installer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作为安装程序运行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當作安裝程式執行"
+          }
+        }
+      }
+    },
+    "open.entry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start with"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动程序"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟動程式"
+          }
+        }
+      }
+    },
+    "open.new": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically create a separate environment"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动创建独立环境"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動建立獨立環境"
+          }
+        }
+      }
+    },
+    "open.chooseBottle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select an existing environment"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择之前使用的容器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請選擇之前使用的容器"
+          }
+        }
+      }
+    },
+    "open.choose": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the program that starts your game. MacBottle will remember your choice."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择启动游戏的程序，MacBottle 会记住你的选择。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請選擇啟動遊戲的程式，MacBottle 會記住你的選擇。"
+          }
+        }
+      }
+    },
+    "open.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your game stays in its original folder. MacBottle prepares the environment for you."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏保留在原目录，MacBottle 会自动准备运行环境。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遊戲保留在原始資料夾，MacBottle 會自動準備執行環境。"
+          }
+        }
+      }
+    },
+    "open.utility": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This looks like a helper or uninstaller. Check the file before running it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这可能是辅助工具或卸载程序，请确认文件后再运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這可能是輔助工具或解除安裝程式，請確認檔案後再執行。"
+          }
+        }
+      }
+    },
+    "open.install": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start Installation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始安装"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開始安裝"
+          }
+        }
+      }
+    },
+    "open.install.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This looks like an installer. Keep all installation files together until setup finishes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到安装程序。安装完成前，请将安装包和分卷文件保留在原目录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵測到安裝程式。安裝完成前，請將安裝檔與分卷檔案保留在原始資料夾。"
+          }
+        }
+      }
+    },
+    "open.run": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run Game"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行游戏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行遊戲"
+          }
+        }
+      }
+    },
+    "open.finish": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After installation, choose the game EXE. You can also do this later from the library."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装完成后，选择游戏主程序。也可以稍后回到游戏库继续。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安裝完成後，選擇遊戲主程式。也可以稍後回到遊戲庫繼續。"
+          }
+        }
+      }
+    },
+    "open.locate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Game EXE…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择游戏主程序…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇遊戲主程式…"
+          }
+        }
+      }
+    },
+    "open.scanning": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finding the game…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在查找游戏程序…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在尋找遊戲程式…"
+          }
+        }
+      }
+    },
+    "open.preparing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing the game environment…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在准备运行环境…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在準備執行環境…"
+          }
+        }
+      }
+    },
+    "open.needsSetup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish setup before opening a game."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先完成运行环境设置，再打开游戏。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先完成執行環境設定，再開啟遊戲。"
+          }
+        }
+      }
+    },
+    "open.busy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish adding the current game first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先完成当前游戏的添加操作。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先完成目前遊戲的加入操作。"
+          }
+        }
+      }
+    },
+    "open.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No game found. Choose the folder containing the game or select its EXE directly."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有找到游戏。请选择包含游戏的文件夹，或直接选择游戏 EXE。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到遊戲。請選擇包含遊戲的資料夾，或直接選擇遊戲 EXE。"
+          }
+        }
+      }
+    },
+    "open.invalid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is missing, unreadable or not a Windows program. Choose a valid EXE or MSI."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件不存在、无法读取或不是 Windows 程序。请选择有效的 EXE 或 MSI。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檔案不存在、無法讀取或不是 Windows 程式。請選擇有效的 EXE 或 MSI。"
+          }
+        }
+      }
+    },
+    "open.tooLarge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This folder contains too many files. Choose the game subfolder or its EXE."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹太大，请选择游戏子目录或直接选择 EXE。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "資料夾太大，請選擇遊戲子目錄或直接選擇 EXE。"
+          }
+        }
+      }
+    },
+    "open.reinstall": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run Installer Again…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新运行安装程序…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新執行安裝程式…"
+          }
+        }
+      }
+    },
+    "open.remove": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from Library"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从游戏库移除"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從遊戲庫移除"
+          }
+        }
+      }
+    },
     "learning.target %lld": {
       "localizations": {
         "en": {
@@ -1370,19 +2580,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose a Windows game or drop its EXE here."
+            "value": "Look up a game without running it."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择游戏或将游戏 EXE 拖到游戏库。"
+            "value": "仅识别游戏，不运行程序。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "選擇遊戲或將遊戲 EXE 拖到遊戲庫。"
+            "value": "僅辨識遊戲，不執行程式。"
           }
         }
       }
@@ -16669,19 +17879,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pick a recipe below, or install a .exe you already own. Each game gets a bottle: a self-contained Windows environment."
+            "value": "Drop an EXE or a game folder here to play. MacBottle prepares the environment automatically."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从下方选择配方，或安装你已有的 .exe。每个游戏都会获得一个独立的 Windows 环境（瓶子）。"
+            "value": "拖入 EXE 或游戏文件夹即可运行，MacBottle 会自动准备运行环境。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "從下方選擇配方，或安裝你已有的 .exe。每個遊戲都會獲得一個獨立的 Windows 環境（瓶子）。"
+            "value": "拖入 EXE 或遊戲資料夾即可執行，MacBottle 會自動準備執行環境。"
           }
         }
       }
@@ -32157,6 +33367,28 @@
         }
       }
     },
+    "runtime.p4Title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion v8 P4 (Experimental)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion v8 P4（实验版）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mullion v8 P4（實驗版）"
+          }
+        }
+      }
+    },
     "runtime.gameProcess": {
       "localizations": {
         "en": {
@@ -33169,24 +34401,24 @@
         }
       }
     },
-    "runtime.frames %lld %.1f %.1f": {
+    "runtime.frames %lld %.1f %.1f %.1f": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld frames · P95 %2$.1f ms · 1%% low %3$.1f FPS"
+            "value": "%1$lld frames · average %4$.1f FPS · P95 %2$.1f ms · 1%% low %3$.1f FPS"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld 帧 · P95 %2$.1f 毫秒 · 1%% Low %3$.1f FPS"
+            "value": "%1$lld 帧 · 平均 %4$.1f FPS · P95 %2$.1f 毫秒 · 1%% Low %3$.1f FPS"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld 幀 · P95 %2$.1f 毫秒 · 1%% Low %3$.1f FPS"
+            "value": "%1$lld 幀 · 平均 %4$.1f FPS · P95 %2$.1f 毫秒 · 1%% Low %3$.1f FPS"
           }
         }
       }
@@ -35145,6 +36377,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "在類別路徑的 JAR 中找不到適用此 JDK 架構的 %@。可提供相符的原生函式庫，或使用 Wine。"
+          }
+        }
+      }
+    },
+    "runtime.hitchRate %.1f": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Over 100 ms after warm-up in at least two recent runs · %.1f/min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳过开头 5 秒，最近至少两次运行中每分钟有 %.1f 帧超过 100 毫秒"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "略過前 5 秒，最近至少兩次執行中每分鐘有 %.1f 幀超過 100 毫秒"
           }
         }
       }

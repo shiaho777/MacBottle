@@ -1,0 +1,98 @@
+--- a/src/d3d12/d3d12_queue_watch.hpp
++++ b/src/d3d12/d3d12_queue_watch.hpp
+@@ -31 +31,2 @@
+-    std::invocable<std::chrono::milliseconds> auto wait, std::invocable auto report, std::predicate auto pending
++    std::invocable<std::chrono::milliseconds> auto wait, std::invocable auto report, std::predicate auto pending,
++    decltype(Clock::now()) start = Clock::now()
+@@ -34 +34,0 @@
+-  const auto start = Clock::now();
+--- a/src/d3d12/d3d12_command_queue.cpp
++++ b/src/d3d12/d3d12_command_queue.cpp
+@@ -101,0 +102,27 @@
++  using SyncClock = std::chrono::steady_clock;
++  const bool tune_sync_ = env::getEnvVar("MACBOTTLE_MULLION_QUEUE_SYNC") != "0" &&
++                          env::getEnvVar("MTL_CAPTURE_ENABLED") != "1";
++  const bool trace_sync_ = env::getEnvVar("MACBOTTLE_MULLION_GPU_TRACE") == "1";
++  struct Timing {
++    std::atomic<uint64_t> calls{0}, ns{0}, peak{0};
++    void record(SyncClock::time_point start) {
++      if (start == SyncClock::time_point{})
++        return;
++      uint64_t elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(SyncClock::now() - start).count();
++      calls.fetch_add(1, std::memory_order_relaxed);
++      ns.fetch_add(elapsed, std::memory_order_relaxed);
++      for (auto current = peak.load(std::memory_order_relaxed);
++           elapsed > current && !peak.compare_exchange_weak(current, elapsed, std::memory_order_relaxed);) {}
++    }
++  } execute_time_, acquire_time_, present_time_, gpu_time_;
++  SyncClock::time_point StartTiming() const {
++    return trace_sync_ ? SyncClock::now() : SyncClock::time_point{};
++  }
++
++  void ScheduleRenderWorker() {
++    if (tune_sync_ && desc_.Type == D3D12_COMMAND_LIST_TYPE_DIRECT &&
++        (qos::Mode() == "1" || qos::Mode() == "background")) {
++      SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
++      qos::Render();
++    }
++  }
+@@ -411,0 +439 @@
++    ScheduleRenderWorker();
+@@ -604,0 +633 @@
++    ScheduleRenderWorker();
+@@ -624,0 +654 @@
++          auto execution = StartTiming();
+@@ -625,0 +656 @@
++          execute_time_.record(execution);
+@@ -682,0 +714,2 @@
++    if (tune_sync_ && !wait && unsettled_.empty())
++      return;
+@@ -921,0 +955,3 @@
++  SyncClock::time_point watch_start_{};
++  bool timer_armed_ = false;
++  uint64_t watch_wakes_ = 0;
+@@ -936 +972,5 @@
+-      auto wait = [&](auto delay) { watch_changed_.wait_for(lock, delay); };
++      auto wait = [&](auto delay) {
++        timer_armed_ = tune_sync_ && !gpu_timeout_.count() && !trace::On(trace::Gpu);
++        watch_changed_.wait_for(lock, delay);
++        timer_armed_ = false;
++      };
+@@ -976 +1016 @@
+-      if (GpuWaitExpired(StuckTime(), gpu_timeout_, changed, wait, report, pending) &&
++      if (GpuWaitExpired(StuckTime(), gpu_timeout_, changed, wait, report, pending, watch_start_) &&
+@@ -997 +1037,6 @@
+-    watch_changed_.notify_all();
++    if (seq)
++      watch_start_ = SyncClock::now();
++    if (!timer_armed_) {
++      ++watch_wakes_;
++      watch_changed_.notify_one();
++    }
+@@ -1033,0 +1079 @@
++      auto gpuStart = StartTiming();
+@@ -1045,0 +1092 @@
++      gpu_time_.record(gpuStart);
+@@ -1412,0 +1460,11 @@
++    if (trace_sync_ && gpu_time_.calls.load()) {
++      auto logTiming = [&](const char *stage, Timing &value) {
++        WARN("MacBottle queue type=", unsigned(desc_.Type), " sync=", unsigned(tune_sync_),
++             " stage=", stage, " calls=", value.calls.load(), " ns=", value.ns.load(),
++             " peak=", value.peak.load(), " watchNotifies=", watch_wakes_);
++      };
++      logTiming("execute", execute_time_);
++      logTiming("acquire", acquire_time_);
++      logTiming("present", present_time_);
++      logTiming("gpu", gpu_time_);
++    }
+@@ -3279,0 +3338,6 @@
++    auto presentation = StartTiming();
++    struct FinishTiming {
++      Timing &timing;
++      SyncClock::time_point start;
++      ~FinishTiming() { timing.record(start); }
++    } finishTiming{present_time_, presentation};
+@@ -3285,0 +3350 @@
++      auto acquire = StartTiming();
+@@ -3286,0 +3352 @@
++      acquire_time_.record(acquire);
